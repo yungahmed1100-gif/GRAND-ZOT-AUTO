@@ -139,6 +139,7 @@ mark(-399, -53, 24, SOLID); // campus gate
 fill([[-990, -1420], [-902, -1420], [-902, -1332], [-990, -1332]], SOLID); // Bait Al Redidah, modelled in src/world/landmarks.ts
 mark(-1015, -1122, 16, SOLID); // karak shop
 mark(-717, -512, 26, SOLID); // fuel station and workshop
+mark(-560, -960, 16, SOLID); mark(-120, -1490, 16, SOLID); // watchtowers
 
 const rect = (cx, cz, dx, dz, w, d) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [cx + dx * a * w * 0.5 - dz * b * d * 0.5, cz + dz * a * w * 0.5 + dx * b * d * 0.5]);
 const isFree = (poly, mask) => { const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]); for (let x = Math.min(...xs); x <= Math.max(...xs); x += CELL) for (let z = Math.min(...zs); z <= Math.max(...zs); z += CELL) if (inside([x, z], poly) && (!inNear([x, z]) || occ[cellOf(x, z)] & mask)) return false; return true; };

@@ -4,7 +4,7 @@ import type { CollisionWorld } from './collision';
 import type { HeightField } from './heightField';
 import { frondTexture, palmBarkTexture } from './textures';
 
-const CHUNK = 80, HIGH_DETAIL = 78, MID_DETAIL = 190, MAX_DISTANCE = 950;
+const CHUNK = 80, HIGH_DETAIL = 62, MID_DETAIL = 190, MAX_DISTANCE = 950;
 
 const CROWN_HEIGHT = 6.5, GOLDEN_ANGLE = 2.39996;
 

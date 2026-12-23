@@ -5,6 +5,7 @@ import { dist, type Vec2 } from '../core/math';
 import { Car } from '../entities/car';
 import { Character, HAIDOZO } from '../entities/character';
 import { Police } from '../entities/police';
+import { DALLAHS } from './dallahs';
 import { Traffic } from '../entities/traffic';
 import { Dialog } from '../ui/dialog';
 import { arabicNumber } from '../ui/dom';
@@ -28,7 +29,6 @@ import { Player } from './player';
 import { addStat, addUnique, applyReward, bestStat, carSpec, newGame, save, type GameState } from './state';
 
 const MAX_STEP = 1 / 60, MAX_FRAME = 0.1, HOURS_PER_SECOND = 1 / 60, SPEED_LIMIT = 105, FINE = 5, ENTER_RANGE = 3.6, AUTOSAVE = 12;
-const DALLAHS: Vec2[] = [[24, 8], [-120, -30], [-402, 250], [-240, -330], [-555, -965], [-940, -1350], [-890, -1200], [-250, -1360], [40, -1440], [-1351, -1090], [-1060, -480], [-640, -1290]];
 
 export class Game {
   state: GameState = newGame();

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { closestOnSegment } from '../src/core/math';
+import { DALLAHS } from '../src/game/dallahs';
 import type { Plot, Road } from '../src/world/mapData';
 import { CAR_GATE, DOOR_GATE, gateSpots, toWorld } from '../src/world/plots';
 import { HeightField } from '../src/world/heightField';
@@ -30,5 +31,6 @@ describe('house plots', () => {
     const field = new HeightField(map.near), build = (p: Plot) => { const facade = new FacadeBuilder(), trim = new BoxBuilder(), parts: Parts = { balusters: [], columns: [], doors: [], tanks: [], dishes: [], coolers: [] }; buildVilla(p, field, facade, trim, parts); return { walls: [...facade.geometry().getAttribute('position').array], trim: [...trim.geometry().getAttribute('position').array], doors: parts.doors.length }; };
     for (const p of map.plots.filter((q) => q.t === 'villa').slice(0, 60)) { const a = build(p); expect(build(p)).toEqual(a); expect(a.doors).toBe(1); expect([...a.walls, ...a.trim].every(Number.isFinite)).toBe(true); }
   });
+  test('no hidden dallah is locked inside a yard', () => { for (const [x, z] of DALLAHS) for (const p of map.plots) { const c = Math.cos(p.a), s = Math.sin(p.a), dx = x - p.x, dz = z - p.z; expect(Math.abs(dx * c - dz * s) < p.w / 2 + 1 && Math.abs(dx * s + dz * c) < p.d / 2 + 1, `dallah at ${x},${z}`).toBe(false); } });
   test('kerbs stop at junctions', () => { for (const k of map.kerbs) for (const [x, z] of k.p) expect(toTarmac(x, z)).toBeGreaterThan(-0.2); });
 });
