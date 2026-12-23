@@ -1,0 +1,165 @@
+import * as THREE from 'three';
+import { surfaces, type SurfaceName } from '../core/assets';
+
+type Uniforms = Record<string, THREE.IUniform>;
+const NOISE = /* glsl */`
+  float sHash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
+  float sNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( sHash( i ), sHash( i + vec2( 1, 0 ) ), f.x ), mix( sHash( i + vec2( 0, 1 ) ), sHash( i + 1.0 ), f.x ), f.y ); }
+  float sCloud( vec2 p ) { return sNoise( p ) * 0.55 + sNoise( p * 2.7 + 9.0 ) * 0.3 + sNoise( p * 7.1 ) * 0.15; }
+  vec3 sBump( sampler2D t, vec2 p, float k ) { vec3 n = texture2D( t, p ).xyz * 2.0 - 1.0; return vec3( n.xy * k, n.z ); }`;
+
+/** Hooks a standard material: `vertex` runs after the world position is known, `color` sets diffuseColor and `normal` sets the world-space normal `wn`. */
+export function patch(material: THREE.MeshStandardMaterial, key: string, uniforms: Uniforms, glsl: { head?: string; vertexHead?: string; vertex?: string; color: string; normal?: string; ownTint?: boolean }) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vWN;\n${glsl.vertexHead ?? ''}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 sWorld = vec4( transformed, 1.0 ); vec3 sNormal = objectNormal;
+        #ifdef USE_INSTANCING
+          sWorld = instanceMatrix * sWorld; sNormal = mat3( instanceMatrix ) * sNormal;
+        #endif
+        vW = ( modelMatrix * sWorld ).xyz; vWN = mat3( modelMatrix ) * sNormal;\n${glsl.vertex ?? ''}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vWN;\n${NOISE}\n${glsl.head ?? ''}`)
+      .replace('#include <map_fragment>', `vec3 wn = normalize( vWN ) * ( gl_FrontFacing ? 1.0 : -1.0 ); float sRough = roughness; vec3 sGlow = vec3( 0.0 );\n${glsl.color}`)
+      .replace('#include <color_fragment>', glsl.ownTint ? '' : '#include <color_fragment>')
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = sRough;`)
+      .replace('#include <normal_fragment_maps>', `${glsl.normal ?? ''}\nnormal = normalize( ( viewMatrix * vec4( wn, 0.0 ) ).xyz );`)
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += sGlow;`);
+  };
+  material.customProgramCacheKey = () => key;
+  return material;
+}
+const texture = (t: THREE.Texture) => ({ value: t });
+
+/** Gravel plain, dry soil under palms and layered rock on slopes. The `blend` attribute holds (soil, rockiness). */
+export function terrainMaterial() {
+  const s = surfaces;
+  return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }), 'terrain', { gC: texture(s.gravel.color), gN: texture(s.gravel.normal), dC: texture(s.ground.color), dN: texture(s.ground.normal), rC: texture(s.rock.color), rN: texture(s.rock.normal), oC: texture(s.soil.color) }, {
+    vertexHead: 'attribute vec2 blend; varying vec2 vBlend;', vertex: 'vBlend = blend;',
+    head: 'uniform sampler2D gC, gN, dC, dN, rC, rN, oC; varying vec2 vBlend; vec3 tN;',
+    color: /* glsl */`
+      vec2 p = vW.xz; float big = sCloud( p * 0.018 ), mid = sCloud( p * 0.11 + 4.0 ), far = smoothstep( 25.0, 160.0, length( vFogRay ) );
+      vec3 gravel = mix( texture2D( gC, p * 0.24 ).rgb, texture2D( gC, p.yx * 0.061 + 0.3 ).rgb, 0.35 + far * 0.4 ) * vec3( 1.02, 0.9, 0.78 );
+      vec3 dirt = mix( texture2D( dC, p * 0.31 ).rgb, texture2D( dC, p.yx * 0.075 + 0.6 ).rgb, 0.3 + far * 0.4 ) * vec3( 0.98, 0.98, 1.05 );
+      float dirtiness = smoothstep( 0.35, 0.62, mid * 0.5 + big * 0.5 );
+      vec3 c = mix( gravel, dirt, dirtiness );
+      vec3 soil = texture2D( oC, p * 0.28 ).rgb * vec3( 0.72, 0.74, 0.7 );
+      float soiled = clamp( vBlend.x * 1.3 - ( 1.0 - mid ) * 0.5, 0.0, 1.0 ); c = mix( c, soil, soiled );
+      vec3 w = pow( abs( wn ), vec3( 5.0 ) ); w /= w.x + w.y + w.z;
+      vec3 q = vW * 0.085; vec3 rockA = texture2D( rC, q.zy ).rgb * w.x + texture2D( rC, q.xz ).rgb * w.y + texture2D( rC, q.xy ).rgb * w.z;
+      vec3 k = vW * 0.0137; vec3 rockB = texture2D( rC, k.zy ).rgb * w.x + texture2D( rC, k.xz ).rgb * w.y + texture2D( rC, k.xy ).rgb * w.z;
+      float strata = sNoise( vec2( vW.y * 0.16 + big * 5.0, big * 3.0 ) );
+      vec3 rock = mix( rockA, rockB, 0.4 + far * 0.35 ) * mix( vec3( 0.78, 0.7, 0.66 ), vec3( 1.12, 1.03, 0.95 ), strata );
+      float rocky = smoothstep( 0.28, 0.62, vBlend.y + ( mid - 0.5 ) * 0.35 );
+      c = mix( c, rock, rocky );
+      diffuseColor.rgb = c * ( 0.78 + big * 0.42 );
+      tN = mix( sBump( gN, p * 0.24, 0.9 ), sBump( dN, p * 0.31, 1.0 ), dirtiness );
+      vec3 rn = sBump( rN, abs( wn.y ) > 0.7 ? q.xz : ( abs( wn.x ) > abs( wn.z ) ? q.zy : q.xy ), 1.4 ); tN = mix( tN, rn, rocky );`,
+    normal: 'wn = normalize( wn + vec3( tN.x, 0.0, - tN.y ) * ( 1.0 - smoothstep( 60.0, 500.0, length( vFogRay ) ) * 0.6 ) );',
+  });
+}
+
+export type RoadStyle = 'main' | 'plain' | 'gravel' | 'paved';
+/** Weathered road with worn paint, wheel tracks and ragged sandy edges. The `lane` attribute holds (metres from the middle, half width, metres along). */
+export function roadMaterial(style: RoadStyle) {
+  const dirt = style === 'gravel', source = surfaces[dirt ? 'gravel' : style === 'paved' ? 'block' : 'asphalt'];
+  const material = patch(new THREE.MeshStandardMaterial({ roughness: 0.9, transparent: true, depthWrite: false }), `road-${style}`, { tC: texture(source.color), tN: texture(source.normal), tR: texture(source.arm), sand: texture(surfaces.gravel.color) }, {
+    vertexHead: 'attribute vec3 lane; varying vec3 vLane;', vertex: 'vLane = lane;', head: 'uniform sampler2D tC, tN, tR, sand; varying vec3 vLane; vec3 tN3;',
+    color: /* glsl */`
+      vec2 p = vW.xz * ${dirt ? '0.26' : style === 'paved' ? '0.45' : '0.2'}; float mid = sCloud( vW.xz * 0.23 ), big = sCloud( vW.xz * 0.035 + 3.0 ), fine = sNoise( vW.xz * 5.0 ), edge = vLane.y - abs( vLane.x );
+      vec3 c = mix( texture2D( tC, p ).rgb, texture2D( tC, p.yx * 0.31 + 0.2 ).rgb, 0.35 ); vec3 dust = texture2D( sand, vW.xz * 0.24 ).rgb * vec3( 1.02, 0.9, 0.78 );
+      ${dirt ? 'c *= vec3( 1.04, 0.93, 0.82 ); float ruts = exp( - pow( ( abs( vLane.x ) - 0.8 ) * 2.6, 2.0 ) ); c *= 1.0 - ruts * 0.16;' : ''}
+      ${style === 'paved' ? 'c *= vec3( 3.6, 3.3, 3.0 );' : ''}
+      ${style === 'main' || style === 'plain' ? /* glsl */`
+        c = c * mix( 1.15, 1.75, big ) * vec3( 1.03, 1.0, 0.95 );
+        float patchy = step( 0.72, sNoise( floor( vec2( vLane.x * 0.7, vLane.z * 0.16 ) ) * 3.7 ) ); c *= 1.0 - patchy * 0.18;
+        float lane = abs( abs( vLane.x ) - vLane.y * 0.5 ); c *= 1.0 - exp( - pow( ( lane - 0.75 ) * 2.4, 2.0 ) ) * 0.14 - exp( - lane * lane * 3.0 ) * 0.07;` : ''}
+      ${style === 'main' ? /* glsl */`
+        float aa = fwidth( vLane.x ) + 0.004, wear = smoothstep( 0.22, 0.5, mid * 0.6 + fine * 0.4 );
+        float yellow = ( 1.0 - smoothstep( 0.06, 0.06 + aa, abs( edge - 0.42 ) ) ) * wear, dash = ( 1.0 - smoothstep( 0.06, 0.06 + aa, abs( vLane.x ) ) ) * step( fract( vLane.z / 9.0 ), 0.36 ) * wear;
+        c = mix( c, vec3( 0.62, 0.38, 0.07 ), yellow * 0.85 ); c = mix( c, vec3( 0.68, 0.67, 0.63 ), dash * 0.9 );` : ''}
+      float sandy = smoothstep( ${dirt ? '1.1' : '0.75'}, 0.0, edge + ( mid - 0.5 ) * 1.1 ) * ${dirt ? '0.9' : '0.75'} + smoothstep( 0.62, 0.95, mid ) * ${style === 'main' ? '0.12' : '0.35'};
+      diffuseColor.rgb = mix( c, dust, clamp( sandy, 0.0, 1.0 ) );
+      diffuseColor.a = smoothstep( 0.0, ${dirt ? '0.7' : '0.16'}, edge - ( 1.0 - mid ) * ${dirt ? '0.7' : '0.32'} * ( 0.6 + fine * 0.4 ) );
+      sRough = clamp( texture2D( tR, p ).g * 1.05 + sandy * 0.3, 0.45, 1.0 ); tN3 = sBump( tN, p, ${dirt ? '0.9' : '0.75'} );`,
+    normal: 'wn = normalize( wn + vec3( tN3.x, 0.0, - tN3.y ) );',
+  });
+  return material;
+}
+
+/** Brings each scan's average brightness up to its real material, so tints read as painted colours. */
+const GAIN: Record<SurfaceName, number> = { asphalt: 1.3, gravel: 1, ground: 1, soil: 1, rock: 1.5, plaster: 1.95, block: 7, mud: 3.2 };
+
+/** A scanned surface projected in world space, so any box or wall gets the right scale without UVs. */
+export function surface(name: SurfaceName, tint: string, metres = 2.4, extra: THREE.MeshStandardMaterialParameters = {}) {
+  const s = surfaces[name], color = new THREE.Color(tint).multiplyScalar(GAIN[name]);
+  return patch(new THREE.MeshStandardMaterial({ color, roughness: 0.92, ...extra }), 'surface', { tC: texture(s.color), tN: texture(s.normal), tR: texture(s.arm), uScale: { value: 1 / metres } }, {
+    head: 'uniform sampler2D tC, tN, tR; uniform float uScale; vec3 tB, sT, sU;',
+    color: /* glsl */`
+      bool flatTop = abs( wn.y ) > 0.7; sT = flatTop ? vec3( 1, 0, 0 ) : normalize( cross( vec3( 0, 1, 0 ), wn ) ); sU = flatTop ? vec3( 0, 0, -1 ) : vec3( 0, 1, 0 );
+      vec2 p = vec2( dot( vW, sT ), dot( vW, sU ) ) * uScale; float stain = sCloud( p * vec2( 1.3, 0.35 ) + 2.0 );
+      diffuseColor.rgb *= texture2D( tC, p ).rgb * mix( vec3( 0.86, 0.83, 0.78 ), vec3( 1.05 ), smoothstep( 0.2, 0.6, stain ) );
+      sRough = clamp( roughness * texture2D( tR, p ).g * 1.1, 0.3, 1.0 ); tB = sBump( tN, p, 1.0 );`,
+    normal: 'wn = normalize( wn * tB.z + sT * tB.x + sU * tB.y );',
+  });
+}
+
+export type Facade = 'villa' | 'campus' | 'warehouse' | 'mud';
+const OPENINGS: Record<Facade, { size: string; sill: string; share: string }> = {
+  villa: { size: 'vec2( 1.25, 1.55 )', sill: '1.0', share: '0.72' }, campus: { size: 'vec2( 2.3, 1.5 )', sill: '1.05', share: '0.94' },
+  warehouse: { size: 'vec2( 0.0 )', sill: '0.0', share: '0.0' }, mud: { size: 'vec2( 0.55, 0.75 )', sill: '1.5', share: '0.42' },
+};
+
+/**
+ * Walls with recessed windows worked out per pixel, so thousands of buildings cost no extra geometry.
+ * `uv` counts bays and floors; `wall` holds (building seed or -1 for plain parts, metres above ground, bay width).
+ */
+export function facadeMaterial(style: Facade, night: THREE.IUniform<number>) {
+  const s = surfaces[style === 'mud' ? 'mud' : 'plaster'], o = OPENINGS[style], mud = style === 'mud';
+  return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }), `facade-${style}`, { tC: texture(s.color), tN: texture(s.normal), dirt: texture(surfaces.soil.color), uNight: night }, {
+    ownTint: true,
+    vertexHead: 'attribute vec3 wall; varying vec3 vWall; varying vec2 vBay;', vertex: 'vWall = wall; vBay = uv;',
+    head: /* glsl */`uniform sampler2D tC, tN, dirt; uniform float uNight; varying vec3 vWall; varying vec2 vBay; vec3 tB, sT, sU; float sFlat;
+      const float FLOOR = 3.5, DEPTH = ${mud ? '0.3' : '0.2'};`,
+    color: /* glsl */`
+      bool roof = abs( wn.y ) > 0.7; sT = roof ? vec3( 1, 0, 0 ) : normalize( cross( vec3( 0, 1, 0 ), wn ) ); sU = roof ? vec3( 0, 0, -1 ) : vec3( 0, 1, 0 ); sFlat = 0.0;
+      vec2 m = vec2( dot( vW, sT ), dot( vW, sU ) ); float stain = sCloud( vec2( m.x * 0.5, m.y * 0.12 ) + vWall.x ), blotch = sCloud( m * 0.35 );
+      vec3 c = texture2D( tC, m * ${mud ? '0.3' : '0.42'} ).rgb * ${mud ? 'vec3( 4.2, 4.4, 5.0 )' : 'vec3( 1.75, 1.9, 1.93 )'};
+      tB = sBump( tN, m * ${mud ? '0.3' : '0.42'}, ${mud ? '2.2' : '1.0'} );
+      c *= mix( vec3( 0.86, 0.82, 0.76 ), vec3( 1.0 ), smoothstep( 0.16, 0.42, stain ) ) * ( 0.88 + blotch * 0.2 );
+      ${mud ? 'c *= 0.75 + 0.5 * sCloud( m * 2.3 ); ' : ''}
+      float splash = smoothstep( 1.1, 0.0, vWall.y + blotch * 0.9 ); if ( ! roof ) c = mix( c, texture2D( dirt, m * 0.4 ).rgb * 1.5, splash * 0.5 );
+      if ( roof ) c *= vec3( 0.72, 0.68, 0.62 ) * ( 0.8 + blotch * 0.4 );
+      ${style === 'warehouse' ? 'if ( ! roof && vWall.x >= 0.0 ) { float w = m.x * 24.0; tB = normalize( vec3( cos( w ) * 0.75, 0.0, 1.0 ) ); c = vec3( 0.86 ) * mix( vec3( 0.8, 0.7, 0.6 ), vec3( 1.0 ), smoothstep( 0.1, 0.35, stain ) ); sRough = 0.5; }' : ''}
+      vec3 tint = vColor.rgb; float seeded = step( 0.0, vWall.x );
+      ${style === 'warehouse' ? '' : /* glsl */`
+      if ( seeded > 0.5 && vWall.y > 0.0 ) {
+        vec2 cell = floor( vBay ), at = vec2( ( fract( vBay.x ) - 0.5 ) * vWall.z, fract( vBay.y ) * FLOOR ); vec2 size = ${o.size};
+        float roll = sHash( cell + vWall.x * 17.3 ), look = sHash( cell * 3.1 + vWall.x * 5.7 );
+        size *= vec2( 0.9 + 0.25 * sHash( vec2( vWall.x, 2.0 ) ), 0.92 + 0.2 * sHash( vec2( vWall.x, 5.0 ) ) ); size.x = min( size.x, vWall.z * 0.8 );
+        vec2 mid = vec2( 0.0, ${o.sill} + size.y * 0.5 ), q = at - mid, h = size * 0.5;
+        if ( roll < ${o.share} ) {
+          vec2 off = abs( q ) - h; float rim = max( off.x, off.y ), px = fwidth( m.x ) + fwidth( m.y );
+          ${mud ? '' : 'float band = smoothstep( 0.13 + px, 0.13, rim ) * smoothstep( - px, 0.0, rim ); c = mix( c, vec3( 0.82, 0.78, 0.7 ), band * 0.75 ); if ( rim > 0.0 && rim < 0.1 ) sRough = 0.7; c *= 1.0 - smoothstep( 0.45, 0.0, - q.y - h.y ) * step( abs( q.x ), h.x + 0.1 ) * step( q.y, - h.y ) * 0.16;'}
+          if ( rim < 0.0 ) {
+            vec3 e = normalize( cameraPosition - vW ); float facing = max( dot( e, wn ), 0.08 ); vec2 slide = - vec2( dot( e, sT ), dot( e, sU ) ) / facing * DEPTH, g = q + slide; vec2 past = abs( g ) - h; float shade = 0.55 + 0.45 * smoothstep( 0.0, 0.5, h.y - q.y );
+            tint = vec3( 1.0 );
+            if ( max( past.x, past.y ) > 0.0 ) { c = vColor.rgb * ${mud ? '0.35' : '0.62'} * shade; tB = vec3( 0.0, 0.0, 1.0 ); }
+            else {
+              ${mud ? 'c = vec3( 0.02, 0.014, 0.01 ); sRough = 1.0; vec2 bar = abs( fract( g * vec2( 6.0, 5.0 ) ) - 0.5 ); if ( max( bar.x, bar.y ) > 0.4 ) c = vec3( 0.1, 0.055, 0.03 );' : /* glsl */`
+              float frame = max( smoothstep( 0.05 + px, 0.05, - max( past.x, past.y ) ), smoothstep( 0.03 + px, 0.03, abs( g.x ) ) );
+              vec2 deep = g + slide * 3.0; float drape = look < 0.62 ? smoothstep( 0.05, 0.12, abs( deep.x ) - h.x * ( 0.1 + look ) ) : 0.0;
+              vec3 room = mix( vec3( 0.018, 0.02, 0.024 ), mix( vec3( 0.34, 0.27, 0.2 ), vec3( 0.42, 0.4, 0.37 ), fract( look * 7.0 ) ) * ( 0.5 + 0.2 * sin( deep.x * 46.0 ) ), drape * 0.6 );
+              c = mix( room * shade, vec3( 0.55, 0.53, 0.5 ) * shade, frame ); sRough = mix( 0.06, 0.45, frame ); sFlat = 1.0 - frame;
+              tB = vec3( ( sNoise( cell * 9.0 + g * 1.4 ) - 0.5 ) * 0.03, 0.0, 1.0 );
+              float home = step( 0.52, sHash( cell * 5.3 + vWall.x * 31.0 ) ); sGlow = mix( vec3( 1.0, 0.62, 0.28 ), vec3( 0.75, 0.86, 1.0 ), step( 0.8, look ) ) * home * uNight * ( 0.35 + drape * 0.5 ) * ( 1.0 - frame ) * 1.5;`}
+            }
+          }
+        }
+      }`}
+      diffuseColor.rgb = c * tint;`,
+    normal: 'wn = normalize( wn * tB.z + sT * tB.x + sU * tB.y );',
+  });
+}

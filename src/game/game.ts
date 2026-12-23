@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { GameAudio } from '../core/audio';
 import { Input } from '../core/input';
 import { dist, type Vec2 } from '../core/math';
@@ -26,6 +22,7 @@ import { Effects } from './effects';
 import { FAIL_TEXT, MissionRunner } from './missionRunner';
 import { MISSIONS, type Mission, type PlaceId, type Step } from './missions';
 import { People } from './people';
+import { Pipeline } from './pipeline';
 import { Player } from './player';
 import { addStat, addUnique, applyReward, bestStat, carSpec, newGame, save, type GameState } from './state';
 
@@ -50,7 +47,7 @@ export class Game {
   private playing = false;
   private readonly scene = new THREE.Scene();
   private readonly renderer: THREE.WebGLRenderer;
-  private readonly composer: EffectComposer;
+  private readonly pipeline: Pipeline;
   private readonly sky: SkySystem;
   private readonly chase: ChaseCamera;
   private readonly input: Input;
@@ -70,8 +67,7 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     const camera = new THREE.PerspectiveCamera(58, 1, 0.2, 16000);
-    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-    this.composer.addPass(new RenderPass(this.scene, camera)); this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.16, 0.45, 1.6)); this.composer.addPass(new OutputPass());
+    this.pipeline = new Pipeline(this.renderer, this.scene, camera);
     this.sky = new SkySystem(this.scene, this.renderer);
     this.world = createWorld(map, this.scene);
     const { field, collision, graph, home, free } = this.world;
@@ -89,7 +85,7 @@ export class Game {
     document.getElementById('ui')!.append(this.hud.root, this.dialog.root, this.menu.root);
     this.runner = new MissionRunner({ onStep: (s) => void this.onStep(s), onComplete: (m) => this.onComplete(m), onFail: (m, r) => void this.onFail(m, FAIL_TEXT[r]), onVisit: (p) => this.update((s) => addUnique(s, 'visited', p)) });
     this.activities = new Activities(this);
-    const resize = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); this.renderer.setSize(innerWidth, innerHeight, false); this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(innerWidth, innerHeight); };
+    const resize = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); this.renderer.setSize(innerWidth, innerHeight, false); this.pipeline.resize(innerWidth, innerHeight); };
     addEventListener('resize', resize); resize();
     addEventListener('pagehide', () => { if (this.playing) save(this.state); });
   }
@@ -164,7 +160,7 @@ export class Game {
     this.sky.update(this.playing ? this.state.hour : 17.35, at.x, y, at.z); this.world.setNight(this.sky.night); this.world.palms.update(at.x, at.z);
     this.audio.update(dt, { inCar: this.inCar && !paused, speed: this.car.speed, throttle: this.throttle(), slip: this.car.slip, siren: this.police.active.length > 0 && !paused, time: this.time });
     this.present(step);
-    this.composer.render(dt); this.input.endFrame();
+    this.pipeline.render(dt); this.input.endFrame();
   }
   private isAwaitingPickup() { return this.runner.mission?.id === 'stranded' && this.runner.targets[0] === 'fuel'; }
   private throttle() { return this.input.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']); }

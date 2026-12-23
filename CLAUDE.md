@@ -22,7 +22,8 @@ npm run map                                  # regenerate public/map.json from d
 
 ## Product decisions (from the owner)
 
-- Comedy student life: no weapons or violence. Police chase and fine, nothing more.
+- Comedy first, even as visuals become realistic. "Light GTA": fist fights and borrowed cars are allowed; no guns, blood or killing. Police chase and fine, nothing more.
+- Run the `humanizer` skill on every script (dialogue, missions, phone and feed text).
 - All player-facing text is Omani Arabic, RTL, with Arabic-Indic digits (`arabicNumber`).
 - Haidozo wears a dishdasha and kumma. The homies are طناح، عبود الدب، عريس الجنة، جدو، ابو فرح.
 - The Cerato starts slow and is upgraded with earned money. It is a lookalike: no real car branding.

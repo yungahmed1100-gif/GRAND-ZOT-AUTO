@@ -4,37 +4,34 @@ import { createRng, type Vec2 } from '../core/math';
 import type { CollisionWorld } from './collision';
 import type { HeightField } from './heightField';
 import type { Building, BuildingKind } from './mapData';
-import { facadeTexture } from './textures';
+import { facadeMaterial, type Facade } from './surfaces';
 
-type Facade = 'villa' | 'campus' | 'warehouse' | 'mud';
-const CHUNK = 320, FLOOR = 3.5, PARAPET = 0.8;
+const CHUNK = 320, FLOOR = 3.5, PARAPET = 0.8, BAY = 4.2, AC_SHARE = 0.6;
 const FACADE: Record<BuildingKind, Facade> = { villa: 'villa', mosque: 'villa', civic: 'campus', campus: 'campus', roof: 'warehouse', shed: 'warehouse', warehouse: 'warehouse', mud: 'mud' };
 const TINTS: Record<Facade, string[]> = {
   villa: ['#f3ecdf', '#efe2c8', '#e6d5b4', '#f7f3ea', '#e9d3bd', '#dcc7a2', '#f0dfd2'],
   campus: ['#ece3d2', '#e4d8c2', '#f0eadf'], warehouse: ['#dcd8cf', '#cfcac0', '#e6e1d6'], mud: ['#b98f62', '#a97f54', '#c49c70', '#9c744c'],
 };
 
-function buildingGeometry(b: Building, field: HeightField, tint: THREE.Color) {
+function buildingGeometry(b: Building, field: HeightField, tint: THREE.Color, seed: number) {
   const heights = b.p.map(([x, z]) => field.at(x, z)), ground = heights.reduce((a, h) => a + h, 0) / heights.length, base = Math.min(...heights) - 1, top = Math.max(...heights) + b.h;
-  const floors = Math.max(1, Math.round((top - ground) / FLOOR)), pos: number[] = [], uv: number[] = [], col: number[] = [];
+  const roofY = top - PARAPET, floors = Math.max(1, Math.round((roofY - ground) / FLOOR)), pos: number[] = [], uv: number[] = [], col: number[] = [], wall: number[] = [];
   const area = b.p.reduce((s, [x, z], i) => { const [a, c] = b.p[(i + 1) % b.p.length]; return s + x * c - a * z; }, 0);
   const ring = area > 0 ? [...b.p].reverse() : b.p;
-  const put = (x: number, y: number, z: number, u: number, v: number, shade: number) => { pos.push(x, y, z); uv.push(u, v); col.push(tint.r * shade, tint.g * shade, tint.b * shade); };
-  const vOf = (y: number) => ((y - ground) / (top - PARAPET - ground)) * floors * 0.5;
+  const put = (x: number, y: number, z: number, u: number, bay: number, plain: boolean) => { pos.push(x, y, z); uv.push(u, ((y - ground) / (roofY - ground)) * floors); col.push(tint.r, tint.g, tint.b); wall.push(plain ? -1 : seed, y - ground, bay); };
   ring.forEach((p, i) => {
-    const q = ring[(i + 1) % ring.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]), u = Math.max(1, Math.round(len / 4.2)) * 0.5, off = (i % 2) * 0.5, roofY = top - PARAPET;
-    for (const [y0, y1, plain] of [[base, roofY, false], [roofY, top, true]] as const) {
-      const v0 = plain ? 0.96 : vOf(y0), v1 = plain ? 0.99 : vOf(y1), a = off, c = plain ? off + 0.02 : off + u;
-      put(p[0], y0, p[1], a, v0, 1); put(q[0], y0, q[1], c, v0, 1); put(q[0], y1, q[1], c, v1, 1);
-      put(p[0], y0, p[1], a, v0, 1); put(q[0], y1, q[1], c, v1, 1); put(p[0], y1, p[1], a, v1, 1);
+    const q = ring[(i + 1) % ring.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]), bays = Math.max(1, Math.round(len / BAY)), bay = len / bays, from = i * 7;
+    for (const [y0, y1, plain] of [[base, roofY, len < 1.8], [roofY, top, true]] as const) {
+      const at = (c: Vec2, y: number, u: number) => put(c[0], y, c[1], u, bay, plain), a = from, c = from + bays;
+      at(p, y0, a); at(q, y0, c); at(q, y1, c); at(p, y0, a); at(q, y1, c); at(p, y1, a);
     }
   });
   for (const tri of THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), [])) {
     const [a, c, d] = tri.map((i) => ring[i]), up = (c[0] - a[0]) * (d[1] - a[1]) - (c[1] - a[1]) * (d[0] - a[0]) < 0;
-    for (const [x, z] of up ? [a, c, d] : [a, d, c]) put(x, top - PARAPET, z, 0.02, 0.98, 0.86);
+    for (const [x, z] of up ? [a, c, d] : [a, d, c]) put(x, roofY, z, 0, 1, true);
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  for (const [name, data, size] of [['position', pos, 3], ['uv', uv, 2], ['color', col, 3], ['wall', wall, 3]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
   g.computeVertexNormals();
   return { g, top, ground };
 }
@@ -49,12 +46,13 @@ export interface NightLights { setNight(amount: number): void }
 
 export function createBuildings(buildings: readonly Building[], field: HeightField, world: CollisionWorld): { group: THREE.Group } & NightLights {
   const group = new THREE.Group(), rnd = createRng(12), chunks = new Map<string, THREE.BufferGeometry[]>(), materials = {} as Record<Facade, THREE.MeshStandardMaterial>;
-  for (const f of ['villa', 'campus', 'warehouse', 'mud'] as const) materials[f] = new THREE.MeshStandardMaterial({ map: facadeTexture(f, false), emissiveMap: facadeTexture(f, true), emissive: '#ffb45e', emissiveIntensity: 0, vertexColors: true, roughness: 0.94, side: THREE.DoubleSide });
-  const doors: THREE.Matrix4[] = [], tanks: THREE.Matrix4[] = [], domes: THREE.Matrix4[] = [], minarets: THREE.Matrix4[] = [], m = new THREE.Matrix4(), quat = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+const night = { value: 0 };
+  for (const f of ['villa', 'campus', 'warehouse', 'mud'] as const) materials[f] = facadeMaterial(f, night);
+  const doors: THREE.Matrix4[] = [], tanks: THREE.Matrix4[] = [], domes: THREE.Matrix4[] = [], minarets: THREE.Matrix4[] = [], coolers: THREE.Matrix4[] = [], m = new THREE.Matrix4(), quat = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   for (const b of buildings) {
     const facade = FACADE[b.k], tint = new THREE.Color(TINTS[facade][Math.floor(rnd() * TINTS[facade].length)]);
     if (b.k === 'mosque') tint.set('#faf6ec');
-    const { g, top, ground } = buildingGeometry(b, field, tint), cx = b.p.reduce((s, p) => s + p[0], 0) / b.p.length, cz = b.p.reduce((s, p) => s + p[1], 0) / b.p.length;
+    const { g, top, ground } = buildingGeometry(b, field, tint, rnd()), cx = b.p.reduce((s, p) => s + p[0], 0) / b.p.length, cz = b.p.reduce((s, p) => s + p[1], 0) / b.p.length;
     const key = `${facade}|${Math.floor(cx / CHUNK)}|${Math.floor(cz / CHUNK)}`;
     chunks.set(key, [...(chunks.get(key) ?? []), g]);
     world.addPolygon(b.p, top);
@@ -64,6 +62,14 @@ export function createBuildings(buildings: readonly Building[], field: HeightFie
       quat.setFromAxisAngle(up, -Math.atan2(q[1] - p[1], q[0] - p[0]));
       doors.push(m.compose(new THREE.Vector3(x, field.at(x, z) + 1.15, z), quat, new THREE.Vector3(b.k === 'mud' ? 0.8 : 1.1, 1, 1)).clone());
     }
+    if (b.k === 'villa' || b.k === 'civic' || b.k === 'campus') b.p.forEach((a, i) => {
+      const c = b.p[(i + 1) % b.p.length], wall = Math.hypot(c[0] - a[0], c[1] - a[1]), bays = Math.max(1, Math.round(wall / BAY));
+      if (wall < 4 || rnd() > AC_SHARE) return;
+      // Split units hang between two windows, a little off the wall on its outer side.
+      const t = bays > 2 && bays % 2 ? (rnd() < 0.5 ? 1 : bays - 1) / bays : 0.1 + 0.3 / wall, dx = (c[0] - a[0]) / wall, dz = (c[1] - a[1]) / wall, x = a[0] + dx * wall * t, z = a[1] + dz * wall * t, side = (x - cx) * -dz + (z - cz) * dx > 0 ? 1 : -1;
+      quat.setFromAxisAngle(up, Math.atan2(-dz * side, dx * side));
+      coolers.push(m.compose(new THREE.Vector3(x - dz * side * 0.24, ground + 2.95 + (rnd() < 0.4 && top - ground > 7 ? FLOOR : 0), z + dx * side * 0.24), quat, new THREE.Vector3(1, 1, 1)).clone());
+    });
     if (b.k === 'villa' && len > 9) tanks.push(m.makeTranslation(cx + rnd() * 4 - 2, top + 0.2, cz + rnd() * 4 - 2).clone());
     if (b.k === 'mosque') {
       const r = Math.min(5.5, len * 0.22);
@@ -85,9 +91,11 @@ export function createBuildings(buildings: readonly Building[], field: HeightFie
   };
   const doorMesh = instanced(new THREE.BoxGeometry(1.3, 2.3, 0.16), new THREE.MeshStandardMaterial({ roughness: 0.6 }), doors), doorColors = ['#5b3a22', '#7a4a28', '#8b1f24', '#2f5d57', '#3d3d42'];
   doors.forEach((_, i) => doorMesh.setColorAt(i, new THREE.Color(doorColors[Math.floor(rnd() * doorColors.length)])));
-  instanced(new THREE.CylinderGeometry(0.7, 0.7, 1.6, 10), new THREE.MeshStandardMaterial({ color: '#e8e8e4', roughness: 0.7 }), tanks);
+  const unit = mergeGeometries([new THREE.BoxGeometry(0.86, 0.6, 0.32), new THREE.CylinderGeometry(0.23, 0.23, 0.02, 20).rotateX(Math.PI / 2).translate(-0.14, 0, 0.17), new THREE.BoxGeometry(0.04, 0.05, 0.5).translate(-0.3, -0.33, -0.02), new THREE.BoxGeometry(0.04, 0.05, 0.5).translate(0.3, -0.33, -0.02), new THREE.CylinderGeometry(0.025, 0.025, 1.6, 6).translate(0.46, -0.9, -0.16)]);
+  instanced(unit, new THREE.MeshStandardMaterial({ color: '#d9d6cd', roughness: 0.55 }), coolers);
+  instanced(new THREE.CylinderGeometry(0.7, 0.7, 1.6, 18), new THREE.MeshStandardMaterial({ color: '#e8e8e4', roughness: 0.7 }), tanks);
   instanced(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#3f8f86', roughness: 0.35, metalness: 0.2 }), domes);
   const tower = mergeGeometries([new THREE.CylinderGeometry(1.1, 1.4, 17, 12).translate(0, 8.5, 0), new THREE.CylinderGeometry(1.9, 1.5, 0.8, 12).translate(0, 17, 0), new THREE.CylinderGeometry(0.85, 0.95, 4, 12).translate(0, 19.4, 0), new THREE.SphereGeometry(1.1, 12, 8).scale(1, 1.4, 1).translate(0, 22, 0)]);
   instanced(tower, new THREE.MeshStandardMaterial({ color: '#f6f0e2', roughness: 0.8 }), minarets);
-  return { group, setNight: (n) => { for (const f of Object.values(materials)) f.emissiveIntensity = n * 1.3; } };
+  return { group, setNight: (n) => { night.value = n; } };
 }

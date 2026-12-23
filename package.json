@@ -16,9 +16,12 @@
   "dependencies": {
     "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
     "@fontsource/lalezar": "^5.3.1",
+    "n8ao": "^2.1.2",
+    "postprocessing": "^6.39.6",
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@gltf-transform/cli": "^4.5.1",
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
     "playwright-core": "^1.66.1",
@@ -26,5 +29,10 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "postprocessing": {
+      "three": "$three"
+    }
   }
 }

@@ -8,14 +8,14 @@ mkdirSync('shots', { recursive: true });
 const server = await createServer({ server: { port: 5199 }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 const errors = [];
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 page.on('pageerror', (e) => errors.push(e.message));
 const shot = (name) => page.screenshot({ path: `shots/${name}.jpg`, type: 'jpeg', quality: 80 });
 try {
   await page.goto('http://localhost:5199/');
-  await page.waitForSelector('.title-screen', { timeout: 20000 });
+  await page.waitForSelector('.title-screen', { timeout: 40000 });
   await page.waitForTimeout(1500);
   await shot('00-title');
   await page.click('.title-screen .primary', { timeout: 5000 });
@@ -67,11 +67,11 @@ try {
     // Drive for real with the keyboard and measure frame rate.
     await page.evaluate(() => { const g = window.game, r = g.world.graph.snap(-160, -78); g.inCar = true; g.car.state = { x: r.x, z: r.z, heading: r.heading, vx: 0, vz: 0, steer: 0 }; g.chase.snap(r.x, r.z, r.heading); g.state = { ...g.state, hour: 17.3 }; });
     await page.keyboard.down('KeyW');
-    const fps = await page.evaluate(() => new Promise((done) => { let n = 0; const t0 = performance.now(), tick = () => { n++; const t = performance.now() - t0; if (t > 4000) done(Math.round((n / t) * 1000)); else requestAnimationFrame(tick); }; tick(); }));
+    const fps = await page.evaluate(() => new Promise((done) => { const gaps = [], t0 = performance.now(); let last = t0; const tick = () => { const t = performance.now(); gaps.push(t - last); last = t; if (t - t0 > 5000) { gaps.sort((a, b) => a - b); done({ average: Math.round((gaps.length / (t - t0)) * 1000), p95ms: Math.round(gaps[Math.floor(gaps.length * 0.95)] * 10) / 10 }); } else requestAnimationFrame(tick); }; requestAnimationFrame(tick); }));
     await shot('02-driving');
     await page.keyboard.up('KeyW');
     console.log(await page.evaluate(() => { const g = window.game, r = g.renderer; r.info.autoReset = false; r.info.reset(); const t = performance.now(); g.frame(0.016); r.getContext().finish(); const out = { calls: r.info.render.calls, triangles: r.info.render.triangles, frameMs: Math.round(performance.now() - t) }; r.info.autoReset = true; return out; }));
-    console.log({ fps, drivenMetres: await page.evaluate(() => Math.round(window.game.state.stats.driven)), kmh: await page.evaluate(() => Math.round(window.game.car.kmh)) });
+    console.log({ fps: fps.average, p95ms: fps.p95ms, drivenMetres: await page.evaluate(() => Math.round(window.game.state.stats.driven)), kmh: await page.evaluate(() => Math.round(window.game.car.kmh)) });
     await page.keyboard.press('Escape'); await page.waitForTimeout(300); await shot('03-achievements');
     await page.keyboard.press('Escape'); await page.keyboard.press('KeyM'); await page.waitForTimeout(400); await shot('04-map');
   }

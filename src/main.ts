@@ -1,4 +1,5 @@
 import './style.css';
+import { loadAssets } from './core/assets';
 import { Game } from './game/game';
 import { load, newGame } from './game/state';
 import { el } from './ui/dom';
@@ -10,7 +11,7 @@ async function main() {
   ui.append(loading);
   try {
     // Signs are painted onto canvases, so the fonts must be ready first.
-    const [map] = await Promise.all([loadMap(), document.fonts.load('40px Lalezar', 'كرك'), document.fonts.load('600 20px "IBM Plex Sans Arabic"', 'كرك')]);
+    const [map] = await Promise.all([loadMap(), loadAssets((done) => { loading.style.setProperty('--done', String(done)); }), document.fonts.load('40px Lalezar', 'كرك'), document.fonts.load('600 20px "IBM Plex Sans Arabic"', 'كرك')]);
     const game = new Game(canvas, map);
     if (import.meta.env.DEV || location.search.includes('debug')) Object.assign(window, { game });
     game.run(); loading.remove();
