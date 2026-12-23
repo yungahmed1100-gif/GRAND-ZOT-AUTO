@@ -1,5 +1,5 @@
 // Plays the built game in headless Chrome: checks errors, frame rate, routes and takes screenshots into shots/.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, statSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
@@ -10,6 +10,10 @@ await server.listen();
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 const errors = [];
+// Players download all of this before the first frame, so it has a budget.
+const LIMIT_MB = 60, megabytes = readdirSync('public', { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).reduce((sum, f) => sum + statSync(`${f.parentPath}/${f.name}`).size, 0) / 1e6;
+console.log(`Assets: ${megabytes.toFixed(1)} MB of ${LIMIT_MB}`);
+if (megabytes > LIMIT_MB) errors.push(`Assets are over ${LIMIT_MB} MB`);
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 page.on('pageerror', (e) => errors.push(e.message));
 const shot = (name) => page.screenshot({ path: `shots/${name}.jpg`, type: 'jpeg', quality: 80 });

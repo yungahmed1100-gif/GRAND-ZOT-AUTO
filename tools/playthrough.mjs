@@ -19,7 +19,7 @@ async function openGame() {
 async function play({ id, maxSeconds }) {
   const { MISSIONS } = await import('/src/game/missions.ts');
   const g = window.game, DT = 1 / 30, held = g.input.held, index = MISSIONS.findIndex((m) => m.id === id), steps = [];
-  g.renderer.setAnimationLoop(null); g.composer.render = () => {}; g.mapView.drawRadar = () => {}; g.sky.refreshEnvironment = () => {};
+  g.renderer.setAnimationLoop(null); g.pipeline.render = () => {}; g.mapView.drawRadar = () => {}; g.sky.refreshEnvironment = () => {};
   g.runner.abort(); g.dialog.unmount();
   let outcome = null, clock = 0, stuck = 0, reverse = 0, route = [], routeFor = '', thinkAt = 0, step = null, stepAt = 0, chaseGoal = 0;
   const trouble = [], log = (what) => { if (trouble.length < 12) trouble.push(`${Math.round(clock)}s ${what} at ${Math.round(g.car.state.x)},${Math.round(g.car.state.z)}`); };

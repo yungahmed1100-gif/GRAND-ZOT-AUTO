@@ -4,9 +4,12 @@ import type { CollisionWorld } from '../world/collision';
 import type { HeightField } from '../world/heightField';
 import type { RoadGraph } from '../world/roadGraph';
 import { Car } from './car';
+import type { VehicleKind } from './carModel';
 
-const COUNT = 16, LANE = 1.75, SPAWN_MIN = 130, SPAWN_MAX = 380, DESPAWN = 460;
+const COUNT = 16, LANE = 1.75, SPAWN_MIN = 130, SPAWN_MAX = 380, DESPAWN = 460, SEEN = 280;
 const COLORS = ['#f4f4f2', '#e9e9e6', '#c7c9cb', '#2a2d31', '#6e7276', '#d8cfb8', '#27466b', '#f7f7f5'];
+/** What drives around Birkat Al Mouz: mostly saloons, plenty of SUVs, the odd pickup and van. */
+const KINDS: readonly VehicleKind[] = ['saloon', 'suv', 'pickup', 'saloon', 'suv', 'van', 'saloon', 'pickup'];
 interface Driver { car: Car; from: number; to: number; speed: number; cruise: number }
 export interface Obstacle { x: number; z: number; r: number }
 
@@ -16,7 +19,7 @@ export class Traffic {
   readonly drivers: Driver[] = [];
   constructor(private readonly graph: RoadGraph, field: HeightField, world: CollisionWorld) {
     for (let i = 0; i < COUNT; i++) {
-      const car = new Car({ color: COLORS[i % COLORS.length] }, 1e4, 1e4, 0, field, world);
+      const car = new Car({ color: COLORS[i % COLORS.length], kind: KINDS[(i * 3) % KINDS.length] }, 1e4, 1e4, 0, field, world);
       this.drivers.push({ car, from: -1, to: -1, speed: 0, cruise: 8 + Math.random() * 6 });
       this.group.add(car.model.root);
     }
@@ -50,6 +53,7 @@ export class Traffic {
       d.speed += ((blocked ? 0 : d.cruise * clamp(1 - Math.abs(turn) * 1.1, 0.25, 1)) - d.speed) * damp(blocked ? 5 : 1.2, dt);
       const heading = s.heading + turn * damp(4, dt) * Math.min(1, d.speed / 3), vx = Math.sin(heading) * d.speed, vz = Math.cos(heading) * d.speed;
       d.car.state = { x: s.x + vx * dt, z: s.z + vz * dt, heading, vx, vz, steer: clamp(turn, -0.5, 0.5) };
+      d.car.model.root.visible = dist(d.car.state.x, d.car.state.z, focus.x, focus.z) < SEEN;
       d.car.place(dt, night, { braking: blocked });
     }
   }

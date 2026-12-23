@@ -6,7 +6,7 @@ import { HOMIES, LOOKS, type HomieId } from './cast';
 import { CRUSHES } from './rizz';
 
 export interface Npc { id: string; body: Character; x: number; z: number; heading: number; rest: number; wander?: { x: number; z: number; radius: number; tx: number; tz: number; wait: number } }
-const CROWD = 26, WALK = 1.25, SEEN = 95;
+const CROWD = 26, WALK = 1.25, SEEN = 95, TALKING = 5;
 const ROBES = ['#ffffff', '#f3efe5', '#dfe5ea', '#d9cdb9', '#c9d2c0'], ACCENTS = ['#8c1c2f', '#1f5f8b', '#3a7d44', '#6a2c91', '#a5552a', '#2f4858'], SKINS = ['#b98260', '#a9714f', '#c4936f', '#8f5f43'];
 
 /** Everyone you can meet: the homies, staff, crushes and the campus crowd. */
@@ -25,7 +25,7 @@ export class People {
     const rnd = createRng(404), pick = <T>(list: readonly T[]) => list[Math.floor(rnd() * list.length)];
     for (let i = 0; i < CROWD; i++) {
       const [cx, cz, radius] = i < 18 ? ([-370, 120, 95] as const) : ([-960, -1132, 45] as const), woman = rnd() < 0.4;
-      const look: Look = woman ? { headgear: 'hijab', robe: '#1a181d', accent: pick(ACCENTS), skin: pick(SKINS), width: 0.88, height: 0.94 } : { headgear: rnd() < 0.7 ? 'kumma' : 'massar', robe: pick(ROBES), accent: pick(ACCENTS), skin: pick(SKINS), width: 0.9 + rnd() * 0.35, height: 0.95 + rnd() * 0.1, beard: pick(['none', 'short', 'full'] as const) };
+      const look: Look = woman ? { headgear: 'hijab', outfit: rnd() < 0.6 ? 'abaya' : 'tunic', robe: '#1a181d', accent: pick(ACCENTS), skin: pick(SKINS), width: 0.88, height: 0.94 } : { face: pick(['haidozo', 'young', 'stern', 'slim', 'calm'] as const), headgear: rnd() < 0.7 ? 'kumma' : 'massar', robe: pick(ROBES), accent: pick(ACCENTS), skin: pick(SKINS), width: 0.9 + rnd() * 0.35, height: 0.95 + rnd() * 0.1, beard: pick(['none', 'short', 'full'] as const) };
       const [x, z] = free(cx + (rnd() - 0.5) * radius * 2, cz + (rnd() - 0.5) * radius * 1.4);
       this.add(`crowd${i}`, look, x, z, rnd() * 6).wander = { x, z, radius: 22, tx: x, tz: z, wait: rnd() * 5 };
     }
@@ -55,6 +55,7 @@ export class People {
         }
       } else n.heading += wrapAngle((near < 6 ? Math.atan2(player.x - n.x, player.z - n.z) : n.rest) - n.heading) * damp(4, dt);
       root.position.set(n.x, this.world.field.at(n.x, n.z) + 0.02, n.z); root.rotation.y = n.heading;
+      n.body.pose = speed === 0 && near < TALKING ? 'talk' : 'stand';
       n.body.animate(speed, dt);
     }
   }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp, damp } from '../core/math';
 import type { CollisionWorld } from '../world/collision';
 import type { HeightField } from '../world/heightField';
-import { CarModel, type CarStyle } from './carModel';
+import { createVehicle, type CarStyle, type Vehicle } from './carModel';
 import { forwardSpeed, sideSpeed, slipAngle, stepCar, type CarInput, type CarSpec, type CarState } from './carPhysics';
 
 const PROBES = [1.35, 0, -1.35], RADIUS = 0.98, UP = new THREE.Vector3(0, 1, 0);
@@ -10,7 +10,7 @@ const PROBES = [1.35, 0, -1.35], RADIUS = 0.98, UP = new THREE.Vector3(0, 1, 0);
 /** A drivable car: physics state + collision + model placement on the terrain. */
 export class Car {
   state: CarState;
-  readonly model: CarModel;
+  readonly model: Vehicle;
   impact = 0;
   private roll = 0;
   private pitch = 0;
@@ -19,7 +19,7 @@ export class Car {
 
   constructor(style: CarStyle, x: number, z: number, heading: number, private readonly field: HeightField, private readonly world: CollisionWorld, beams = false) {
     this.state = { x, z, heading, vx: 0, vz: 0, steer: 0 };
-    this.model = new CarModel(style, beams);
+    this.model = createVehicle(style, beams);
   }
   get speed() { return Math.hypot(this.state.vx, this.state.vz); }
   get kmh() { return this.speed * 3.6; }

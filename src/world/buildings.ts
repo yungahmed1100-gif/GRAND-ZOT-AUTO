@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRng, type Vec2 } from '../core/math';
 import type { CollisionWorld } from './collision';
+import { swarm, type Swarm } from './instances';
 import type { HeightField } from './heightField';
 import type { Building, BuildingKind } from './mapData';
 import { facadeMaterial, type Facade } from './surfaces';
@@ -44,7 +45,7 @@ function longestWall(p: readonly Vec2[]) {
 
 export interface NightLights { setNight(amount: number): void }
 
-export function createBuildings(buildings: readonly Building[], field: HeightField, world: CollisionWorld): { group: THREE.Group } & NightLights {
+export function createBuildings(buildings: readonly Building[], field: HeightField, world: CollisionWorld): Swarm & NightLights {
   const group = new THREE.Group(), rnd = createRng(12), chunks = new Map<string, THREE.BufferGeometry[]>(), materials = {} as Record<Facade, THREE.MeshStandardMaterial>;
 const night = { value: 0 };
   for (const f of ['villa', 'campus', 'warehouse', 'mud'] as const) materials[f] = facadeMaterial(f, night);
@@ -89,13 +90,14 @@ const night = { value: 0 };
     group.add(mesh);
     return mesh;
   };
-  const doorMesh = instanced(new THREE.BoxGeometry(1.3, 2.3, 0.16), new THREE.MeshStandardMaterial({ roughness: 0.6 }), doors), doorColors = ['#5b3a22', '#7a4a28', '#8b1f24', '#2f5d57', '#3d3d42'];
-  doors.forEach((_, i) => doorMesh.setColorAt(i, new THREE.Color(doorColors[Math.floor(rnd() * doorColors.length)])));
+  const swarms: Swarm[] = [], near = (...args: Parameters<typeof swarm>) => { const s = swarm(...args); swarms.push(s); group.add(s.group); };
+  const doorColors = ['#5b3a22', '#7a4a28', '#8b1f24', '#2f5d57', '#3d3d42'];
+  near(new THREE.BoxGeometry(1.3, 2.3, 0.16), new THREE.MeshStandardMaterial({ roughness: 0.6 }), doors, 380, { color: () => new THREE.Color(doorColors[Math.floor(rnd() * doorColors.length)]) });
   const unit = mergeGeometries([new THREE.BoxGeometry(0.86, 0.6, 0.32), new THREE.CylinderGeometry(0.23, 0.23, 0.02, 20).rotateX(Math.PI / 2).translate(-0.14, 0, 0.17), new THREE.BoxGeometry(0.04, 0.05, 0.5).translate(-0.3, -0.33, -0.02), new THREE.BoxGeometry(0.04, 0.05, 0.5).translate(0.3, -0.33, -0.02), new THREE.CylinderGeometry(0.025, 0.025, 1.6, 6).translate(0.46, -0.9, -0.16)]);
-  instanced(unit, new THREE.MeshStandardMaterial({ color: '#d9d6cd', roughness: 0.55 }), coolers);
-  instanced(new THREE.CylinderGeometry(0.7, 0.7, 1.6, 18), new THREE.MeshStandardMaterial({ color: '#e8e8e4', roughness: 0.7 }), tanks);
+  near(unit, new THREE.MeshStandardMaterial({ color: '#d9d6cd', roughness: 0.55 }), coolers, 190);
+  near(new THREE.CylinderGeometry(0.7, 0.7, 1.6, 18), new THREE.MeshStandardMaterial({ color: '#e8e8e4', roughness: 0.7 }), tanks, 520, { cell: 180 });
   instanced(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#3f8f86', roughness: 0.35, metalness: 0.2 }), domes);
   const tower = mergeGeometries([new THREE.CylinderGeometry(1.1, 1.4, 17, 12).translate(0, 8.5, 0), new THREE.CylinderGeometry(1.9, 1.5, 0.8, 12).translate(0, 17, 0), new THREE.CylinderGeometry(0.85, 0.95, 4, 12).translate(0, 19.4, 0), new THREE.SphereGeometry(1.1, 12, 8).scale(1, 1.4, 1).translate(0, 22, 0)]);
   instanced(tower, new THREE.MeshStandardMaterial({ color: '#f6f0e2', roughness: 0.8 }), minarets);
-  return { group, setNight: (n) => { night.value = n; } };
+  return { group, setNight: (n) => { night.value = n; }, update: (x, z) => { for (const s of swarms) s.update(x, z); } };
 }

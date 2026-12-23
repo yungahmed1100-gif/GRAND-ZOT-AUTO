@@ -1,0 +1,35 @@
+import * as THREE from 'three';
+import { createRng } from '../core/math';
+import type { CollisionWorld } from './collision';
+import type { HeightField } from './heightField';
+import { swarm, type Swarm } from './instances';
+import { prop, type PropName } from './props';
+import type { RoadGraph } from './roadGraph';
+
+/** What lies on open ground: how many, how big, how close to a road, and whether it stops a car. */
+const KINDS: readonly { name: PropName; count: number; size: readonly [number, number]; verge: number; range: number; solid?: number; shadow?: boolean }[] = [
+  { name: 'boulder', count: 1300, size: [0.35, 1.15], verge: 13, range: 260, solid: 0.75, shadow: true },
+  { name: 'rocks', count: 14000, size: [0.8, 2.6], verge: 5.5, range: 75 },
+  { name: 'stones', count: 14000, size: [0.8, 2], verge: 4.6, range: 50 },
+  { name: 'shrub', count: 4200, size: [0.55, 1.35], verge: 7, range: 170, shadow: true },
+];
+const CHUNK = 50, SPREAD = 95, KEEP_CLEAR = 26, SUNK = 0.04;
+
+/** Scatters stones and desert shrubs around the roads, away from buildings and mission spots. */
+export function createScatter(graph: RoadGraph, field: HeightField, world: CollisionWorld, keepClear: readonly (readonly [number, number])[]) {
+  const group = new THREE.Group(), rnd = createRng(77), up = new THREE.Vector3(0, 1, 0), swarms: Swarm[] = [];
+  for (const kind of KINDS) {
+    const model = prop(kind.name), places: THREE.Matrix4[] = [];
+    if (!model) continue;
+    for (let i = 0; i < kind.count; i++) {
+      const node = graph.nodes[Math.floor(rnd() * graph.nodes.length)], angle = rnd() * Math.PI * 2, away = kind.verge + rnd() ** 1.6 * SPREAD, x = node.x + Math.cos(angle) * away, z = node.z + Math.sin(angle) * away, size = kind.size[0] + rnd() ** 2 * (kind.size[1] - kind.size[0]);
+      if (!field.contains(x, z, 30) || world.resolve(x, z, 0.6).hit || keepClear.some(([a, b]) => Math.hypot(a - x, b - z) < KEEP_CLEAR) || graph.snap(x, z).distance < kind.verge) continue;
+      const [gx, gz] = field.slope(x, z), lie = new THREE.Quaternion().setFromUnitVectors(up, new THREE.Vector3(-gx, 1, -gz).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(up, rnd() * 6.3));
+      places.push(new THREE.Matrix4().compose(new THREE.Vector3(x, field.at(x, z) - size * SUNK, z), lie, new THREE.Vector3(size, size * (0.8 + rnd() * 0.4), size)));
+      if (kind.solid) world.addCircle(x, z, kind.solid * size);
+    }
+    const s = swarm(model.geometry, model.material, places, kind.range, { cell: CHUNK, shadow: kind.shadow });
+    group.add(s.group); swarms.push(s);
+  }
+  return { group, update(x: number, z: number) { for (const s of swarms) s.update(x, z); } };
+}

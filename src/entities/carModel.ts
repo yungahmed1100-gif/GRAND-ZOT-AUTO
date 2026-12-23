@@ -1,105 +1,131 @@
 import * as THREE from 'three';
-import { bake } from '../world/bake';
-import { standard } from '../world/kit';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { models } from '../core/assets';
 import { canvasTexture } from '../world/textures';
+import { SimpleCar, contactShadow, plateTexture } from './simpleCar';
 
-export interface CarStyle { color: string; plate?: string; police?: boolean; rims?: string }
-type Station = readonly [z: number, half: number, low: number, high: number, inset: number];
-const WHEELS = [[-0.8, 1.36], [0.8, 1.36], [-0.8, -1.34], [0.8, -1.34]] as const, WHEEL_RADIUS = 0.33;
-
-/** Skins a smooth shell over cross-sections running nose to tail. */
-function loft(stations: readonly Station[]) {
-  const rings = stations.map(([z, w, lo, hi, inset]) => {
-    const top = w - inset, mid = lo + (hi - lo) * 0.52;
-    return [[-w * 0.9, lo], [-w, lo + 0.09], [-w * 1.012, mid], [-(w + top) / 2, hi - 0.05], [-top * 0.94, hi], [0, hi + 0.022], [top * 0.94, hi], [(w + top) / 2, hi - 0.05], [w * 1.012, mid], [w, lo + 0.09], [w * 0.9, lo]].map(([x, y]) => [x, y, z]);
-  });
-  const n = rings[0].length, pos = rings.flat(2), index: number[] = [];
-  for (let r = 0; r + 1 < rings.length; r++) for (let i = 0; i < n; i++) { const a = r * n + i, b = r * n + ((i + 1) % n), c = a + n, d = b + n; index.push(a, b, c, b, d, c); }
-  for (const [r, flip] of [[0, false], [rings.length - 1, true]] as const) for (let i = 1; i + 1 < n; i++) { const t = [r * n, r * n + i, r * n + i + 1]; index.push(...(flip ? t : t.reverse())); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals();
-  return g;
+export type VehicleKind = 'saloon' | 'suv' | 'pickup' | 'van';
+export interface CarStyle { color: string; plate?: string; police?: boolean; rims?: string; kind?: VehicleKind }
+export interface CarUpdate { speed: number; steer: number; dt: number; braking?: boolean; night: number; roll?: number; pitch?: number; siren?: boolean; time?: number; lightsOn?: boolean }
+export interface Vehicle {
+  readonly root: THREE.Group;
+  setRims(color: string): void;
+  setPaint(color: string): void;
+  /** Where a visible driver is attached. */
+  seat(): THREE.Object3D;
+  update(o: CarUpdate): void;
 }
 
-// A compact Korean-style saloon: +z is the nose.
-const BODY = loft([[2.27, 0.6, 0.34, 0.6, 0.06], [2.2, 0.76, 0.25, 0.69, 0.07], [1.98, 0.86, 0.22, 0.75, 0.09], [1.36, 0.895, 0.22, 0.85, 0.12], [0.78, 0.9, 0.22, 0.93, 0.13], [0, 0.9, 0.22, 0.95, 0.12], [-0.9, 0.9, 0.22, 0.98, 0.13], [-1.55, 0.89, 0.22, 1.0, 0.15], [-2.0, 0.85, 0.3, 0.99, 0.14], [-2.2, 0.77, 0.36, 0.96, 0.1], [-2.26, 0.66, 0.42, 0.9, 0.06]]);
-const GLASS = loft([[0.98, 0.72, 0.88, 0.93, 0.03], [0.55, 0.755, 0.88, 1.18, 0.12], [0.12, 0.765, 0.88, 1.395, 0.17], [-0.45, 0.765, 0.88, 1.43, 0.18], [-0.95, 0.76, 0.88, 1.375, 0.17], [-1.45, 0.74, 0.88, 1.16, 0.12], [-1.86, 0.7, 0.88, 0.985, 0.03]]);
-const ROOF = loft([[0.17, 0.6, 1.375, 1.405, 0.02], [-0.1, 0.61, 1.4, 1.435, 0.02], [-0.5, 0.61, 1.405, 1.447, 0.02], [-0.98, 0.6, 1.34, 1.385, 0.02]]);
-const TYRE = new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, 0.22, 28).rotateZ(Math.PI / 2);
-const RIM = new THREE.CylinderGeometry(0.225, 0.225, 0.226, 24).rotateZ(Math.PI / 2), SPOKE = new THREE.BoxGeometry(0.236, 0.42, 0.05), ARCH = new THREE.CylinderGeometry(0.4, 0.4, 0.08, 28).rotateZ(Math.PI / 2);
+/** Wheel positions and plate mounts, matching tools/assets/build-cars.py. */
+const LAYOUT: Record<VehicleKind, { axles: readonly [number, number]; radius: number; track: number; front: readonly [y: number, z: number]; rear: readonly [y: number, z: number]; length: number }> = {
+  saloon: { axles: [1.36, -1.34], radius: 0.33, track: 0.79, front: [0.47, 2.3], rear: [0.67, -2.296], length: 5.2 },
+  suv: { axles: [1.45, -1.4], radius: 0.39, track: 0.81, front: [0.63, 2.42], rear: [0.78, -2.47], length: 5.6 },
+  pickup: { axles: [1.55, -1.5], radius: 0.39, track: 0.81, front: [0.65, 2.47], rear: [0.78, -2.62], length: 5.8 },
+  van: { axles: [1.5, -1.45], radius: 0.34, track: 0.82, front: [0.59, 2.52], rear: [0.78, -2.62], length: 5.8 },
+};
+type Layer = 'paint' | 'glass' | 'head' | 'tail' | 'rim' | 'matte' | 'shiny';
+const LAYER_OF: Record<string, Layer> = { paint: 'paint', glass: 'glass', drl: 'head', tailbar: 'tail', rim: 'rim', chrome: 'shiny', disc: 'shiny', lamp: 'shiny', tail: 'shiny' };
+type Parts = Partial<Record<Layer, THREE.BufferGeometry>>;
 
-const plateTexture = (text: string) => canvasTexture(256, 64, (g, w, h) => {
-  g.fillStyle = '#f2c230'; g.fillRect(0, 0, w, h); g.strokeStyle = '#1b1b1b'; g.lineWidth = 5; g.strokeRect(3, 3, w - 6, h - 6);
-  g.fillStyle = '#111'; g.font = 'bold 40px "IBM Plex Sans Arabic", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 3);
-}, false);
+const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), shiny = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.16, metalness: 0.75, clearcoat: 1, clearcoatRoughness: 0.03 });
+const glassFor = (opacity: number) => new THREE.MeshPhysicalMaterial({ color: '#0b1013', roughness: 0.03, metalness: 0, transparent: true, opacity, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.3, side: THREE.DoubleSide, depthWrite: false });
+const clearGlass = glassFor(0.34), tintedGlass = glassFor(0.78);
 
-let contactMap: THREE.Texture | undefined;
-const contactShadow = () => (contactMap ??= canvasTexture(64, 128, (g) => { g.filter = 'blur(9px)'; g.fillStyle = 'rgba(12,8,10,.85)'; g.fillRect(15, 17, 34, 94); }, false));
+const shared = new Map<string, Parts>();
+/** Folds a model's many materials into a few layers, so each vehicle costs a handful of draw calls. */
+function partsOf(names: readonly string[]): Parts | null {
+  const key = names.join(), known = shared.get(key);
+  if (known) return known;
+  const scene = models.cars?.scene;
+  if (!scene) return null;
+  const groups = new Map<Layer, THREE.BufferGeometry[]>();
+  for (const name of names) scene.getObjectByName(name)?.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const material = o.material as THREE.MeshStandardMaterial, layer = LAYER_OF[material.name] ?? 'matte', g = (o.geometry as THREE.BufferGeometry).clone(), n = g.getAttribute('position').count, { r, g: green, b } = material.color;
+    for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [r, green, b]).flat(), 3));
+    groups.set(layer, [...(groups.get(layer) ?? []), g]);
+  });
+  const parts = Object.fromEntries([...groups].map(([layer, list]) => [layer, mergeGeometries(list)])) as Parts;
+  shared.set(key, parts);
+  return parts;
+}
 
-export class CarModel {
+const doorSign = () => canvasTexture(256, 96, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.font = '700 72px "IBM Plex Sans Arabic", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('شرطة', w / 2, h / 2); }, false);
+
+class CarModel implements Vehicle {
   readonly root = new THREE.Group();
   private readonly shell = new THREE.Group();
+  private readonly cabin = new THREE.Group();
   private readonly wheels: { steer: THREE.Group; spin: THREE.Group; front: boolean }[] = [];
-  private readonly tail = new THREE.MeshStandardMaterial({ color: '#7a0d12', emissive: '#ff1a1a', emissiveIntensity: 0.4, roughness: 0.25 });
-  private readonly head = new THREE.MeshStandardMaterial({ color: '#eef4f7', emissive: '#fff3d0', emissiveIntensity: 0.2, roughness: 0.1 });
   private readonly paint: THREE.MeshPhysicalMaterial;
   private readonly rim: THREE.MeshStandardMaterial;
+  private readonly tail = new THREE.MeshStandardMaterial({ color: '#8a0f14', emissive: '#ff1510', emissiveIntensity: 0.4, roughness: 0.2 });
+  private readonly head = new THREE.MeshStandardMaterial({ color: '#e8eef2', emissive: '#fff3dc', emissiveIntensity: 0.3, roughness: 0.12 });
   private readonly beacons: THREE.MeshStandardMaterial[] = [];
   private readonly beams: THREE.SpotLight[] = [];
+  private readonly radius: number;
 
-  constructor(style: CarStyle, withBeams = false) {
-    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0, parent: THREE.Object3D = this.shell) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
-    const block = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, ry = 0) => { const m = add(new THREE.BoxGeometry(w, h, d), mat, x, y, z); m.rotation.y = ry; return m; };
-    this.paint = new THREE.MeshPhysicalMaterial({ color: style.color, metalness: 0.35, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.8 });
-    this.rim = new THREE.MeshStandardMaterial({ color: style.rims ?? '#c9ccd0', metalness: 0.85, roughness: 0.28 });
-    const glass = new THREE.MeshPhysicalMaterial({ color: '#10161b', metalness: 0.2, roughness: 0.05, clearcoat: 1, envMapIntensity: 2.2 }), black = standard('#111214', { roughness: 0.45 }), chrome = standard('#d5d8db', { metalness: 1, roughness: 0.15 }), rubber = standard('#17181a', { roughness: 0.95 });
-    add(BODY, this.paint); add(GLASS, glass); add(ROOF, this.paint);
-    // Face: slim grille pinched in the middle, swept headlights, lower intake.
-    block(0.95, 0.12, 0.06, black, 0, 0.6, 2.255); block(0.98, 0.018, 0.07, chrome, 0, 0.665, 2.25); block(0.98, 0.018, 0.07, chrome, 0, 0.535, 2.262); block(0.12, 0.05, 0.075, chrome, 0, 0.6, 2.262);
-    block(1.25, 0.13, 0.08, black, 0, 0.37, 2.215);
-    for (const s of [-1, 1]) {
-      block(0.36, 0.105, 0.14, this.head, s * 0.65, 0.625, 2.165, s * 0.42); block(0.14, 0.09, 0.06, black, s * 0.68, 0.4, 2.2, s * 0.35);
-      block(0.34, 0.1, 0.1, this.tail, s * 0.57, 0.83, -2.2, -s * 0.34); block(0.2, 0.12, 0.13, this.paint, s * 0.99, 0.98, 0.72);
-      block(0.02, 0.025, 2.5, chrome, s * 0.855, 0.945, -0.3); block(0.03, 0.03, 0.2, chrome, s * 0.915, 0.79, 0.1); block(0.03, 0.03, 0.2, chrome, s * 0.915, 0.8, -0.85);
-      block(0.012, 0.62, 0.012, black, s * 0.912, 0.6, 0.62); block(0.012, 0.62, 0.012, black, s * 0.914, 0.6, -0.32); block(0.03, 0.44, 0.06, black, s * 0.71, 1.14, -0.4).rotation.z = s * 0.35;
-      block(0.12, 0.05, 0.1, chrome, s * 0.5, 0.33, -2.2);
-    }
-    block(0.86, 0.035, 0.05, this.tail, 0, 0.84, -2.262); block(1.2, 0.16, 0.08, black, 0, 0.38, -2.2);
-    const plate = new THREE.MeshStandardMaterial({ map: plateTexture(style.plate ?? `${1000 + Math.floor(Math.random() * 8999)} ب`), roughness: 0.5 });
-    block(0.5, 0.12, 0.02, plate, 0, 0.47, 2.27); block(0.5, 0.12, 0.02, plate, 0, 0.62, -2.265).rotation.y = Math.PI;
-    for (const [x, z] of WHEELS) {
-      const steer = new THREE.Group(), spin = new THREE.Group(), side = Math.sign(x);
-      steer.position.set(x, WHEEL_RADIUS, z);
-      add(ARCH, black, side * 0.872, WHEEL_RADIUS + 0.04, z);
-      add(TYRE, rubber, 0, 0, 0, spin); add(RIM, black, 0, 0, 0, spin);
-      for (let i = 0; i < 5; i++) add(SPOKE, this.rim, 0, 0, 0, spin).rotation.x = (i / 5) * Math.PI;
-      steer.position.x = side * 0.83; bake(spin); steer.add(spin); this.root.add(steer); this.wheels.push({ steer, spin, front: z > 0 });
-    }
-    if (style.police) {
-      const stripe = standard('#1b4fa0', { roughness: 0.3 });
-      for (const s of [-1, 1]) block(0.02, 0.15, 3.3, stripe, s * 0.915, 0.62, 0);
-      for (const [s, c] of [[-1, '#ff2020'], [1, '#2a62ff']] as const) { const m = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0 }); this.beacons.push(m); block(0.5, 0.13, 0.26, m, s * 0.27, 1.52, -0.35); }
-    }
-    if (withBeams) for (const s of [-1, 1]) {
+  constructor(style: CarStyle, body: Parts, wheel: Parts, own: boolean) {
+    const kind = style.kind ?? 'saloon', layout = LAYOUT[kind];
+    this.radius = layout.radius;
+    this.paint = new THREE.MeshPhysicalMaterial({ color: style.color, metalness: 0.25, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05 });
+    if (style.police) this.addStripe();
+    this.rim = new THREE.MeshStandardMaterial({ color: style.rims ?? '#c3c6ca', metalness: 0.9, roughness: 0.27 });
+    const materials: Record<Layer, THREE.Material> = { paint: this.paint, glass: own ? clearGlass : tintedGlass, head: this.head, tail: this.tail, rim: this.rim, matte, shiny };
+    const dress = (parts: Parts, to: THREE.Object3D) => { for (const [layer, g] of Object.entries(parts) as [Layer, THREE.BufferGeometry][]) { const m = new THREE.Mesh(g, materials[layer]); m.castShadow = layer === 'paint' || layer === 'matte' || layer === 'glass'; m.receiveShadow = layer !== 'glass'; to.add(m); } };
+    dress(body, this.shell);
+    const plate = new THREE.MeshStandardMaterial({ map: plateTexture(style.plate ?? `${1000 + Math.floor(Math.random() * 8999)} ب`), roughness: 0.5 }), sheet = new THREE.PlaneGeometry(0.5, 0.115);
+    for (const [[y, z], turn] of [[layout.front, 0], [layout.rear, Math.PI]] as const) { const m = new THREE.Mesh(sheet, plate); m.position.set(0, y, z); m.rotation.y = turn; this.shell.add(m); }
+    layout.axles.forEach((z, i) => { for (const side of [1, -1]) {
+      const steer = new THREE.Group(), spin = new THREE.Group(), mount = new THREE.Group();
+      steer.position.set(side * layout.track, layout.radius, z); mount.rotation.y = side > 0 ? 0 : Math.PI;
+      dress(wheel, mount); spin.add(mount); steer.add(spin); this.root.add(steer); this.wheels.push({ steer, spin, front: i === 0 });
+    } });
+    if (style.police) this.addPoliceKit();
+    if (own) for (const s of [-1, 1]) {
       const beam = new THREE.SpotLight('#fff0cf', 0, 75, 0.5, 0.6, 1.2);
-      beam.position.set(s * 0.6, 0.7, 2.3); beam.target.position.set(s * 1.2, -0.4, 16);
+      beam.position.set(s * 0.6, 0.7, 2.35); beam.target.position.set(s * 1.2, -0.4, 16);
       this.shell.add(beam, beam.target); this.beams.push(beam);
     }
-    bake(this.shell); this.root.add(this.shell);
-    const shade = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 5.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactShadow(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -30 }));
+    // Left-hand drive: with the nose along +z, the driver's side is +x.
+    this.cabin.position.set(0.37, -0.02, 0.1); this.cabin.scale.setScalar(0.92); this.cabin.rotation.x = -0.08; this.shell.add(this.cabin); this.root.add(this.shell);
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(2.6, layout.length + 0.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactShadow(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -30 }));
     shade.position.y = 0.03; this.root.add(shade);
   }
 
+  /** A blue band along the doors, painted in the shader so it follows the bodywork. */
+  private addStripe() {
+    this.paint.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat edge = 0.004; float band = smoothstep( 0.5 - edge, 0.5 + edge, vBody.y ) * ( 1.0 - smoothstep( 0.72 - edge, 0.72 + edge, vBody.y ) ) * step( 0.7, abs( vBody.x ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.012, 0.07, 0.3 ), band );');
+    };
+    this.paint.customProgramCacheKey = () => 'police-stripe';
+  }
+  private addPoliceKit() {
+    const sign = new THREE.MeshStandardMaterial({ map: doorSign(), transparent: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 });
+    for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.19), sign); m.position.set(s * 0.915, 0.61, 0.2); m.rotation.y = (s * Math.PI) / 2; this.shell.add(m); }
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.04, 0.24), new THREE.MeshStandardMaterial({ color: '#15171a', roughness: 0.5 })); bar.position.set(0, 1.475, -0.3); this.shell.add(bar);
+    for (const [s, c] of [[-1, '#ff2020'], [1, '#2a62ff']] as const) { const m = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0, roughness: 0.15 }); this.beacons.push(m); const lens = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.38, 4, 12).rotateZ(Math.PI / 2), m); lens.position.set(s * 0.27, 1.525, -0.3); this.shell.add(lens); }
+  }
+
+  seat() { return this.cabin; }
   setRims(color: string) { this.rim.color.set(color); }
   setPaint(color: string) { this.paint.color.set(color); }
 
-  update(o: { speed: number; steer: number; dt: number; braking?: boolean; night: number; roll?: number; pitch?: number; siren?: boolean; time?: number; lightsOn?: boolean }) {
-    for (const w of this.wheels) { w.spin.rotation.x += (o.speed * o.dt) / WHEEL_RADIUS; if (w.front) w.steer.rotation.y = o.steer; }
+  update(o: CarUpdate) {
+    for (const w of this.wheels) { w.spin.rotation.x += (o.speed * o.dt) / this.radius; if (w.front) w.steer.rotation.y = o.steer; }
     this.shell.rotation.z = o.roll ?? 0; this.shell.rotation.x = o.pitch ?? 0;
-    this.tail.emissiveIntensity = o.braking ? 4 : 0.35 + o.night * 1.4;
+    this.tail.emissiveIntensity = o.braking ? 5 : 0.35 + o.night * 1.6;
     const lit = o.lightsOn === false ? 0 : o.night;
-    this.head.emissiveIntensity = 0.2 + lit * 5;
+    this.head.emissiveIntensity = 0.3 + lit * 6;
     for (const b of this.beams) b.intensity = lit * 70; // never toggle visibility: a changed light count recompiles every shader
     this.beacons.forEach((b, i) => { b.emissiveIntensity = o.siren && Math.sin((o.time ?? 0) * 14) > 0 === (i === 0) ? 9 : 0.1; });
   }
+}
+
+/** `own` marks the player's car: real headlight beams, and clear glass that shows the driver. */
+export function createVehicle(style: CarStyle, own = false): Vehicle {
+  const kind = style.kind ?? 'saloon', body = partsOf([`${kind}-body`, `${kind}-fittings`]), wheel = partsOf([own ? `${kind}-wheel` : `${kind}-wheel-lite`]);
+  return body?.paint && wheel ? new CarModel(style, body, wheel, own) : new SimpleCar(style, own);
 }

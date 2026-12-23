@@ -12,7 +12,7 @@ export class Effects {
     const smoke = canvasTexture(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 31); r.addColorStop(0, 'rgba(255,255,255,.8)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }, false);
     for (let i = 0; i < PUFFS; i++) { const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: smoke, transparent: true, opacity: 0, depthWrite: false, color: '#d9cdbd' })); sprite.visible = false; this.group.add(sprite); this.puffs.push({ sprite, life: 0, vx: 0, vz: 0 }); }
     const fade = canvasTexture(4, 128, (g) => { const r = g.createLinearGradient(0, 0, 0, 128); r.addColorStop(0, 'rgba(255,255,255,0)'); r.addColorStop(1, 'rgba(255,255,255,1)'); g.fillStyle = r; g.fillRect(0, 0, 4, 128); }, false);
-    for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 1.1, 48, 1, true).translate(0, 0.55, 0), new THREE.MeshBasicMaterial({ map: fade, color: '#ff4f8b', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.visible = false; this.beacons.push(m); this.group.add(m); }
+    for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.55, 48, 1, true).translate(0, 0.42, 0), new THREE.MeshBasicMaterial({ map: fade, color: '#ff4f8b', transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.visible = false; this.beacons.push(m); this.group.add(m); }
   }
   smoke(x: number, y: number, z: number) {
     const p = this.puffs[this.next++ % PUFFS];

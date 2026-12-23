@@ -3,6 +3,7 @@ import { GameAudio } from '../core/audio';
 import { Input } from '../core/input';
 import { dist, type Vec2 } from '../core/math';
 import { Car } from '../entities/car';
+import { Character, HAIDOZO } from '../entities/character';
 import { Police } from '../entities/police';
 import { Traffic } from '../entities/traffic';
 import { Dialog } from '../ui/dialog';
@@ -43,6 +44,8 @@ export class Game {
   readonly runner: MissionRunner;
   readonly missionSpot: Vec2;
   inCar = false;
+  /** Haidozo as seen through the windscreen; the walking figure hides while he drives. */
+  private readonly driver = new Character(HAIDOZO);
   time = 0;
   private playing = false;
   private readonly scene = new THREE.Scene();
@@ -73,6 +76,7 @@ export class Game {
     const { field, collision, graph, home, free } = this.world;
     this.player = new Player(field, collision); this.player.teleport(...home.spawn, home.facing);
     this.car = new Car({ color: '#b5121f', plate: '٧٧ ح ز', rims: this.state.rims }, ...home.carSpot, home.carHeading, field, collision, true);
+    this.driver.pose = 'sit'; this.driver.root.visible = false; this.car.model.seat().add(this.driver.root);
     this.people = new People(this.world); this.police = new Police(graph, field, collision); this.traffic = new Traffic(graph, field, collision);
     this.missionSpot = home.spots[3];
     this.scene.add(this.player.body.root, this.car.model.root, this.people.group, this.police.group, this.traffic.group, this.effects.group);
@@ -148,6 +152,7 @@ export class Game {
     const step = paused ? 0 : dt;
     for (let left = step; left > 1e-6; left -= MAX_STEP) this.simulate(Math.min(left, MAX_STEP));
     const night = this.sky.night, at = this.inCar ? this.car.state : this.player;
+    this.driver.root.visible = this.inCar; if (this.inCar) this.driver.animate(0, step);
     this.car.place(step, night, { braking: this.inCar && this.input.down('KeyS', 'ArrowDown', 'Space'), lightsOn: this.inCar });
     this.player.place(step);
     this.traffic.update(step, night, at, [{ x: this.car.state.x, z: this.car.state.z, r: 1.2 }, ...(this.inCar ? [] : [{ x: this.player.x, z: this.player.z, r: 0.5 }]), ...this.police.active.map((c) => ({ x: c.state.x, z: c.state.z, r: 1.2 }))]);
@@ -157,7 +162,7 @@ export class Game {
     if (!this.playing) { const a = this.time * 0.04; this.chase.yaw = this.world.home.facing + Math.PI + Math.sin(a) * 0.5; }
     this.chase.update(dt, { x: at.x, z: at.z, heading: this.inCar ? this.car.state.heading : this.player.heading, speed: this.inCar ? this.car.speed : this.player.speed, inCar: this.inCar || !this.playing, lookX: paused ? 0 : this.input.lookX, lookY: paused ? 0 : this.input.lookY, zoom: paused ? 0 : this.input.zoom });
     const y = this.world.field.at(at.x, at.z);
-    this.sky.update(this.playing ? this.state.hour : 17.35, at.x, y, at.z); this.world.setNight(this.sky.night); this.world.palms.update(at.x, at.z);
+    this.sky.update(this.playing ? this.state.hour : 17.35, at.x, y, at.z); this.world.setNight(this.sky.night); this.world.focus(at.x, at.z);
     this.audio.update(dt, { inCar: this.inCar && !paused, speed: this.car.speed, throttle: this.throttle(), slip: this.car.slip, siren: this.police.active.length > 0 && !paused, time: this.time });
     this.present(step);
     this.pipeline.render(dt); this.input.endFrame();

@@ -1,0 +1,19 @@
+import * as THREE from 'three';
+
+export interface Swarm { group: THREE.Group; update(x: number, z: number): void }
+
+/** Many copies of one small thing, split into ground cells so only the cells within `range` metres are drawn. */
+export function swarm(geometry: THREE.BufferGeometry, material: THREE.Material, places: readonly THREE.Matrix4[], range: number, o: { cell?: number; shadow?: boolean; color?: (i: number) => THREE.Color } = {}): Swarm {
+  const size = o.cell ?? 120, cells = new Map<string, { x: number; z: number; items: number[] }>(), group = new THREE.Group();
+  places.forEach((m, i) => {
+    const cx = Math.floor(m.elements[12] / size), cz = Math.floor(m.elements[14] / size), key = `${cx},${cz}`, cell = cells.get(key) ?? { x: (cx + 0.5) * size, z: (cz + 0.5) * size, items: [] };
+    cell.items.push(i); cells.set(key, cell);
+  });
+  const meshes = [...cells.values()].map(({ x, z, items }) => {
+    const mesh = new THREE.InstancedMesh(geometry, material, items.length);
+    items.forEach((i, k) => { mesh.setMatrixAt(k, places[i]); if (o.color) mesh.setColorAt(k, o.color(i)); });
+    mesh.castShadow = o.shadow ?? false; mesh.receiveShadow = true; mesh.visible = false; mesh.computeBoundingSphere(); group.add(mesh);
+    return { mesh, x, z };
+  });
+  return { group, update(x, z) { for (const c of meshes) c.mesh.visible = Math.hypot(c.x - x, c.z - z) < range; } };
+}

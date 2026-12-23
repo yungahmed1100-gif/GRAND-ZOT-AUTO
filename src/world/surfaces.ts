@@ -54,7 +54,7 @@ export function terrainMaterial() {
       vec3 rock = mix( rockA, rockB, 0.4 + far * 0.35 ) * mix( vec3( 0.78, 0.7, 0.66 ), vec3( 1.12, 1.03, 0.95 ), strata );
       float rocky = smoothstep( 0.28, 0.62, vBlend.y + ( mid - 0.5 ) * 0.35 );
       c = mix( c, rock, rocky );
-      diffuseColor.rgb = c * ( 0.78 + big * 0.42 );
+      diffuseColor.rgb = c * ( 0.8 + big * 0.42 ) * mix( vec3( 1.32, 1.14, 0.95 ), vec3( 1.0 ), rocky );
       tN = mix( sBump( gN, p * 0.24, 0.9 ), sBump( dN, p * 0.31, 1.0 ), dirtiness );
       vec3 rn = sBump( rN, abs( wn.y ) > 0.7 ? q.xz : ( abs( wn.x ) > abs( wn.z ) ? q.zy : q.xy ), 1.4 ); tN = mix( tN, rn, rocky );`,
     normal: 'wn = normalize( wn + vec3( tN.x, 0.0, - tN.y ) * ( 1.0 - smoothstep( 60.0, 500.0, length( vFogRay ) ) * 0.6 ) );',
@@ -90,11 +90,11 @@ export function roadMaterial(style: RoadStyle) {
 }
 
 /** Brings each scan's average brightness up to its real material, so tints read as painted colours. */
-const GAIN: Record<SurfaceName, number> = { asphalt: 1.3, gravel: 1, ground: 1, soil: 1, rock: 1.5, plaster: 1.95, block: 7, mud: 3.2 };
+const GAIN: Record<SurfaceName, readonly [number, number, number]> = { asphalt: [1.3, 1.3, 1.3], gravel: [1, 1, 1], ground: [1, 1, 1], soil: [1, 1, 1], rock: [1.5, 1.5, 1.5], plaster: [1.85, 2.02, 2.0], block: [6.2, 6.9, 7.6], mud: [3.2, 3.2, 3.2] };
 
 /** A scanned surface projected in world space, so any box or wall gets the right scale without UVs. */
 export function surface(name: SurfaceName, tint: string, metres = 2.4, extra: THREE.MeshStandardMaterialParameters = {}) {
-  const s = surfaces[name], color = new THREE.Color(tint).multiplyScalar(GAIN[name]);
+  const s = surfaces[name], color = new THREE.Color(tint).multiply(new THREE.Color(...GAIN[name]));
   return patch(new THREE.MeshStandardMaterial({ color, roughness: 0.92, ...extra }), 'surface', { tC: texture(s.color), tN: texture(s.normal), tR: texture(s.arm), uScale: { value: 1 / metres } }, {
     head: 'uniform sampler2D tC, tN, tR; uniform float uScale; vec3 tB, sT, sU;',
     color: /* glsl */`
@@ -126,7 +126,7 @@ export function facadeMaterial(style: Facade, night: THREE.IUniform<number>) {
     color: /* glsl */`
       bool roof = abs( wn.y ) > 0.7; sT = roof ? vec3( 1, 0, 0 ) : normalize( cross( vec3( 0, 1, 0 ), wn ) ); sU = roof ? vec3( 0, 0, -1 ) : vec3( 0, 1, 0 ); sFlat = 0.0;
       vec2 m = vec2( dot( vW, sT ), dot( vW, sU ) ); float stain = sCloud( vec2( m.x * 0.5, m.y * 0.12 ) + vWall.x ), blotch = sCloud( m * 0.35 );
-      vec3 c = texture2D( tC, m * ${mud ? '0.3' : '0.42'} ).rgb * ${mud ? 'vec3( 4.2, 4.4, 5.0 )' : 'vec3( 1.75, 1.9, 1.93 )'};
+      vec3 c = texture2D( tC, m * ${mud ? '0.3' : '0.42'} ).rgb * ${mud ? 'vec3( 4.2, 4.4, 5.0 )' : 'vec3( 1.78, 1.96, 1.94 )'};
       tB = sBump( tN, m * ${mud ? '0.3' : '0.42'}, ${mud ? '2.2' : '1.0'} );
       c *= mix( vec3( 0.86, 0.82, 0.76 ), vec3( 1.0 ), smoothstep( 0.16, 0.42, stain ) ) * ( 0.88 + blotch * 0.2 );
       ${mud ? 'c *= 0.75 + 0.5 * sCloud( m * 2.3 ); ' : ''}

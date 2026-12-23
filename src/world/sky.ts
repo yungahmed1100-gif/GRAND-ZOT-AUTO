@@ -9,7 +9,7 @@ const MOODS: Mood[] = [
   { height: -0.3, zenith: '#0a1226', horizon: '#1c2438', glow: '#000000', cloud: '#0d1424', sun: '#8ea6dd', power: 0.9, fill: 1.6, exposure: 1.9, haze: 0.00016 },
   { height: -0.06, zenith: '#16284f', horizon: '#6d5a72', glow: '#8a3a2a', cloud: '#4a3f5c', sun: '#8ea6dd', power: 0.6, fill: 1.35, exposure: 1.5, haze: 0.00022 },
   { height: 0.05, zenith: '#4a6591', horizon: '#e2a173', glow: '#ff9a4a', cloud: '#f0a68c', sun: '#ff8a40', power: 1.7, fill: 1.35, exposure: 1.12, haze: 0.00026 },
-  { height: 0.3, zenith: '#4d7bb0', horizon: '#dcc4a4', glow: '#ffc98c', cloud: '#f6e2cf', sun: '#ffc489', power: 3.7, fill: 1.3, exposure: 0.98, haze: 0.0002 },
+  { height: 0.3, zenith: '#4d7bb0', horizon: '#dcc4a4', glow: '#ffc98c', cloud: '#f6e2cf', sun: '#ffc489', power: 4.1, fill: 1.5, exposure: 1.0, haze: 0.0002 },
   { height: 0.7, zenith: '#3a74b5', horizon: '#c3d0d8', glow: '#fff0d8', cloud: '#f4f6f8', sun: '#fff1de', power: 4.6, fill: 1.2, exposure: 0.84, haze: 0.00015 },
 ];
 const COLORS = MOODS.map((m) => ({ zenith: new THREE.Color(m.zenith), horizon: new THREE.Color(m.horizon), glow: new THREE.Color(m.glow), cloud: new THREE.Color(m.cloud), sun: new THREE.Color(m.sun) }));
@@ -56,7 +56,7 @@ export class SkySystem {
     this.sun.target.position.set(snap(x), y, snap(z));
     this.sun.position.copy(this.sun.target.position).addScaledVector(light.y < 0.08 ? light.clone().setY(0.08).normalize() : light, SUN_DISTANCE);
     this.hemi.intensity = lerp(a.fill, b.fill, t) * 0.5;
-    this.hemi.color.copy(u.uZenith.value).lerp(u.uHorizon.value, 0.65); this.hemi.groundColor.copy(EARTH).multiplyScalar(0.7);
+    this.hemi.color.copy(u.uZenith.value).lerp(u.uHorizon.value, 0.8); this.hemi.groundColor.copy(EARTH).multiplyScalar(0.7);
     this.renderer.toneMappingExposure = lerp(a.exposure, b.exposure, t);
     (this.stars.material as THREE.PointsMaterial).opacity = this.night;
     this.stars.visible = this.night > 0.05; this.stars.position.set(x, 0, z);
