@@ -9,6 +9,7 @@ import type { MapData } from './mapData';
 import { createPalms } from './palms';
 import { RoadGraph } from './roadGraph';
 import { createScatter } from './scatter';
+import { freeze } from './still';
 import { createGroundPatches, createRoads, createTerrain } from './terrain';
 import { createPavements } from './town/streets';
 
@@ -18,12 +19,13 @@ const PLACE_HINTS: Record<Exclude<PlaceId, 'home' | 'mountain'>, readonly [numbe
 export function createWorld(map: MapData, scene: THREE.Scene) {
   const field = new HeightField(map.near), collision = new CollisionWorld(), graph = new RoadGraph(map.roads);
   const buildings = createBuildings(map.buildings, map.plots, field, collision), landmarks = createLandmarks(map, field, collision, graph), home = createHome(field, collision, graph), palms = createPalms(map.palms, field, collision), pavements = createPavements(map.kerbs, field);
-  scene.add(createTerrain(map), createRoads(map, field), createGroundPatches(map, field), buildings.group, landmarks.group, home.group, palms.group, pavements.group);
+  const parts = [createTerrain(map), createRoads(map, field), createGroundPatches(map, field), buildings.group, landmarks.group, home.group, palms.group, pavements.group];
   const jebelRoad = map.roads.filter((r) => r.n?.includes('Jabal al Akhdar') || r.n?.includes('الجبل الأخضر')).flatMap((r) => r.p).sort((a, b) => a[1] - b[1])[0] ?? [-1100, -1700];
   const snapped = (x: number, z: number) => { const p = graph.snap(x, z); return [p.x, p.z] as const; };
   const hinted = Object.fromEntries(Object.entries(PLACE_HINTS).map(([id, [x, z]]) => [id, snapped(x, z)])) as Record<keyof typeof PLACE_HINTS, readonly [number, number]>;
   const places: Record<PlaceId, readonly [number, number]> = { ...hinted, home: home.carSpot, mountain: snapped(jebelRoad[0], jebelRoad[1] + 60) };
-  const scatter = createScatter(graph, field, collision, [...Object.values(places), home.spawn]); scene.add(scatter.group);
+  const scatter = createScatter(graph, field, collision, [...Object.values(places), home.spawn]); parts.push(scatter.group);
+  for (const part of parts) { scene.add(part); freeze(part); }
   /** Nearest free standing room to a wished-for spot. */
   const free = (x: number, z: number, r = 0.6): [number, number] => { let p = { x, z }; for (let i = 0; i < 6; i++) { const c = collision.resolve(p.x, p.z, r); if (!c.hit) break; p = { x: c.x + c.nx * 0.3, z: c.z + c.nz * 0.3 }; } return [p.x, p.z]; };
   return { map, field, collision, graph, home, landmarks, places, free,

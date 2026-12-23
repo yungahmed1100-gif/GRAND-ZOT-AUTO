@@ -6,6 +6,7 @@ import { Car } from '../entities/car';
 import { Character, HAIDOZO } from '../entities/character';
 import { Police } from '../entities/police';
 import { DALLAHS } from './dallahs';
+import { RenderScale } from './renderScale';
 import { Traffic } from '../entities/traffic';
 import { Dialog } from '../ui/dialog';
 import { arabicNumber } from '../ui/dom';
@@ -64,6 +65,8 @@ export class Game {
   private routeClock = 0;
   private saveClock = 0;
   private last = 0;
+  private readonly resize: () => void;
+  private readonly renderScale = new RenderScale();
 
   constructor(canvas: HTMLCanvasElement, map: MapData) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -89,8 +92,8 @@ export class Game {
     document.getElementById('ui')!.append(this.hud.root, this.dialog.root, this.menu.root);
     this.runner = new MissionRunner({ onStep: (s) => void this.onStep(s), onComplete: (m) => this.onComplete(m), onFail: (m, r) => void this.onFail(m, FAIL_TEXT[r]), onVisit: (p) => this.update((s) => addUnique(s, 'visited', p)) });
     this.activities = new Activities(this);
-    const resize = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); this.renderer.setSize(innerWidth, innerHeight, false); this.pipeline.resize(innerWidth, innerHeight); };
-    addEventListener('resize', resize); resize();
+    const resize = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * this.renderScale.value); this.renderer.setSize(innerWidth, innerHeight, false); this.pipeline.resize(innerWidth, innerHeight); };
+    this.resize = resize; addEventListener('resize', resize); resize();
     addEventListener('pagehide', () => { if (this.playing) save(this.state); });
   }
 
@@ -101,7 +104,7 @@ export class Game {
     this.audio.start();
     if (state.mission === 0) void this.startMission();
   }
-  run() { this.renderer.setAnimationLoop((t) => { const dt = Math.min(MAX_FRAME, (t - this.last) / 1000 || 0); this.last = t; this.frame(dt); }); }
+  run() { this.renderer.setAnimationLoop((t) => { const gap = (t - this.last) / 1000 || 0, dt = Math.min(MAX_FRAME, gap); this.last = t; if (this.renderScale.sample(gap)) this.resize(); this.frame(dt); }); }
 
   /** The single place where progress changes; it also hands out achievements. */
   update(change: (s: GameState) => GameState) {

@@ -3,6 +3,7 @@ import { N8AOPass } from 'n8ao';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { refreshPositions } from '../world/still';
 
 const MSAA = 4, BLOOM_SCALE = 0.5;
 /** Packed HDR colour: half the memory traffic of 16-bit RGBA, which is what limits 1080p on a laptop. */
@@ -39,15 +40,18 @@ export class Pipeline {
   private readonly ao: N8AOPass;
   private readonly grade = new ShaderPass(finish());
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, HDR));
     this.ao = new N8AOPass(scene, camera, 1, 1);
     this.ao.beautyRenderTarget.samples = MSAA; Object.assign(this.ao.beautyRenderTarget.texture, HDR);
     Object.assign(this.ao.configuration, { halfRes: true, aoSamples: 6, denoiseSamples: 4, denoiseIterations: 1, denoiseRadius: 8, aoRadius: 1.6, distanceFalloff: 0.6, intensity: 2.6, gammaCorrection: false });
+    // Its handling of see-through things draws the whole town, shadows included, two more times.
+    this.ao.autoDetectTransparency = false;
+    scene.matrixWorldAutoUpdate = false;
     this.composer.addPass(this.ao);
     this.composer.addPass(new SmallBloom(new THREE.Vector2(1, 1), 0.09, 0.45, 2.2));
     this.composer.addPass(this.grade);
   }
   resize(width: number, height: number) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(width, height); }
-  render(dt: number) { this.grade.uniforms.uTime.value += dt; this.grade.uniforms.toneMappingExposure.value = this.renderer.toneMappingExposure; this.composer.render(dt); }
+  render(dt: number) { refreshPositions(this.scene); this.grade.uniforms.uTime.value += dt; this.grade.uniforms.toneMappingExposure.value = this.renderer.toneMappingExposure; this.composer.render(dt); }
 }
