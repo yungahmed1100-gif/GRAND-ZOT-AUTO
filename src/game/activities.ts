@@ -1,0 +1,109 @@
+import { dist } from '../core/math';
+import { CHATTER, HOMIES, NAMES, type HomieId } from './cast';
+import type { Game } from './game';
+import { MISSIONS } from './missions';
+import { CRUSHES, dealLines, REACTIONS, ROUNDS, scoreLine, SUCCESS_SCORE, type Crush } from './rizz';
+import { addStat, addUnique, applyReward, buyUpgrade, carSpec, lectureStatus, MAX_LEVEL, UPGRADE_COST, type UpgradeId } from './state';
+import { arabicNumber } from '../ui/dom';
+
+export interface Spot { x: number; z: number; r: number; label: string; run: () => void | Promise<void> }
+const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
+const CAFES: { id: string; name: string; x: number; z: number }[] = [{ id: 'chapter', name: 'Chapter Tea', x: -253, z: -318 }, { id: 'sabah', name: 'بيت الصباح', x: -221, z: -1331 }, { id: 'kawa', name: 'كاوا كاوا', x: -943, z: -1161 }, { id: 'coffee-time', name: 'Coffee Time', x: -1050, z: -461 }];
+const RIMS = [['فضي لامع', '#e3e6e9'], ['أسود', '#1b1c1f'], ['ذهبي', '#d8a53a'], ['أحمر', '#c4202f']] as const;
+const DELIVERY_SPEED = 10.5, DELIVERY_SLACK = 22, KARAK_PRICE = 0.2;
+
+/** Everything Haidozo can do on foot by pressing E. */
+export class Activities {
+  delivery: { x: number; z: number; name: string; left: number; pay: number } | null = null;
+  private readonly refused = new Map<string, number>();
+  constructor(private readonly g: Game) {}
+
+  spots(): Spot[] {
+    const { g } = this, w = g.world, near = g.player, out: Spot[] = [], next = MISSIONS[g.state.mission];
+    const add = (x: number, z: number, r: number, label: string, run: Spot['run']) => { if (dist(x, z, near.x, near.z) < r) out.push({ x, z, r, label, run }); };
+    if (next && !g.runner.mission && !this.delivery) add(...g.missionSpot, 3, `ابدا المهمة: ${next.title}`, () => g.startMission());
+    for (const id of HOMIES) { const n = g.people.npcs.get(id)!; if (n.body.root.visible) add(n.x, n.z, 2, `سولف مع ${NAMES[id]}`, () => this.chat(id)); }
+    for (const c of CRUSHES) { const n = g.people.npcs.get(c.id)!; add(n.x, n.z, 2.4, `كلّم ${c.name}`, () => this.flirt(c)); }
+    const karak = g.people.npcs.get('karak')!, mech = g.people.npcs.get('mechanic')!, prof = g.people.npcs.get('prof')!;
+    add(karak.x, karak.z, 3.2, 'كرك ٧٧: اطلب أو اشتغل', () => this.karak()); add(mech.x, mech.z, 4, 'الورشة: طوّر الزيراتو', () => this.workshop()); add(prof.x, prof.z, 3.5, 'ادخل المحاضرة', () => this.lecture());
+    for (const c of CAFES) { const p = w.graph.snap(c.x, c.z); add(p.x, p.z, 11, `اشرب شي في ${c.name}`, () => this.drink(c.id, c.name)); }
+    add(...w.home.spawn, 2.3, 'ارقد للصبح واحفظ', () => this.sleep());
+    return out.sort((a, b) => dist(a.x, a.z, near.x, near.z) - dist(b.x, b.z, near.x, near.z));
+  }
+
+  private async chat(id: HomieId) { await this.g.dialog.line(NAMES[id], pick(CHATTER[id])); this.g.update((s) => addUnique(s, 'talkedTo', id)); }
+
+  private drink(id: string, name: string) {
+    if (this.g.state.money < KARAK_PRICE) { this.g.hud.toast('جيبك فاضي', 'حتى الكرك يبغى فلوس', 'bad'); return; }
+    const first = !this.g.state.cafes.includes(id);
+    this.g.update((s) => addUnique(applyReward(s, { money: -KARAK_PRICE, rep: first ? 2 : 0 }), 'cafes', id));
+    this.g.hud.toast(name, first ? 'مكان جديد! السمعة +٢' : 'الله، يرد الروح.');
+  }
+
+  private async karak() {
+    const { g } = this, i = await g.dialog.choose('كرك ٧٧', 'هلا حيدوزو! موه تبغى اليوم؟', [{ label: 'كرك ساخن', note: `${arabicNumber(KARAK_PRICE, 3)} ر.ع` }, { label: 'اشتغل: توصيل طلب', note: this.delivery ? 'عندك طلب' : 'فلوس', disabled: Boolean(this.delivery) || (g.runner.mission !== null && g.runner.step?.type !== 'earn') }]);
+    if (i === 0) this.drink('karak77', 'كرك ٧٧');
+    if (i === 1) this.startDelivery();
+  }
+  private startDelivery() {
+    const { g } = this, options = g.world.map.places.map((p) => ({ p, s: g.world.graph.snap(p.x, p.z) })).filter(({ p, s }) => /[؀-ۿ]/.test(p.n) && s.distance < 60 && dist(s.x, s.z, g.player.x, g.player.z) > 350 && !['place_of_worship', ''].includes(p.k));
+    const { p, s } = pick(options), route = g.world.graph.route([g.player.x, g.player.z], [s.x, s.z]), length = route.reduce((sum, q, i) => (i ? sum + dist(...q, ...route[i - 1]) : 0), 0);
+    this.delivery = { x: s.x, z: s.z, name: p.n, left: length / DELIVERY_SPEED + DELIVERY_SLACK, pay: Math.round((1.5 + length / 600) * 10) / 10 };
+    g.hud.toast('طلب جديد', `وصّل الكرك: ${p.n}`);
+  }
+  updateDelivery(dt: number) {
+    const d = this.delivery, { g } = this;
+    if (!d) return;
+    d.left -= dt;
+    if (dist(d.x, d.z, g.player.x, g.player.z) < 10) { this.delivery = null; g.update((s) => addStat(applyReward(s, { money: d.pay, rep: 1 }), 'deliveries')); g.audio.fanfare(); g.hud.toast('وصل الطلب!', `+${arabicNumber(d.pay, 3)} ر.ع`, 'win'); }
+    else if (d.left <= 0) { this.delivery = null; g.audio.fail(); g.hud.toast('برد الكرك', 'الزبون كنسل الطلب', 'bad'); }
+  }
+
+  private async workshop() {
+    const { g } = this;
+    for (;;) {
+      const names: Record<UpgradeId, string> = { engine: 'المكينة', tyres: 'التواير', brakes: 'البريكات' }, ids: UpgradeId[] = ['engine', 'tyres', 'brakes'], s = g.state;
+      const items = ids.map((id) => { const l = s.upgrades[id]; return { label: `${names[id]} (${arabicNumber(l)}/${arabicNumber(MAX_LEVEL)})`, note: l >= MAX_LEVEL ? 'كامل' : `${arabicNumber(UPGRADE_COST[l])} ر.ع`, disabled: l >= MAX_LEVEL || s.money < UPGRADE_COST[l] }; });
+      const i = await g.dialog.choose('ورشة الأسطورة', `الزيراتو؟ نخليها تطير. السرعة القصوى الحين تقريبًا ${arabicNumber(Math.round(carSpec(s.upgrades).topSpeed * 3.6))} كم/س.`, [...items, { label: 'رنجات جديدة', note: '٨ ر.ع', disabled: s.money < 8 }]);
+      if (i < 0) return;
+      if (i < 3) { const next = buyUpgrade(s, ids[i]); if (next) { g.update(() => next); g.audio.fanfare(); g.hud.toast('تم التركيب', names[ids[i]], 'win'); } continue; }
+      const r = await g.dialog.choose('الرنجات', 'أي لون؟', RIMS.map(([label]) => ({ label })));
+      if (r >= 0) { g.update((st) => ({ ...applyReward(st, { money: -8 }), rims: RIMS[r][1] })); g.car.model.setRims(RIMS[r][1]); }
+    }
+  }
+
+  private async lecture() {
+    const { g } = this, status = lectureStatus(g.state);
+    if (g.runner.mission) { await g.dialog.line(NAMES.prof, 'خلّص اللي في يدك أول، بعدين تعال.'); return; }
+    if (status === 'closed') { await g.dialog.line(NAMES.prof, 'ما في محاضرة الحين. المحاضرات ٨ و١٠ و١٢ و٢.'); return; }
+    if (status === 'done') { await g.dialog.line(NAMES.prof, 'حضرت اليوم خلاص. روح ذاكر، أو مثّل إنك تذاكر.'); return; }
+    const early = status === 'onTime';
+    await g.dialog.line(NAMES.prof, early ? 'في الوقت! سجّلت لك حضور... بقلم رصاص.' : 'متأخر يا حيدوزو. الباب شفته؟ شوفه من الجهة الثانية المرة الجاية.');
+    g.update((s) => addStat(addUnique({ ...applyReward(s, early ? { gpa: 0.12, attendance: 4 } : { gpa: 0.02, attendance: -5 }), hour: s.hour + 1.5 }, 'attended', `day${s.day}`), early ? 'onTime' : 'late'));
+    g.hud.toast(early ? 'حضور كامل' : 'سجّلك متأخر', early ? 'المعدل +٠٫١٢' : 'الحضور -٥٪', early ? 'win' : 'bad');
+  }
+
+  private async sleep() {
+    const { g } = this;
+    if (g.runner.mission) { g.hud.toast('ما وقت رقاد', 'خلّص المهمة أول'); return; }
+    if (await g.dialog.choose('الفراش يناديك', 'ترقد للصبح؟ اللعبة تنحفظ.', [{ label: 'تصبحوا على خير' }]) !== 0) return;
+    g.update((s) => ({ ...s, day: s.day + (s.hour > 7 ? 1 : 0), hour: 7 })); g.hud.toast('صباح الخير', 'محاضرتك الساعة ٨');
+  }
+
+  private async flirt(c: Crush) {
+    const { g } = this, got = g.state.visited.includes(`number:${c.id}`);
+    if (got) { await g.dialog.line(c.name, 'هلا حيدوزو! بكلمك في الواتساب، عندي محاضرة.'); return; }
+    if (this.refused.get(c.id) === g.state.day) { await g.dialog.line(c.name, 'قلت لك لا اليوم. احترم نفسك شوي.'); g.update((s) => applyReward(s, { rep: -3 })); g.hud.toast('لا يعني لا', 'السمعة -٣', 'bad'); return; }
+    let score = 0, mood = c.about; const used: string[] = [];
+    for (let round = 1; round <= ROUNDS; round++) {
+      const lines = dealLines(Math.random, used), i = await g.dialog.choose(`${c.name} (${arabicNumber(round)}/${arabicNumber(ROUNDS)})`, mood, [...lines.map((l) => ({ label: l.text })), { label: 'السموحة، ما أبغى أعطلك. (امشي)' }]);
+      if (i < 0 || i === lines.length) { g.hud.toast('محترم', 'انسحاب بكرامة'); return; }
+      const gained = scoreLine(lines[i].style, c.likes); score += gained; used.push(lines[i].text); mood = pick(REACTIONS[gained > 1 ? 'good' : gained > 0 ? 'fine' : 'bad']);
+      if (gained < 0) g.audio.fail(); else g.audio.blip();
+    }
+    const won = score >= SUCCESS_SCORE;
+    await g.dialog.line(c.name, won ? c.yes : c.no);
+    if (won) { g.audio.fanfare(); g.update((s) => addUnique(addStat(applyReward(s, { rep: 5 }), 'numbers'), 'visited', `number:${c.id}`)); g.hud.toast('خذت الرقم!', `${c.name} · السمعة +٥`, 'win'); }
+    else { this.refused.set(c.id, g.state.day); g.update((s) => addStat(applyReward(s, { rep: -1 }), 'roasts')); g.hud.toast('انجلدت', 'جرّب بكرة بأسلوب ثاني', 'bad'); }
+  }
+}

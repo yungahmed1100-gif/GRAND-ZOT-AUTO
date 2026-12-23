@@ -1,0 +1,33 @@
+import { clamp, damp, wrapAngle } from '../core/math';
+import { Character, HAIDOZO } from '../entities/character';
+import type { CollisionWorld } from '../world/collision';
+import type { HeightField } from '../world/heightField';
+
+const WALK = 2.1, RUN = 6.2, JUMP = 4.4, GRAVITY = 12, RADIUS = 0.34;
+
+/** Haidozo on foot. */
+export class Player {
+  readonly body = new Character(HAIDOZO);
+  x = 0; z = 0; heading = 0; speed = 0;
+  private lift = 0;
+  private fall = 0;
+  constructor(private readonly field: HeightField, private readonly world: CollisionWorld) {}
+
+  teleport(x: number, z: number, heading = this.heading) { Object.assign(this, { x, z, heading, speed: 0, lift: 0, fall: 0 }); }
+  move(dt: number, side: number, forward: number, viewHeading: number, run: boolean, jump: boolean) {
+    const moving = side !== 0 || forward !== 0, target = moving ? (run ? RUN : WALK) : 0;
+    this.speed += (target - this.speed) * damp(9, dt);
+    if (moving) this.heading += wrapAngle(viewHeading + Math.atan2(-side, forward) - this.heading) * damp(11, dt);
+    if (jump && this.lift === 0) this.fall = JUMP;
+    this.fall -= GRAVITY * dt; this.lift = Math.max(0, this.lift + this.fall * dt); if (this.lift === 0) this.fall = 0;
+    const [gx, gz] = this.field.slope(this.x, this.z), climb = clamp(1 - Math.max(0, gx * Math.sin(this.heading) + gz * Math.cos(this.heading)) * 0.9, 0.12, 1);
+    const nx = this.x + Math.sin(this.heading) * this.speed * climb * dt, nz = this.z + Math.cos(this.heading) * this.speed * climb * dt;
+    const c = this.world.resolve(nx, nz, RADIUS);
+    if (this.field.contains(c.x, c.z, 25)) { this.x = c.x; this.z = c.z; }
+  }
+  pushFrom(x: number, z: number, r: number) { const dx = this.x - x, dz = this.z - z, d = Math.hypot(dx, dz) || 1; if (d < r) { this.x = x + (dx / d) * r; this.z = z + (dz / d) * r; } }
+  place(dt: number) {
+    this.body.root.position.set(this.x, this.field.at(this.x, this.z) + this.lift + 0.02, this.z); this.body.root.rotation.y = this.heading;
+    this.body.animate(this.speed, dt, this.lift > 0.05);
+  }
+}

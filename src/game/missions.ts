@@ -1,0 +1,70 @@
+import type { HomieId, SpeakerId } from './cast';
+import type { Reward } from './state';
+
+export type PlaceId = 'home' | 'lecture' | 'gate' | 'karak' | 'fuel' | 'castle' | 'falaj' | 'mud' | 'bus' | 'council' | 'mountain' | 'pitch';
+export type Line = readonly [SpeakerId, string];
+export interface Question { q: string; options: string[]; answer: number }
+export type Step =
+  | { type: 'say'; lines: Line[] }
+  | { type: 'goto'; place: PlaceId; text: string; limit?: number; needsCar?: boolean; careful?: string }
+  | { type: 'tour'; places: PlaceId[]; text: string }
+  | { type: 'drift'; points: number; text: string }
+  | { type: 'chase'; stars: number; text: string }
+  | { type: 'earn'; money: number; text: string }
+  | { type: 'quiz'; pass: number; questions: Question[] };
+export interface Mission { id: string; title: string; from: SpeakerId; brief: string; startHour?: number; passengers?: HomieId[]; steps: Step[]; reward: Reward; ending?: boolean }
+
+export const MISSIONS: Mission[] = [
+  { id: 'wake-up', title: 'قوم يا حيدوزو!', from: 'tannah', brief: 'المحاضرة الساعة ٨ والدكتور صارم ما يرحم.', startHour: 7.5, reward: { money: 3, gpa: 0.1, rep: 3 }, steps: [
+    { type: 'say', lines: [['tannah', 'حيدوزو! قوم قوم! الساعة سبع ونص والمحاضرة ثمان!'], ['haidozo', 'خمس دقايق بس...'], ['tannah', 'الدكتور صارم قال اللي يتأخر اليوم يحرمه. اركب الزيراتو وروح!']] },
+    { type: 'goto', place: 'lecture', text: 'وصّل عمرك القاعة قبل ما يبدا الدكتور', limit: 130, needsCar: true },
+    { type: 'say', lines: [['prof', 'حيدوزو؟ واصل قبل الوقت؟ حد يصوّر هذي اللحظة.'], ['haidozo', 'أنا دوم منضبط يا دكتور.'], ['prof', 'الحضور مالك يقول كلام ثاني. اجلس.']] }] },
+  { id: 'karak-run', title: 'كرك الشباب', from: 'abboud', brief: 'عبود الدب جوعان، وهذا خطر على الكل.', startHour: 16.4, reward: { money: 5, rep: 5 }, steps: [
+    { type: 'say', lines: [['abboud', 'حيدوزو، أنا على وشك أشوف النور الأبيض. أبغى كرك.'], ['haidozo', 'توك شارب كرك!'], ['abboud', 'هذاك كان كرك الصبح. كرك العصر غير. ستة، وواحد زعفران.']] },
+    { type: 'goto', place: 'karak', text: 'روح كرك ٧٧ وجيب الطلب', needsCar: true },
+    { type: 'say', lines: [['karak', 'هلا حيدوزو! ستة كرك حال عبود؟ يعني خمسة له وواحد لكم.'], ['karak', 'سوق شوي شوي، لا ينكب الكرك في السيارة!']] },
+    { type: 'goto', place: 'home', text: 'رجّع الكرك السكن قبل ما يبرد', limit: 230, needsCar: true, careful: 'الكرك' },
+    { type: 'say', lines: [['abboud', 'الله! هذا هو معنى الصداقة.'], ['haidozo', 'والباقي؟'], ['abboud', 'الباقي؟ أي باقي؟']] }] },
+  { id: 'stranded', title: 'طناح متورط', from: 'tannah', brief: 'خلص بترول طناح عند المحطة. نعم، عند المحطة.', startHour: 9.2, passengers: ['tannah'], reward: { money: 6, gpa: 0.1, rep: 5 }, steps: [
+    { type: 'say', lines: [['tannah', 'ألو حيدوزو؟ السيارة خلص بترولها.'], ['haidozo', 'وينك؟'], ['tannah', 'عند محطة البترول.'], ['haidozo', '...'], ['tannah', 'ما عندي فلوس! تعال وعندي كويز!']] },
+    { type: 'goto', place: 'fuel', text: 'روح جيب طناح من محطة البترول', needsCar: true },
+    { type: 'goto', place: 'lecture', text: 'وصّل طناح الجامعة قبل الكويز', limit: 125, needsCar: true },
+    { type: 'say', lines: [['tannah', 'أنقذتني! بس... الكويز على أي مادة؟'], ['haidozo', 'انزل يا طناح.']] }] },
+  { id: 'jaddo-tour', title: 'جدو والفلج', from: 'jaddo', brief: 'جدو يبغى يعلّمك تاريخ البلاد، غصب.', startHour: 15.6, passengers: ['jaddo'], reward: { money: 8, gpa: 0.1, rep: 8 }, steps: [
+    { type: 'say', lines: [['jaddo', 'يا ولدي، ساكن في بركة الموز وما تعرف فلج الخطمين؟ عيب!'], ['haidozo', 'أعرفه يا جدو، مريت عليه.'], ['jaddo', 'مرّيت! قوم شغّل السيارة، اليوم الدرس على حسابي.']] },
+    { type: 'tour', places: ['falaj', 'castle', 'mud'], text: 'ودّي جدو يشوف: فلج الخطمين، حصن بيت الرديدة، حارة السيباني' },
+    { type: 'say', lines: [['jaddo', 'الفلج هذا مسجّل في اليونسكو. ناس من آخر الدنيا تجي تشوفه، وأنت جنبه تلعب بلايستيشن.'], ['haidozo', 'صدق والله... مكان يرد الروح.']] }] },
+  { id: 'debt', title: 'مدير المالية', from: 'abufarah', brief: 'ابو فرح فتح دفتر الديون.', startHour: 11, reward: { rep: 6, money: -15 }, steps: [
+    { type: 'say', lines: [['abufarah', 'حيدوزو، عليك ١٥ ريال: كهرباء، ماي، وحصتك من الكنبة.'], ['haidozo', 'الكنبة لقيناها في الشارع!'], ['abufarah', 'والنقل؟ والتصميم الداخلي؟ راعي الكرك يدوّر حد يوصّل طلبات، روح اشتغل.']] },
+    { type: 'earn', money: 15, text: 'اجمع ١٥ ريال (اشتغل توصيل من كرك ٧٧)' },
+    { type: 'goto', place: 'home', text: 'ارجع السكن وسدّد ابو فرح' },
+    { type: 'say', lines: [['abufarah', 'مضبوط. وهذا وصل استلام بثلاث نسخ.']] }] },
+  { id: 'groom', title: 'كشخة العريس', from: 'arees', brief: 'عريس الجنة عنده عرس. ما عرسه، بس لا تقول له.', startHour: 16.9, passengers: ['arees'], reward: { money: 12, rep: 10 }, steps: [
+    { type: 'say', lines: [['arees', 'حيدوزو، وصّلني المجلس العام. بس ها! المصر أخذ مني ساعتين.'], ['haidozo', 'ومن العريس؟'], ['arees', 'ولد عم جارنا. بس الناس بتشوفني أنا.']] },
+    { type: 'goto', place: 'bus', text: 'مرّ محطة باصات الجبل، ولد عمه يعطيك البخور', needsCar: true, careful: 'الكشخة' },
+    { type: 'goto', place: 'council', text: 'وصّل العريس المجلس العام بدون ما تخرب الكشخة', limit: 210, needsCar: true, careful: 'الكشخة' },
+    { type: 'say', lines: [['arees', 'شايف؟ كلهم يطالعوني.'], ['haidozo', 'لأنك لابس خنجر على جنب يا عريس.']] }] },
+  { id: 'drift-night', title: 'ليلة التفحيط', from: 'tannah', brief: 'طناح مراهن عليك. ما سألك.', startHour: 21, reward: { money: 15, rep: 10 }, steps: [
+    { type: 'say', lines: [['tannah', 'حيدوزو، قلت حال الشباب إن الزيراتو تفحط أحسن عن الكل.'], ['haidozo', 'الزيراتو؟ هذي تتعب من المطب!'], ['tannah', 'راهنت بعشاء عبود. يعني حياتنا في خطر.']] },
+    { type: 'drift', points: 1500, text: 'اجمع ١٥٠٠ نقطة تفحيط (مسافة + لف)' },
+    { type: 'chase', stars: 2, text: 'الشرطة شافتك! اهرب منهم' },
+    { type: 'say', lines: [['tannah', 'هههههه! شفت وجه الشرطي؟'], ['haidozo', 'شفت مستقبلي يروح. آخر مرة يا طناح.']] }] },
+  { id: 'mountain', title: 'طريق الجبل', from: 'jaddo', brief: 'الجبل الأخضر ما يستقبل السيارات التعبانة.', startHour: 5.8, passengers: ['jaddo', 'abboud'], reward: { money: 18, rep: 10 }, steps: [
+    { type: 'say', lines: [['jaddo', 'الشروق من طريق الجبل يا ولدي، هذا اللي ينسيك الفاينل.'], ['abboud', 'أنا جاي معكم. جبت الفطور... كان عندنا فطور.'], ['jaddo', 'لو السيارة ضعيفة، مرّ على الورشة أول.']] },
+    { type: 'goto', place: 'mountain', text: 'اطلع بداية طريق الجبل الأخضر قبل الشروق', limit: 260, needsCar: true },
+    { type: 'say', lines: [['jaddo', 'شوف! هذي بركة الموز كلها تحتك.'], ['haidozo', 'والله تستاهل. ما كنت أعرف إن البلاد بهذا الجمال.'], ['abboud', 'منظر يفتح النفس. حد عنده شي ينوكل؟']] }] },
+  { id: 'final', title: 'الفاينل', from: 'prof', brief: 'ليلة وحدة تفصلك عن التخرج.', startHour: 9.3, reward: { gpa: 0.6, rep: 5 }, steps: [
+    { type: 'say', lines: [['prof', 'حيدوزو، اليوم الفاينل. لا أعذار، لا جدّة مريضة.'], ['haidozo', 'جدّتي بخير يا دكتور، أنا اللي مريض.']] },
+    { type: 'goto', place: 'lecture', text: 'روح القاعة حال الاختبار النهائي', limit: 150 },
+    { type: 'quiz', pass: 3, questions: [
+      { q: 'متى انضم فلج الخطمين لقائمة التراث العالمي في اليونسكو؟', options: ['٢٠٠٦', '١٩٧٠', '٢٠٢٠'], answer: 0 },
+      { q: 'كم بيسة في الريال العماني؟', options: ['١٠٠', '٥٠٠', '١٠٠٠'], answer: 2 },
+      { q: 'بركة الموز هي البوابة إلى...', options: ['رمال وهيبة', 'الجبل الأخضر', 'بحر صلالة'], answer: 1 },
+      { q: 'نظام الأفلاج يعتمد على...', options: ['مضخات كهرباء', 'الجاذبية وميل الأرض', 'صهاريج'], answer: 1 }] },
+    { type: 'say', lines: [['prof', 'نجحت. لا تسألني كيف، أنا بعد مستغرب.'], ['haidozo', 'الحمد لله! الحمد لله!']] }] },
+  { id: 'graduation', title: 'يوم التخرج', from: 'haidozo', brief: 'كل الشباب معك. آخر مشوار.', startHour: 17.2, passengers: ['tannah', 'abboud', 'arees', 'jaddo', 'abufarah'], reward: { money: 50, rep: 25 }, ending: true, steps: [
+    { type: 'say', lines: [['abufarah', 'كلنا في سيارة وحدة. وفّرنا بترول.'], ['abboud', 'أنا قدّام.'], ['arees', 'لا حد يلمس المصر!'], ['jaddo', 'سابع سنة لي هنا، وأول مرة أحضر تخرج.'], ['haidozo', 'يلا يا شباب... حال آخر مرة.']] },
+    { type: 'goto', place: 'gate', text: 'ودّي الشباب بوابة الجامعة', needsCar: true },
+    { type: 'goto', place: 'lecture', text: 'كمّل حفل التخرج', needsCar: true },
+    { type: 'say', lines: [['prof', 'والآن... حيدوزو. مبروك يا ولدي، رفعت راسنا.'], ['tannah', 'حيدوزووووو!'], ['haidozo', 'من كنبة قدّام السكن إلى منصة التخرج. ما نسيت حد منكم.']] }] },
+];

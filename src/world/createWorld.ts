@@ -1,0 +1,28 @@
+import * as THREE from 'three';
+import type { PlaceId } from '../game/missions';
+import { createBuildings } from './buildings';
+import { CollisionWorld } from './collision';
+import { HeightField } from './heightField';
+import { createHome } from './home';
+import { createLandmarks } from './landmarks';
+import type { MapData } from './mapData';
+import { createPalms } from './palms';
+import { RoadGraph } from './roadGraph';
+import { createGroundPatches, createRoads, createTerrain } from './terrain';
+
+export const PLACE_NAMES: Record<PlaceId, string> = { home: 'السكن', lecture: 'قاعة المحاضرات', gate: 'بوابة الجامعة', karak: 'كرك ٧٧', fuel: 'المحطة والورشة', castle: 'حصن بيت الرديدة', falaj: 'فلج الخطمين', mud: 'حارة السيباني', bus: 'محطة باصات الجبل', council: 'المجلس العام', mountain: 'طريق الجبل الأخضر', pitch: 'ملعب العروبة' };
+const PLACE_HINTS: Record<Exclude<PlaceId, 'home' | 'mountain'>, readonly [number, number]> = { lecture: [-336, 88], gate: [-385, -53], karak: [-1015, -1130], fuel: [-717, -526], castle: [-1000, -1376], falaj: [-912, -1180], mud: [-236, -1318], bus: [-1351, -1068], council: [-303, -201], pitch: [-190, -360] };
+
+export function createWorld(map: MapData, scene: THREE.Scene) {
+  const field = new HeightField(map.near), collision = new CollisionWorld(), graph = new RoadGraph(map.roads);
+  const buildings = createBuildings(map.buildings, field, collision), landmarks = createLandmarks(map, field, collision, graph), home = createHome(field, collision, graph), palms = createPalms(map.palms, field, collision);
+  scene.add(createTerrain(map), createRoads(map, field), createGroundPatches(map, field), buildings.group, landmarks.group, home.group, palms.group);
+  const jebelRoad = map.roads.filter((r) => r.n?.includes('Jabal al Akhdar') || r.n?.includes('الجبل الأخضر')).flatMap((r) => r.p).sort((a, b) => a[1] - b[1])[0] ?? [-1100, -1700];
+  const snapped = (x: number, z: number) => { const p = graph.snap(x, z); return [p.x, p.z] as const; };
+  const hinted = Object.fromEntries(Object.entries(PLACE_HINTS).map(([id, [x, z]]) => [id, snapped(x, z)])) as Record<keyof typeof PLACE_HINTS, readonly [number, number]>;
+  const places: Record<PlaceId, readonly [number, number]> = { ...hinted, home: home.carSpot, mountain: snapped(jebelRoad[0], jebelRoad[1] + 60) };
+  /** Nearest free standing room to a wished-for spot. */
+  const free = (x: number, z: number, r = 0.6): [number, number] => { let p = { x, z }; for (let i = 0; i < 6; i++) { const c = collision.resolve(p.x, p.z, r); if (!c.hit) break; p = { x: c.x + c.nx * 0.3, z: c.z + c.nz * 0.3 }; } return [p.x, p.z]; };
+  return { map, field, collision, graph, home, landmarks, palms, places, free, setNight(n: number) { buildings.setNight(n); landmarks.setNight(n); home.setNight(n); } };
+}
+export type GameWorld = ReturnType<typeof createWorld>;
