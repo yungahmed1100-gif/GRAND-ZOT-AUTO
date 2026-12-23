@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import type { CollisionWorld } from './collision';
 import type { HeightField } from './heightField';
+import { createRng } from '../core/math';
+import { parkedCar } from '../entities/carModel';
 import { bake } from './bake';
 import { box, cylinder, sign, Site, standard } from './kit';
 import { barredWindow, carton, plasticChair, prop, steelGate } from './props';
 import type { RoadGraph } from './roadGraph';
 import { surface } from './surfaces';
+import { ACACIA, leafMaterial, treeGeometry } from './town/trees';
 
 /**
  * Haidozo's place, modelled by hand from street-level views of the real frontage:
@@ -50,12 +53,33 @@ export function createHome(field: HeightField, world: CollisionWorld, graph: Roa
   const across = setback * 2 - 1.5, pink = plaster('#e8b3a2'), stone = surface('block', '#f0cfa6', 1.7);
   placed.wall(27, 2.3, 0.3, pink, -9 * E, across); placed.wall(5.5, 2.6, 0.5, stone, 7.4 * E, across); placed.solid(14.2 * E, across, 8, 0.16, g.position.y + 2.7); g.add(at3(steelGate(7.7, 2.6, '#5e3a28', 4, true), 14.2 * E, -0.1, across, Math.PI)); placed.wall(0.7, 3, 0.7, stone, 18.6 * E, across);
   placed.wall(26, 2.2, 0.3, plaster('#efe9df'), 33 * E, across + 0.5);
-  bake(g); g.add(...loose);
+  // Street View details: pilasters along the pink wall, a brushwood shade on top of it, and rubble by the barred gate.
+  for (let i = 0; i <= 6; i++) g.add(box(0.42, 2.45, 0.46, pink, (-22.3 + i * 4.43) * E, -0.05, across));
+  g.add(box(27.2, 0.08, 0.44, plaster('#dfa593'), -9 * E, 2.3, across));
+  const twig = [standard('#7b6142'), standard('#5f4a33'), standard('#94795a')], rnd = createRng(31);
+  for (let i = 0; i < 90; i++) { const stick = cylinder(0.012, 0.02, 1.5 + rnd() * 0.9, twig[i % 3], (-20 + rnd() * 9) * E, 0, across - 0.2 + rnd() * 0.5, 5); stick.position.y = 2.36 + rnd() * 0.22; stick.rotation.set((rnd() - 0.5) * 0.16 + Math.PI / 2, 0, rnd() * 3); g.add(stick); }
+  bake(g); g.add(...loose, ...streetLife(placed, field, E, across));
   const bulb = new THREE.PointLight('#ffc47d', 0, 16, 1.6);
   bulb.position.set(0.6 * E, 2.8, 1.4);
   g.add(bulb, new THREE.Mesh(new THREE.SphereGeometry(0.09), new THREE.MeshBasicMaterial({ color: '#ffe0a8' })).translateX(0.6 * E).translateY(2.75).translateZ(0.3));
 
   const at = (east: number, front: number) => placed.toWorld(east * E, front);
   return { group: g, setNight: (n: number) => { bulb.intensity = n * 22; }, spawn: at(1, 3), carSpot: at(6.5, 5), carHeading: Math.PI / 2 - along, facing: placed.yaw, spots: [at(-1.4, 2.4), at(-3.4, 2.6), at(4.7, 2.2), at(0.6, 4.4), at(-5.4, 3)] };
+}
+
+/** Loose things along the house street: a thorny tree, a second one across the road, rubble, and cars on the gravel. */
+function streetLife(site: Site, field: HeightField, E: number, across: number) {
+  const out: THREE.Object3D[] = [], base = site.group.position.y, put = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, z: number, turn: number, size = 1) => {
+    const [a, b] = site.toWorld(x, z), m = new THREE.Mesh(geometry, material); m.position.set(x, field.at(a, b) - base, z); m.rotation.y = turn; m.scale.setScalar(size); m.castShadow = m.receiveShadow = true; out.push(m);
+  };
+  const tree = treeGeometry(ACACIA), leaf = leafMaterial(), bark = standard('#6b5a48');
+  for (const [x, z, size, turn] of [[21.5, 1.6, 1, 0.4], [24.5, across + 3.5, 1.15, 2], [-23, -4, 0.9, 1]] as const) { put(tree.crown, leaf, x * E, z, turn, size); put(tree.trunk, bark, x * E, z, turn, size); site.pillar(x * E, z, 0.3); }
+  const heap = prop('boulder'); if (heap) for (let i = 0; i < 7; i++) put(heap.geometry, heap.material, (13.6 + (i % 4) * 0.8) * E, 1 + Math.floor(i / 4) * 0.8, i * 1.9, 0.55 - (i % 3) * 0.13);
+  const paint = (tint: string) => new THREE.MeshPhysicalMaterial({ color: tint, metalness: 0.25, roughness: 0.4, clearcoat: 1 }), fittings = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.2 });
+  for (const [kind, tint, x, z, turn] of [['pickup', '#eceae3', -13.5, 2.6, Math.PI / 2 + 0.06], ['suv', '#5b5f61', -20.5, across - 2.6, -Math.PI / 2]] as const) {
+    const car = parkedCar(kind); if (!car) continue;
+    put(car.paint, paint(tint), x * E, z, turn); put(car.rest, fittings, x * E, z, turn); site.solid(x * E, z, 4.9, 1.95, base + 1.6);
+  }
+  return out;
 }
 export type Home = ReturnType<typeof createHome>;

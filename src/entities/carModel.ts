@@ -124,6 +124,22 @@ class CarModel implements Vehicle {
   }
 }
 
+/** Colours a parked car's lights, glass and rims get, because it is drawn with a single material. */
+const STILL: Partial<Record<Layer, string>> = { glass: '#10161a', head: '#c9d0d4', tail: '#6d0d11', rim: '#8d9194' };
+/** A driverless car as two shapes, its paint and everything else, so whole streets of them can be drawn as copies. */
+export function parkedCar(kind: VehicleKind): { paint: THREE.BufferGeometry; rest: THREE.BufferGeometry } | null {
+  const body = partsOf([`${kind}-body`, `${kind}-fittings`]), wheel = partsOf([`${kind}-wheel-lite`]), layout = LAYOUT[kind];
+  if (!body?.paint || !wheel) return null;
+  const still = (parts: Parts, place?: THREE.Matrix4) => (Object.entries(parts) as [Layer, THREE.BufferGeometry][]).filter(([layer]) => layer !== 'paint').map(([layer, source]) => {
+    const g = source.index ? source.toNonIndexed() : source.clone(), tone = STILL[layer];
+    if (tone) { const c = new THREE.Color(tone), colors = g.getAttribute('color'); for (let i = 0; i < colors.count; i++) colors.setXYZ(i, c.r, c.g, c.b); }
+    return place ? g.applyMatrix4(place) : g;
+  });
+  const wheels = layout.axles.flatMap((z) => [1, -1].flatMap((side) => still(wheel, new THREE.Matrix4().makeRotationY(side > 0 ? 0 : Math.PI).setPosition(side * layout.track, layout.radius, z))));
+  const paint = body.paint.clone(); paint.deleteAttribute('color');
+  return { paint, rest: mergeGeometries([...still(body), ...wheels]) };
+}
+
 /** `own` marks the player's car: real headlight beams, and clear glass that shows the driver. */
 export function createVehicle(style: CarStyle, own = false): Vehicle {
   const kind = style.kind ?? 'saloon', body = partsOf([`${kind}-body`, `${kind}-fittings`]), wheel = partsOf([own ? `${kind}-wheel` : `${kind}-wheel-lite`]);

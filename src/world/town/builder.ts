@@ -1,0 +1,55 @@
+import * as THREE from 'three';
+import type { Plot } from '../mapData';
+import { toWorld } from '../plots';
+
+const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
+/** Collects coloured boxes placed in a plot's own frame and turns them into one mesh. Undersides are left out because nobody sees them. */
+export class BoxBuilder {
+  private readonly pos: number[] = [];
+  private readonly normal: number[] = [];
+  private readonly color: number[] = [];
+  private readonly index: number[] = [];
+
+  private quad(points: readonly (readonly number[])[], n: readonly number[], c: THREE.Color) {
+    const first = this.pos.length / 3;
+    for (const p of points) { this.pos.push(p[0], p[1], p[2]); this.normal.push(n[0] * 127, n[1] * 127, n[2] * 127); this.color.push(c.r * 255, c.g * 255, c.b * 255); }
+    this.index.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  }
+  /** `x, z` is the middle in the plot's frame; `y0` and `y1` are world heights. `taper` narrows the top. */
+  box(plot: Pick<Plot, 'x' | 'z' | 'a'>, x: number, z: number, w: number, d: number, y0: number, y1: number, color: THREE.Color, o: { under?: boolean; taper?: number } = {}) {
+    const k = 1 - (o.taper ?? 0), at = (i: number, y: number, s = 1) => { const [a, b] = toWorld(plot, x + (CORNERS[i][0] * w * s) / 2, z + (CORNERS[i][1] * d * s) / 2); return [a, y, b]; };
+    const low = [0, 1, 2, 3].map((i) => at(i, y0)), high = [0, 1, 2, 3].map((i) => at(i, y1, k)), c = Math.cos(plot.a), s = Math.sin(plot.a);
+    const sides = [[-s, 0, -c], [c, 0, -s], [s, 0, c], [-c, 0, s]];
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; this.quad([low[j], low[i], high[i], high[j]], sides[i], color); }
+    this.quad([high[3], high[2], high[1], high[0]], [0, 1, 0], color);
+    if (o.under) this.quad([low[0], low[1], low[2], low[3]], [0, -1, 0], color);
+  }
+  get empty() { return !this.pos.length; }
+  /** Normals and colours are stored as bytes: a whole town of walls is large. */
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.normal), 3, true));
+    g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(this.color), 3, true));
+    g.setIndex(this.index);
+    return g;
+  }
+}
+
+/** One value per square of ground, made on first use, so far-away squares can be skipped as a whole. */
+export class Squares<T> {
+  private readonly all = new Map<string, { value: T; x: number; z: number }>();
+  constructor(readonly size: number, private readonly make: () => T) {}
+  at(x: number, z: number): T {
+    const i = Math.floor(x / this.size), j = Math.floor(z / this.size), key = `${i},${j}`;
+    let s = this.all.get(key);
+    if (!s) { s = { value: this.make(), x: (i + 0.5) * this.size, z: (j + 0.5) * this.size }; this.all.set(key, s); }
+    return s.value;
+  }
+  values() { return this.all.values(); }
+}
+
+/** Shows each mesh only while its square is within `range` metres. */
+export function ranged(items: readonly { object: THREE.Object3D; x: number; z: number; range: number }[]) {
+  return (x: number, z: number) => { for (const i of items) i.object.visible = Math.hypot(i.x - x, i.z - z) < i.range; };
+}

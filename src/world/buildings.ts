@@ -4,11 +4,12 @@ import { createRng, type Vec2 } from '../core/math';
 import type { CollisionWorld } from './collision';
 import { swarm, type Swarm } from './instances';
 import type { HeightField } from './heightField';
-import type { Building, BuildingKind } from './mapData';
+import type { Building, BuildingKind, Plot } from './mapData';
 import { facadeMaterial, type Facade } from './surfaces';
+import { createTown } from './town';
 
 const CHUNK = 320, FLOOR = 3.5, PARAPET = 0.8, BAY = 4.2, AC_SHARE = 0.6;
-const FACADE: Record<BuildingKind, Facade> = { villa: 'villa', mosque: 'villa', civic: 'campus', campus: 'campus', roof: 'warehouse', shed: 'warehouse', warehouse: 'warehouse', mud: 'mud' };
+const FACADE: Record<BuildingKind, Facade> = { villa: 'villa', mosque: 'villa', civic: 'campus', campus: 'campus', roof: 'warehouse', shed: 'warehouse', warehouse: 'warehouse', mud: 'mud', shop: 'villa' };
 const TINTS: Record<Facade, string[]> = {
   villa: ['#f3ecdf', '#efe2c8', '#e6d5b4', '#f7f3ea', '#e9d3bd', '#dcc7a2', '#f0dfd2'],
   campus: ['#ece3d2', '#e4d8c2', '#f0eadf'], warehouse: ['#dcd8cf', '#cfcac0', '#e6e1d6'], mud: ['#b98f62', '#a97f54', '#c49c70', '#9c744c'],
@@ -19,7 +20,7 @@ function buildingGeometry(b: Building, field: HeightField, tint: THREE.Color, se
   const roofY = top - PARAPET, floors = Math.max(1, Math.round((roofY - ground) / FLOOR)), pos: number[] = [], uv: number[] = [], col: number[] = [], wall: number[] = [];
   const area = b.p.reduce((s, [x, z], i) => { const [a, c] = b.p[(i + 1) % b.p.length]; return s + x * c - a * z; }, 0);
   const ring = area > 0 ? [...b.p].reverse() : b.p;
-  const put = (x: number, y: number, z: number, u: number, bay: number, plain: boolean) => { pos.push(x, y, z); uv.push(u, ((y - ground) / (roofY - ground)) * floors); col.push(tint.r, tint.g, tint.b); wall.push(plain ? -1 : seed, y - ground, bay); };
+  const put = (x: number, y: number, z: number, u: number, bay: number, plain: boolean) => { pos.push(x, y, z); uv.push(u, ((y - ground) / (roofY - ground)) * floors); col.push(tint.r, tint.g, tint.b); wall.push(plain ? -1 : seed, y - ground, bay, 0); };
   ring.forEach((p, i) => {
     const q = ring[(i + 1) % ring.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]), bays = Math.max(1, Math.round(len / BAY)), bay = len / bays, from = i * 7;
     for (const [y0, y1, plain] of [[base, roofY, len < 1.8], [roofY, top, true]] as const) {
@@ -32,7 +33,7 @@ function buildingGeometry(b: Building, field: HeightField, tint: THREE.Color, se
     for (const [x, z] of up ? [a, c, d] : [a, d, c]) put(x, roofY, z, 0, 1, true);
   }
   const g = new THREE.BufferGeometry();
-  for (const [name, data, size] of [['position', pos, 3], ['uv', uv, 2], ['color', col, 3], ['wall', wall, 3]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
+  for (const [name, data, size] of [['position', pos, 3], ['uv', uv, 2], ['color', col, 3], ['wall', wall, 4]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
   g.computeVertexNormals();
   return { g, top, ground };
 }
@@ -45,12 +46,13 @@ function longestWall(p: readonly Vec2[]) {
 
 export interface NightLights { setNight(amount: number): void }
 
-export function createBuildings(buildings: readonly Building[], field: HeightField, world: CollisionWorld): Swarm & NightLights {
+export function createBuildings(buildings: readonly Building[], plots: readonly Plot[], field: HeightField, world: CollisionWorld): Swarm & NightLights {
   const group = new THREE.Group(), rnd = createRng(12), chunks = new Map<string, THREE.BufferGeometry[]>(), materials = {} as Record<Facade, THREE.MeshStandardMaterial>;
-const night = { value: 0 };
+  const night = { value: 0 };
   for (const f of ['villa', 'campus', 'warehouse', 'mud'] as const) materials[f] = facadeMaterial(f, night);
   const doors: THREE.Matrix4[] = [], tanks: THREE.Matrix4[] = [], domes: THREE.Matrix4[] = [], minarets: THREE.Matrix4[] = [], coolers: THREE.Matrix4[] = [], m = new THREE.Matrix4(), quat = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   for (const b of buildings) {
+    if (b.i !== undefined) continue; // houses and shops on plots are built by the town
     const facade = FACADE[b.k], tint = new THREE.Color(TINTS[facade][Math.floor(rnd() * TINTS[facade].length)]);
     if (b.k === 'mosque') tint.set('#faf6ec');
     const { g, top, ground } = buildingGeometry(b, field, tint, rnd()), cx = b.p.reduce((s, p) => s + p[0], 0) / b.p.length, cz = b.p.reduce((s, p) => s + p[1], 0) / b.p.length;
@@ -99,5 +101,6 @@ const night = { value: 0 };
   instanced(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#3f8f86', roughness: 0.35, metalness: 0.2 }), domes);
   const tower = mergeGeometries([new THREE.CylinderGeometry(1.1, 1.4, 17, 12).translate(0, 8.5, 0), new THREE.CylinderGeometry(1.9, 1.5, 0.8, 12).translate(0, 17, 0), new THREE.CylinderGeometry(0.85, 0.95, 4, 12).translate(0, 19.4, 0), new THREE.SphereGeometry(1.1, 12, 8).scale(1, 1.4, 1).translate(0, 22, 0)]);
   instanced(tower, new THREE.MeshStandardMaterial({ color: '#f6f0e2', roughness: 0.8 }), minarets);
-  return { group, setNight: (n) => { night.value = n; }, update: (x, z) => { for (const s of swarms) s.update(x, z); } };
+  const town = createTown(plots, field, world, materials.villa); group.add(town.group);
+  return { group, setNight: (n) => { night.value = n; town.setNight(n); }, update: (x, z) => { town.update(x, z); for (const s of swarms) s.update(x, z); } };
 }

@@ -56,7 +56,9 @@ try {
   if (!survived) errors.push('A stale dialog key listener closed an unanswered menu');
   // Views: [name, x, z, heading, hour, on foot?]
   const VIEWS = { house: ['spawnBack'], road: [-60, -31, 1.1, 17.2], gate: [-445, -53, 1.55, 16.5], campus: [-350, 60, 0.2, 10], karak: [-1000, -1132, -1.6, 17.6], castle: [-1003, -1340, 2.6, 16.8], falaj: [-905, -1190, 1.2, 9], mud: [-200, -1322, -2.4, 8], fuel: [-745, -540, 0.7, 13], mountain: ['mountain'], night: [-900, -1160, -1.55, 20.5] };
-  for (const [name, v] of Object.entries(VIEWS)) {
+  // What one frame may cost anywhere in town, counted with shadows and every other pass. These hold whatever else the computer is doing.
+  const MAX_CALLS = 900, MAX_TRIANGLES = 3.2e6, SHOPS = [-440, -1192, -1.35, 16.5], TOWN = [-1700, 306, 1.5, 9];
+  for (const [name, v] of Object.entries({ ...VIEWS, shops: SHOPS, town: TOWN })) {
     if (only.length && !only.includes(name)) continue;
     await page.evaluate(([v]) => {
       const g = window.game; g.runner.abort(); g.police.clear();
@@ -66,6 +68,9 @@ try {
     }, [v]);
     await page.waitForTimeout(900);
     await shot(`view-${name}`);
+    const cost = await page.evaluate(() => { const g = window.game, r = g.renderer; r.info.autoReset = false; r.info.reset(); g.frame(0.016); const { calls, triangles } = r.info.render; r.info.autoReset = true; return { calls, triangles }; });
+    console.log(`${name.padEnd(9)} ${String(cost.calls).padStart(5)} calls ${(cost.triangles / 1e6).toFixed(2)}M triangles`);
+    if (cost.calls > MAX_CALLS || cost.triangles > MAX_TRIANGLES) errors.push(`${name} is over budget: ${cost.calls} calls, ${cost.triangles} triangles`);
   }
   if (!only.length) {
     // Drive for real with the keyboard and measure frame rate.

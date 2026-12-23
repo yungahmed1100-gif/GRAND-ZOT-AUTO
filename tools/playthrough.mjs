@@ -93,7 +93,7 @@ try {
       const r = await page.evaluate(play, { id, maxSeconds: 900 });
       const won = r.outcome === 'completed', count = (tries.get(id) ?? 0) + 1;
       tries.set(id, count);
-      if (!won && count < TRIES && !errors.length) { console.log(`retry ${id} (${r.outcome})`); queue.unshift(id); continue; }
+      if (!won && count < TRIES && !errors.length) { console.log(`retry ${id} (${r.outcome}) after ${r.gameSeconds}s | ${r.steps}`, r.trouble.slice(-3)); queue.unshift(id); continue; }
       tries.delete(id);
       if (!won || errors.length) failed++;
       console.log(`${r.outcome === 'completed' ? 'PASS' : 'FAIL'} ${r.id}: ${r.outcome} | game ${r.gameSeconds}s, real ${r.realSeconds}s | ${r.steps} | at ${r.at} money ${r.money}`, ...(r.outcome === 'completed' ? [] : [r.trouble]), ...errors.splice(0));

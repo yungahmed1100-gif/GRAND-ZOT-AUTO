@@ -146,17 +146,72 @@ const slope = (x, z) => Math.max(Math.abs(heightAt(near, x + 8, z) - heightAt(ne
 const handmade = [[-946, -1376, 48], [-1015, -1122, 14], [-717, -512, 24], [-399, -53, 22]];
 const mapped = buildings.filter((b) => { const [x, z] = centre(b.p); return !handmade.some(([a, c, r]) => Math.hypot(a - x, c - z) < r); });
 buildings.length = 0; buildings.push(...mapped);
-let infill = 0;
-for (const r of roads.filter((r) => r.k === 'residential' || r.k === 'living_street' || (r.n ?? '').startsWith('Birkat al Mawz Road'))) {
-  for (const side of [-1, 1]) for (const [x, z, dx, dz] of along(r.p, 7)) {
-    const campus = x > -650 && x < -140 && z > -60 && z < 430;
-    if (campus || Math.hypot(x, z) < 340 || rnd() < 0.34) continue; // around the house only traced buildings are used
-    const w = 11 + rnd() * 7, d = 10 + rnd() * 6, off = r.w / 2 + 3 + d / 2 + rnd() * 6, cx = x - dz * off * side, cz = z + dx * off * side;
-    if (!inNear([cx, cz], 60) || slope(cx, cz) > 3.2) continue;
-    const p = rect(cx, cz, dx, dz, w, d);
-    if (!isFree(rect(cx, cz, dx, dz, w + 3, d + 2), ROAD | SOLID | GREEN)) continue;
-    buildings.push({ k: 'villa', h: rnd() < 0.3 ? 4 : 7.2 + rnd() * 1.2, p }); fill(p, SOLID); infill++;
+// ---- walled house plots and shop rows, following what the streets really look like (docs/reference.md) ----
+const plots = [], WALL_BACK = 3.4, SHOP_BACK = 9.5, TOWN = [-1050, -1130], SHOP_REACH = 620;
+const local = (x, z, a, lx, lz) => [x + lx * Math.cos(a) + lz * Math.sin(a), z - lx * Math.sin(a) + lz * Math.cos(a)];
+const cornersOf = (x, z, a, w, d) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => local(x, z, a, (i * w) / 2, (j * d) / 2));
+/** Slow noise: neighbourhoods are either well built up or still mostly empty plots. */
+const density = (x, z) => 0.5 + 0.28 * Math.sin(x * 0.009 + 1.3) * Math.cos(z * 0.011) + 0.22 * Math.sin((x + z) * 0.021);
+const addPlot = (t, x, z, a, w, d, b) => {
+  const [bx, bz] = local(x, z, a, b.x, b.z);
+  buildings.push({ k: t, h: b.h, p: cornersOf(bx, bz, a, b.w, b.d), i: plots.length });
+  plots.push({ t, x, z, a, w, d, s: Math.round(rnd() * 1e4) / 1e4, b }); fill(cornersOf(x, z, a, w, d), SOLID);
+};
+// Houses already on the map get their walls too, when there is room between them and the road.
+const roadPoints = roads.filter((r) => r.d).flatMap((r) => [...along(r.p, 4)].map(([x, z]) => [x, z, r.w / 2]));
+const tarmacGap = (x, z) => roadPoints.reduce((best, [a, b, half]) => Math.min(best, Math.hypot(a - x, b - z) - half), 1e9);
+for (let i = buildings.length - 1; i >= 0; i--) {
+  const b = buildings[i];
+  if (b.k !== 'villa' || b.p.length !== 4) continue;
+  const [x, z] = centre(b.p), side = (k) => { const p = b.p[k], q = b.p[(k + 1) % 4]; return { mx: (p[0] + q[0]) / 2 - x, mz: (p[1] + q[1]) / 2 - z, len: Math.hypot(q[0] - p[0], q[1] - p[1]) }; };
+  const sides = [0, 1, 2, 3].map(side), front = sides.reduce((m, s) => (tarmacGap(x + s.mx * 2.2, z + s.mz * 2.2) < tarmacGap(x + m.mx * 2.2, z + m.mz * 2.2) ? s : m));
+  const a = Math.atan2(front.mx, front.mz), w = front.len, d = 2 * Math.hypot(front.mx, front.mz);
+  if (Math.min(w, d) < 7 || Math.max(w, d) > 26 || Math.hypot(x, z) < 46) continue;
+  const fits = [[4, 7, 3], [3, 5, 2.5], [2, 3.5, 2]].find(([s, f, k]) => {
+    const [cx, cz] = local(x, z, a, 0, (f - k) / 2), ring = cornersOf(cx, cz, a, w + s * 2, d + f + k);
+    return tarmacGap(...local(x, z, a, 0, d / 2 + f)) < 18 && [...along([...ring, ring[0]], 1.5)].every(([px, pz]) => tarmacGap(px, pz) > 3.3 && !buildings.some((o) => o !== b && inside([px, pz], o.p))) && !plots.some((q) => Math.hypot(q.x - cx, q.z - cz) < (Math.max(q.w, q.d) + Math.max(w + s * 2, d + f + k)) / 2);
+  });
+  if (!fits) continue;
+  const [s, f, k] = fits, [cx, cz] = local(x, z, a, 0, (f - k) / 2);
+  buildings.splice(i, 1);
+  addPlot('villa', cx, cz, a, w + s * 2, d + f + k, { x: 0, z: -(f - k) / 2, w, d, h: b.h < 5.5 ? 4.4 : 7.9 });
+}
+const kerbs = [], KERB_STEP = 4, boxes = roads.filter((r) => r.d).map((r) => ({ r, x0: Math.min(...r.p.map((p) => p[0])) - 12, x1: Math.max(...r.p.map((p) => p[0])) + 12, z0: Math.min(...r.p.map((p) => p[1])) - 12, z1: Math.max(...r.p.map((p) => p[1])) + 12 }));
+const segmentGap = (x, z, p) => p.reduce((best, b, i) => { if (!i) return best; const a = p[i - 1], ux = b[0] - a[0], uz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz || 1))); return Math.min(best, Math.hypot(a[0] + ux * t - x, a[1] + uz * t - z)); }, 1e9);
+const onTarmac = (x, z, own, margin) => boxes.some(({ r, x0, x1, z0, z1 }) => x > x0 && x < x1 && z > z0 && z < z1 && segmentGap(x, z, r.p) < r.w / 2 + (r === own ? -0.05 : margin));
+/** The free-space grid is coarse, so a plot's outline is also measured against the exact edge of every road. Corners stay open enough to turn a car wide. */
+const CORNER = 3.3, clearOfRoads = (ring) => [...along([...ring, ring[0]], 1)].every(([x, z]) => !onTarmac(x, z, null, CORNER));
+const wrapped = plots.length;
+for (const r of roads.filter((r) => ['residential', 'living_street', 'unclassified'].includes(r.k) || (r.n ?? '') === 'طريق بركة الموز')) {
+  for (const side of [-1, 1]) {
+    let wait = 0;
+    for (const [x, z, dx, dz] of along(r.p, 2)) {
+      if ((wait -= 2) > 0) continue;
+      const campus = x > -650 && x < -140 && z > -60 && z < 430, shops = r.k === 'primary' && Math.hypot(x - TOWN[0], z - TOWN[1]) < SHOP_REACH;
+      if (campus || Math.hypot(x, z) < 200 || (r.k === 'primary' && !shops)) continue;
+      const w = shops ? 5 * (3 + Math.floor(rnd() * 4)) : 20 + rnd() * 8, d = shops ? 10 : 23 + rnd() * 7, off = r.w / 2 + (shops ? SHOP_BACK : WALL_BACK) + d / 2;
+      const nx = -dz * side, nz = dx * side, a = Math.atan2(-nx, -nz), half = w / 2, cx = x + dx * half + nx * off, cz = z + dz * half + nz * off;
+      if (!inNear([cx, cz], 60) || slope(cx, cz) > 2.6) continue;
+      if (!isFree(cornersOf(cx, cz, a, w - 1.5, d - 1.5), SOLID | GREEN) || !isFree(cornersOf(cx, cz, a, w + 1.5, d + 1.5), ROAD) || !clearOfRoads(cornersOf(cx, cz, a, w, d))) continue;
+      if (rnd() > (shops ? 0.8 : density(cx, cz) + 0.12)) { wait = w * (0.6 + rnd()); continue; }
+      if (shops) addPlot('shop', cx, cz, a, w, d, { x: 0, z: 0, w, d, h: rnd() < 0.3 ? 8.2 : 4.8 });
+      else {
+        const two = rnd() < 0.68, bw = Math.min(w - 5.5, 11 + rnd() * 6), bd = Math.min(d - 11, 10 + rnd() * 5), room = (w - bw) / 2 - 2;
+        addPlot('villa', cx, cz, a, w, d, { x: (rnd() - 0.5) * 2 * Math.max(0, room), z: -(d - bd) / 2 + 2.6 + rnd() * 1.2, w: bw, d: bd, h: two ? 7.9 : 4.4 });
+      }
+      wait = w + (shops ? 3 : rnd() < 0.25 ? 6 : 0.4);
+    }
   }
+}
+// Kerbs run beside built-up streets and break wherever another road joins.
+for (const r of roads.filter((r) => ['residential', 'living_street', 'unclassified'].includes(r.k) || (r.n ?? '') === 'طريق بركة الموز')) for (const side of [-1, 1]) {
+  let run = [];
+  const flush = () => { if (run.length > 2) kerbs.push({ p: side > 0 ? run : run.reverse(), main: r.k === 'primary' ? 1 : 0, w: 2.2 }); run = []; };
+  for (const [x, z, dx, dz] of along(r.p, KERB_STEP)) {
+    const nx = -dz * side, nz = dx * side, px = x + nx * (r.w / 2 + 0.1), pz = z + nz * (r.w / 2 + 0.1), built = [5, 11].some((o) => [-14, 0, 14].some((l) => { const c = cellOf(x + nx * (r.w / 2 + o) + dx * l, z + nz * (r.w / 2 + o) + dz * l); return c >= 0 && c < occ.length && occ[c] & SOLID; }));
+    if (built && Math.hypot(px, pz) > 170 && !onTarmac(px, pz, r, 1.6) && !onTarmac(px + nx * 2, pz + nz * 2, r, 0.4)) run.push([px, pz]); else flush();
+  }
+  flush();
 }
 for (const poly of ruins) { // stacked mud-brick houses on the old village slope
   const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
@@ -168,6 +223,12 @@ for (const poly of ruins) { // stacked mud-brick houses on the old village slope
   }
 }
 const palms = [];
+// A garden palm or two inside some front walls, at the end away from the car gate (the rule in src/world/plots.ts).
+for (const p of plots) {
+  if (p.t !== 'villa' || (p.s * 71) % 1 < 0.5 || (p.s * 71) % 1 > 0.85) continue;
+  const side = (p.s * 31) % 1 < 0.5 ? -1 : 1, n = p.s < 0.4 ? 2 : 1;
+  for (let i = 0; i < n; i++) palms.push(local(p.x, p.z, p.a, -side * (p.w / 2 - 2.2), p.d / 2 - 2.2 - i * 4).map(round));
+}
 for (const o of orchards) {
   const xs = o.map((p) => p[0]), zs = o.map((p) => p[1]);
   for (let x = Math.min(...xs); x < Math.max(...xs); x += 7) for (let z = Math.min(...zs); z < Math.max(...zs); z += 7) {
@@ -176,11 +237,14 @@ for (const o of orchards) {
   }
 }
 
+const fine = (v) => Math.round(v * 100) / 100;
 const roundPoly = (p) => p.map(([x, z]) => [round(x), round(z)]);
 const out = {
   near: { ...NEAR, h: [...near].map((v) => Math.round(v * 100)) }, far: { ...FAR, h: [...far].map(Math.round) },
-  roads: roads.map((r) => ({ ...r, p: roundPoly(r.p) })), buildings: buildings.map((b) => ({ k: b.k, h: round(b.h), p: roundPoly(b.p) })),
+  roads: roads.map((r) => ({ ...r, p: roundPoly(r.p) })), buildings: buildings.map((b) => ({ k: b.k, h: round(b.h), p: roundPoly(b.p), i: b.i })),
+  plots: plots.map((p) => ({ ...p, x: fine(p.x), z: fine(p.z), a: Math.round(p.a * 1e4) / 1e4, w: fine(p.w), d: fine(p.d), s: Math.round(p.s * 1e4) / 1e4, b: Object.fromEntries(Object.entries(p.b).map(([k, v]) => [k, fine(v)])) })),
+  kerbs: kerbs.map((k) => ({ ...k, p: roundPoly(k.p) })),
   palms, falaj: falaj.map(roundPoly), pitches: pitches.map(roundPoly), ruins: ruins.map(roundPoly), places,
 };
 writeFileSync(new URL('../public/map.json', import.meta.url), JSON.stringify(out));
-console.log({ roads: roads.length, buildings: buildings.length, infill, palms: palms.length, minH: Math.min(...near).toFixed(0), maxH: Math.max(...near).toFixed(0), farMax: Math.max(...far).toFixed(0), house: heightAt(near, 0, 0).toFixed(1) });
+console.log({ roads: roads.length, buildings: buildings.length, plots: plots.length, wrapped, shops: plots.filter((p) => p.t === 'shop').length, kerbs: kerbs.length, palms: palms.length, minH: Math.min(...near).toFixed(0), maxH: Math.max(...near).toFixed(0), farMax: Math.max(...far).toFixed(0), house: heightAt(near, 0, 0).toFixed(1) });

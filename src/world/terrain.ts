@@ -60,18 +60,24 @@ export function ribbon(points: readonly Vec2[], width: number, field: HeightFiel
 
 /** Extra width that the ragged edge wears away again. */
 const SHOULDER = 0.5;
+/** Roads are drawn in squares of this many metres, so the ones behind the camera are skipped. */
+const ROAD_CHUNK = 420;
 const styleOf = (r: Road) => (r.k === 'track' ? 'gravel' : r.k === 'footway' || r.k === 'path' || r.k === 'steps' ? 'paved' : r.k === 'service' || r.k === 'living_street' ? 'plain' : 'main');
 
 export function createRoads(map: MapData, field: HeightField) {
   const group = new THREE.Group();
   (['gravel', 'paved', 'plain', 'main'] as const).forEach((style, layer) => {
-    const parts = map.roads.filter((r) => styleOf(r) === style).map((r) => ribbon(r.p, r.w + SHOULDER, field, 0.05 + layer * 0.02));
-    if (!parts.length) return;
-    const material = roadMaterial(style);
+    const chunks = new Map<string, THREE.BufferGeometry[]>(), material = roadMaterial(style);
+    for (const r of map.roads.filter((r) => styleOf(r) === style)) {
+      const [x, z] = r.p[Math.floor(r.p.length / 2)], key = `${Math.floor(x / ROAD_CHUNK)},${Math.floor(z / ROAD_CHUNK)}`;
+      chunks.set(key, [...(chunks.get(key) ?? []), ribbon(r.p, r.w + SHOULDER, field, 0.05 + layer * 0.02)]);
+    }
     Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -2 - layer, polygonOffsetUnits: -4 * (layer + 1) });
-    const mesh = new THREE.Mesh(mergeGeometries(parts), material);
-    mesh.receiveShadow = true; mesh.renderOrder = 1 + layer;
-    group.add(mesh);
+    for (const parts of chunks.values()) {
+      const mesh = new THREE.Mesh(mergeGeometries(parts), material);
+      mesh.receiveShadow = true; mesh.renderOrder = 1 + layer;
+      group.add(mesh);
+    }
   });
   return group;
 }

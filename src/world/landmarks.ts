@@ -6,9 +6,12 @@ import type { HeightField } from './heightField';
 import { box, cylinder, sign, Site, standard } from './kit';
 import type { MapData } from './mapData';
 import type { RoadGraph } from './roadGraph';
+import { swarm } from './instances';
 import { ribbon } from './terrain';
+import { ranged } from './town/builder';
+import { lampGeometry } from './town/streets';
 
-const PLASTER = '#e0c096';
+const PLASTER = '#e0c096', SIGN_RANGE = 240;
 
 function crenels(g: THREE.Group, material: THREE.Material, length: number, y: number, x: number, z: number, alongX: boolean) {
   const count = Math.floor(length / 1.1), geo = new THREE.CapsuleGeometry(0.3, 0.45, 3, 8).scale(1, 1, 0.55), mesh = new THREE.InstancedMesh(geo, material, count), m = new THREE.Matrix4();
@@ -98,9 +101,23 @@ function streetFurniture(map: MapData, field: HeightField, world: CollisionWorld
       left -= len;
     }
   }
+  // Side streets are lit from one pavement only.
+  map.kerbs.forEach((k, n) => {
+    if (k.main || n % 2) return;
+    let left = 14;
+    for (let i = 0; i + 1 < k.p.length; i++) {
+      const [ax, az] = k.p[i], [bx, bz] = k.p[i + 1], len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len;
+      for (; left < len; left += 46) {
+        const x = ax + dx * left - dz * 1.9, z = az + dz * left + dx * 1.9;
+        if (world.resolve(x, z, 0.4).hit) continue;
+        lights.push(new THREE.Matrix4().compose(new THREE.Vector3(x, field.at(x, z), z), q.setFromAxisAngle(up, Math.atan2(dz, -dx)), one)); world.addCircle(x, z, 0.2);
+      }
+      left -= len;
+    }
+  });
   const group = new THREE.Group(), put = (geo: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[]) => { const mesh = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.computeBoundingSphere(); group.add(mesh); };
   const steel = standard('#9a9da0', { metalness: 0.5, roughness: 0.5 }), lamp = new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#ffd08a', emissiveIntensity: 0 });
-  put(new THREE.CylinderGeometry(0.08, 0.13, 9, 8).translate(0, 4.5, 0), steel, lights); put(new THREE.BoxGeometry(0.1, 0.1, 2.6).translate(0, 9, 1.2), steel, lights); put(new THREE.BoxGeometry(0.32, 0.14, 0.9).translate(0, 8.95, 2.4), lamp, lights);
+  const shape = lampGeometry(), posts = swarm(shape.pole, steel, lights, 420, { cell: 160, shadow: true }), lenses = swarm(shape.lens, lamp, lights, 900, { cell: 320 }); group.add(posts.group, lenses.group);
   put(new THREE.CylinderGeometry(0.11, 0.16, 8, 7).translate(0, 4, 0), standard('#6b4f36'), poles); put(new THREE.BoxGeometry(0.12, 0.12, 1.8).translate(0, 7.6, 0), standard('#6b4f36'), poles);
   const wire: number[] = [];
   for (let i = 0; i + 1 < poles.length; i++) for (const o of [-0.8, 0, 0.8]) {
@@ -109,7 +126,7 @@ function streetFurniture(map: MapData, field: HeightField, world: CollisionWorld
     for (let s = 0; s < 8; s++) for (const t of [s / 8, (s + 1) / 8]) { const p = a.clone().lerp(b, t); wire.push(p.x, p.y - Math.sin(t * Math.PI) * 0.9, p.z); }
   }
   group.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)), new THREE.LineBasicMaterial({ color: '#1d1a18' })));
-  return { group, lamp };
+  return { group, lamp, update: (x: number, z: number) => { posts.update(x, z); lenses.update(x, z); } };
 }
 
 const SIGNED = new Set(['cafe', 'restaurant', 'fast_food', 'bank', 'school', 'hospital', 'place_of_worship', 'hotel']);
@@ -132,8 +149,8 @@ function placeSigns(map: MapData, field: HeightField, world: CollisionWorld, gra
 export function createLandmarks(map: MapData, field: HeightField, world: CollisionWorld, graph: RoadGraph) {
   const group = new THREE.Group(), sites = { castle: castle(field, world), gate: campusGate(field, world, graph), karak: karakShop(field, world, graph), fuel: fuelStation(field, world, graph) };
   for (const s of [...Object.values(sites), watchtower(-560, -960, field, world), watchtower(-120, -1490, field, world)]) { bake(s.group); group.add(s.group); }
-  const furniture = streetFurniture(map, field, world), water = new THREE.MeshStandardMaterial({ color: '#3fa7a0', roughness: 0.08, metalness: 0.35, transparent: true, opacity: 0.88, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -20 }), rim = standard('#a98a62', { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -10 });
+  const furniture = streetFurniture(map, field, world), names = placeSigns(map, field, world, graph), readable = ranged(names.children.map((object) => ({ object, x: object.position.x, z: object.position.z, range: SIGN_RANGE }))), water = new THREE.MeshStandardMaterial({ color: '#3fa7a0', roughness: 0.08, metalness: 0.35, transparent: true, opacity: 0.88, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -20 }), rim = standard('#a98a62', { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -10 });
   for (const f of map.falaj) group.add(new THREE.Mesh(ribbon(f, 2, field, 0.12), rim), new THREE.Mesh(ribbon(f, 1.1, field, 0.17), water));
-  group.add(furniture.group, placeSigns(map, field, world, graph));
-  return { group, sites, setNight: (n: number) => { furniture.lamp.emissiveIntensity = n * 6; } };
+  group.add(furniture.group, names);
+  return { group, sites, update: (x: number, z: number) => { furniture.update(x, z); readable(x, z); }, setNight: (n: number) => { furniture.lamp.emissiveIntensity = n * 6; } };
 }
