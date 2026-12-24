@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { closestOnSegment } from '../../core/math';
+import { closestOnSegment, type Vec2 } from '../../core/math';
 import type { CollisionWorld } from '../collision';
 import type { HeightField } from '../heightField';
 import { swarm } from '../instances';
 import { standard } from '../kit';
 import type { MapData } from '../mapData';
+import { inGateway } from '../plots';
 import { canvasTexture } from '../textures';
 import { lampGeometry } from '../town/streets';
 
@@ -18,6 +19,11 @@ export const onRoad = (map: MapData, x: number, z: number, margin: number) => ma
   const [px, pz] = closestOnSegment(x, z, r.p[i - 1], a);
   return Math.hypot(px - x, pz - z) < r.w / 2 + margin;
 }));
+
+/** Poles step aside from yard gates: the first of these shifts along the street that is free, or none. */
+const ASIDE = [0, 3.6, -3.6, 5.4, -5.4] as const;
+export const poleSpot = (map: MapData, x: number, z: number, dx: number, dz: number, free: (x: number, z: number) => boolean): Vec2 | undefined =>
+  ASIDE.map((a): Vec2 => [x + dx * a, z + dz * a]).find(([a, b]) => free(a, b) && !map.plots.some((p) => inGateway(p, a, b)));
 
 const POOL = 7.5, POOL_AHEAD = 2.4, POOL_LIFT = 0.17, POOL_GLOW = 0.62;
 /** The light a lamp throws on the ground: a soft disc laid along the slope, so the scene needs no extra lights. */
@@ -43,8 +49,9 @@ export function streetLamps(map: MapData, field: HeightField, world: CollisionWo
     for (let i = 0; i + 1 < r.p.length; i++) {
       const [ax, az] = r.p[i], [bx, bz] = r.p[i + 1], len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len;
       for (; left < len; left += 42) {
-        const off = r.w / 2 + 1.6, x = ax + dx * left + dz * off, z = az + dz * left - dx * off;
-        if (world.resolve(x, z, 0.5).hit || onRoad(map, x, z, 1)) continue;
+        const off = r.w / 2 + 1.6, spot = poleSpot(map, ax + dx * left + dz * off, az + dz * left - dx * off, dx, dz, (x, z) => !world.resolve(x, z, 0.5).hit && !onRoad(map, x, z, 1));
+        if (!spot) continue;
+        const [x, z] = spot;
         q.setFromAxisAngle(up, Math.atan2(-dz, dx));
         lights.push(new THREE.Matrix4().compose(new THREE.Vector3(x, field.at(x, z), z), q, one));
         world.addCircle(x, z, 0.2);
@@ -59,8 +66,9 @@ export function streetLamps(map: MapData, field: HeightField, world: CollisionWo
     for (let i = 0; i + 1 < k.p.length; i++) {
       const [ax, az] = k.p[i], [bx, bz] = k.p[i + 1], len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len;
       for (; left < len; left += 46) {
-        const x = ax + dx * left - dz * 1.9, z = az + dz * left + dx * 1.9;
-        if (world.resolve(x, z, 0.4).hit) continue;
+        const spot = poleSpot(map, ax + dx * left - dz * 1.9, az + dz * left + dx * 1.9, dx, dz, (x, z) => !world.resolve(x, z, 0.4).hit);
+        if (!spot) continue;
+        const [x, z] = spot;
         lights.push(new THREE.Matrix4().compose(new THREE.Vector3(x, field.at(x, z), z), q.setFromAxisAngle(up, Math.atan2(dz, -dx)), one)); world.addCircle(x, z, 0.2);
       }
       left -= len;

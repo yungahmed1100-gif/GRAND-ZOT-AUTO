@@ -140,9 +140,9 @@ export function facadeMaterial(style: Facade, night: THREE.IUniform<number>) {
       bool roof = abs( wn.y ) > 0.7; sT = roof ? vec3( 1, 0, 0 ) : normalize( cross( vec3( 0, 1, 0 ), wn ) ); sU = roof ? vec3( 0, 0, -1 ) : vec3( 0, 1, 0 ); sFlat = 0.0;
       vec2 m = vec2( dot( vW, sT ), dot( vW, sU ) ); float stain = sCloud( vec2( m.x * 0.5, m.y * 0.12 ) + vWall.x ), blotch = sCloud( m * 0.35 );
       vec3 c = texture2D( tC, m * ${mud ? '0.3' : '0.42'} ).rgb * ${mud ? 'vec3( 4.2, 4.4, 5.0 )' : 'vec3( 1.78, 1.96, 1.94 )'};
-      tB = sBump( tN, m * ${mud ? '0.3' : '0.42'}, ${mud ? '2.2' : '1.0'} );
+      tB = sBump( tN, m * ${mud ? '0.3' : '0.42'}, ${mud ? '1.4' : '1.0'} );
       c *= mix( vec3( 0.86, 0.82, 0.76 ), vec3( 1.0 ), smoothstep( 0.16, 0.42, stain ) ) * ( 0.88 + blotch * 0.2 );
-      ${mud ? 'c *= 0.75 + 0.5 * sCloud( m * 2.3 ); ' : ''}
+      ${mud ? 'c = mix( vec3( dot( c, vec3( 0.3, 0.6, 0.1 ) ) ), c, 0.6 ) * ( 0.75 + 0.5 * sCloud( m * 2.3 ) ); ' : ''}
       float splash = smoothstep( 1.1, 0.0, vWall.y + blotch * 0.9 ); if ( ! roof ) c = mix( c, texture2D( dirt, m * 0.4 ).rgb * 1.5, splash * 0.5 );
       if ( roof ) c *= vec3( 0.72, 0.68, 0.62 ) * ( 0.8 + blotch * 0.4 );
       ${style === 'warehouse' ? 'if ( ! roof && vWall.x >= 0.0 ) { float w = m.x * 24.0; tB = normalize( vec3( cos( w ) * 0.75, 0.0, 1.0 ) ); c = vec3( 0.86 ) * mix( vec3( 0.8, 0.7, 0.6 ), vec3( 1.0 ), smoothstep( 0.1, 0.35, stain ) ); sRough = 0.5; }' : ''}

@@ -248,6 +248,12 @@ for (const o of orchards) {
   }
 }
 
+// An avenue of palms along the university's streets; src/world/landmarks/planting.ts puts hedges beside the same ones.
+for (const r of roads) if (r.k === 'service') for (const [x, z, dx, dz] of along(r.p, 9)) {
+  if (x < -412 || x > -300 || z < -36 || z > 96) continue;
+  for (const side of [-1, 1]) { const off = r.w / 2 + 3.4, a = x - dz * off * side, b = z + dx * off * side; if (![[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([i, j]) => occ[cellOf(a + i, b + j)] & (ROAD | SOLID)) && palms.every(([i, j]) => Math.hypot(i - a, j - b) > 5)) palms.push([round(a), round(b)]); }
+}
+
 const fine = (v) => Math.round(v * 100) / 100;
 const roundPoly = (p) => p.map(([x, z]) => [round(x), round(z)]);
 const out = {

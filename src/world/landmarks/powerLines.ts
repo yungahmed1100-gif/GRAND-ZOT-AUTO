@@ -6,7 +6,7 @@ import type { HeightField } from '../heightField';
 import { swarm } from '../instances';
 import { standard } from '../kit';
 import type { MapData } from '../mapData';
-import { keptOpen, onRoad } from './lamps';
+import { keptOpen, onRoad, poleSpot } from './lamps';
 import { Squares } from '../town/builder';
 
 const STEP = 38, HEIGHT = 8.2, WIRES = [-0.75, -0.25, 0.25, 0.75], SAG = 0.85, FROM_KERB = 2.15, WIRE_SQUARE = 200, WIRE_RANGE = 260, HOUSE_REACH = 24;
@@ -21,8 +21,9 @@ export function powerLines(map: MapData, field: HeightField, world: CollisionWor
     for (let i = 0; i + 1 < k.p.length; i++) {
       const [ax, az] = k.p[i], [bx, bz] = k.p[i + 1], len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len;
       for (; left < len; left += STEP) {
-        const x = ax + dx * left - dz * FROM_KERB, z = az + dz * left + dx * FROM_KERB;
-        if (keptOpen(x, z) || world.resolve(x, z, 0.3).hit || onRoad(map, x, z, 0.6)) continue;
+        const spot = poleSpot(map, ax + dx * left - dz * FROM_KERB, az + dz * left + dx * FROM_KERB, dx, dz, (x, z) => !keptOpen(x, z) && !world.resolve(x, z, 0.3).hit && !onRoad(map, x, z, 0.6));
+        if (!spot) continue;
+        const [x, z] = spot;
         const lean = new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.05, Math.atan2(-dz, dx), (rnd() - 0.5) * 0.05)), m: THREE.Matrix4 = new THREE.Matrix4().compose(new THREE.Vector3(x, field.at(x, z), z), lean, new THREE.Vector3(1, 1, 1));
         (rnd() < 0.12 ? double : single).push(m); world.addCircle(x, z, 0.2);
         if (before) for (const o of WIRES) { const a = new THREE.Vector3(0, HEIGHT - 0.42, o).applyMatrix4(before), b = new THREE.Vector3(0, HEIGHT - 0.42, o).applyMatrix4(m); if (a.distanceTo(b) < STEP * 1.7) string(a, b, SAG); }

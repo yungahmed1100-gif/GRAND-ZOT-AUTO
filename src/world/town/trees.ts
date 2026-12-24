@@ -8,8 +8,9 @@ export interface TreeShape { seed: number; height: number; reach: number; spread
 export const SIDR: TreeShape = { seed: 5, height: 5.2, reach: 2.5, spread: 0.75, tufts: 70 }, ACACIA: TreeShape = { seed: 11, height: 4.6, reach: 3.1, spread: 0.28, tufts: 64 };
 
 /** A spray of small leaves on thin twigs, with gaps that let the sky through. */
-export const leafTexture = () => canvasTexture(256, 256, (g, w, h) => {
-  g.clearRect(0, 0, w, h); const rnd = createRng(4), tones = ['#4d5a31', '#5d6b3a', '#6d7a45', '#7b8650', '#46522d'];
+const GREENS = ['#4d5a31', '#5d6b3a', '#6d7a45', '#7b8650', '#46522d'];
+export const leafTexture = (tones: readonly string[] = GREENS) => canvasTexture(256, 256, (g, w, h) => {
+  g.clearRect(0, 0, w, h); const rnd = createRng(4);
   for (let twig = 0; twig < 9; twig++) {
     const a = (twig / 9) * Math.PI * 2 + rnd() * 0.5, len = 70 + rnd() * 50;
     g.strokeStyle = '#5b4a36'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(w / 2, h / 2); g.lineTo(w / 2 + Math.cos(a) * len, h / 2 + Math.sin(a) * len); g.stroke();
@@ -40,8 +41,8 @@ export function treeGeometry(t: TreeShape) {
   return { crown, trunk: mergeGeometries(wood) };
 }
 
-export function leafMaterial() {
-  const m = new THREE.MeshStandardMaterial({ map: leafTexture(), vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.85 });
+export function leafMaterial(tones?: readonly string[]) {
+  const m = new THREE.MeshStandardMaterial({ map: leafTexture(tones), vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.85 });
   // Both faces of a card use the crown's outward normal, so no card turns black from behind.
   m.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );'); };
   m.customProgramCacheKey = () => 'tree-leaf';

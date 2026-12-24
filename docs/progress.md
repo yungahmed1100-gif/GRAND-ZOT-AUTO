@@ -16,6 +16,7 @@ So accuracy and real street objects come first, right after the frame rate.
 | 7. Sound and controller | done: three original radio stations, layered engine and world sounds, controller with menus and hints. Levels were measured, nobody has listened yet |
 | 8. More missions and side jobs | done: 4 missions, taxi, races, penalties, photo contest, 5 jumps, hostel items; yard gates open for borrowed cars (605 of 979 parked cars had been trapped, now 35) |
 | 9. Looks | done: neutral shade light instead of blue, rock beds and ledges, boulders in the wadi, a worn pitch, birds, heat shimmer around noon, blinking, robes that move in the breeze. Panel gaps and mirrors were already modelled |
+| 10. Known gaps | done: 50 yard gates had a lamp or power pole standing in them, natural brown for the old quarter, campus palms and hedges, five-star chases measured (at most 881 calls, 3.12M triangles, 59 to 60 FPS) |
 
 ## Choices made without asking
 
@@ -33,4 +34,4 @@ So accuracy and real street objects come first, right after the frame rate.
 
 - `drift-night` is won by the bot in about half its attempts (14 of 27; before the police rebuild 14 of 47).
 - The shops view is at about 2.97M of 3.2M triangles, and karak has needed up to 893 of 900 draw calls: new geometry there must be light.
-- 35 of 979 parked cars (8 of them pickups) still cannot reach a road.
+- 10 of 979 parked cars still cannot reach a road, all of them far from the story.

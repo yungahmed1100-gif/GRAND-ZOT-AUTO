@@ -41,7 +41,7 @@ npm run map                                  # regenerate public/map.json from d
 
 **Town.** `src/world/town/` turns each `Plot` into a house or shop row. A plot has its own frame with +z facing the street, and everything about it follows from its seed `s`, so houses stay the same between runs. `villas`, `compounds` (walls and gates), `yards` (paving, parked cars, trees) and `shops` add boxes to one builder per 200 m square; small repeated parts go through `swarm()`. Walls must stay 3 m clear of other roads (`tests/plots.test.ts`), or the car snags on corners and `drift-night` becomes unfair.
 
-**Landmarks.** `src/world/landmarks/` has one file per real place plus `lamps`, `powerLines` and `clutter` for what stands along the streets. `keptOpen` keeps street objects away from gates and forecourts.
+**Landmarks.** `src/world/landmarks/` has one file per real place plus `lamps`, `powerLines` and `clutter` for what stands along the streets. `keptOpen` keeps street objects away from gates and forecourts, and `poleSpot` moves poles out of yard gateways (`inGateway`).
 
 **Still world.** `createWorld` freezes everything it adds: `Pipeline` works out positions once per frame through `refreshPositions` and skips frozen or hidden things. Anything that moves must be added to the scene outside those groups. `RenderScale` lowers resolution by at most 15% when frames run late.
 

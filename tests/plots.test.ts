@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { closestOnSegment } from '../src/core/math';
 import { DALLAHS } from '../src/game/dallahs';
 import type { Plot, Road } from '../src/world/mapData';
-import { CAR_GATE, DOOR_GATE, gateSpots, toWorld } from '../src/world/plots';
+import { CAR_GATE, DOOR_GATE, gateSpots, inGateway, toWorld } from '../src/world/plots';
 import { HeightField } from '../src/world/heightField';
 import { BoxBuilder } from '../src/world/town/builder';
 import { FacadeBuilder } from '../src/world/town/facade';
@@ -33,4 +33,13 @@ describe('house plots', () => {
   });
   test('no hidden dallah is locked inside a yard', () => { for (const [x, z] of DALLAHS) for (const p of map.plots) { const c = Math.cos(p.a), s = Math.sin(p.a), dx = x - p.x, dz = z - p.z; expect(Math.abs(dx * c - dz * s) < p.w / 2 + 1 && Math.abs(dx * s + dz * c) < p.d / 2 + 1, `dallah at ${x},${z}`).toBe(false); } });
   test('kerbs stop at junctions', () => { for (const k of map.kerbs) for (const [x, z] of k.p) expect(toTarmac(x, z)).toBeGreaterThan(-0.2); });
+});
+
+describe('yard gates', () => {
+  test('reports the way out in front of the car gate, and nowhere else', () => {
+    const p = map.plots.find((q) => q.t === 'villa')!, { carX } = gateSpots(p);
+    expect(inGateway(p, ...toWorld(p, carX, p.d / 2 + 2))).toBe(true);
+    expect(inGateway(p, ...toWorld(p, -carX, p.d / 2 + 2))).toBe(false);
+    expect(inGateway(p, ...toWorld(p, carX, p.d / 2 + 20))).toBe(false);
+  });
 });

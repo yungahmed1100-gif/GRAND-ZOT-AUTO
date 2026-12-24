@@ -31,4 +31,5 @@ Overture Maps has 151 outlines in the town, all taken from OpenStreetMap, which 
 - **Basket of dates.** Sculpture on a stone plinth beside the falaj junction.
 - **Street objects.** Pairs of black skips, white recycling cages, cars under grey covers, old sofas outside, dark wooden power poles (some doubled) with sagging wires, rubble heaps, red delivery motorbikes, gas cylinders in racks, cones, red and white barriers, water coolers, benches. Placed by `landmarks/clutter.ts` and `powerLines.ts` with a seed, not surveyed one by one.
 - **Near the station.** Tippers and orange diggers parked on open ground.
-- **Still to do.** Bougainvillea and palms along the campus road, tall mud walls and coloured doors in the old quarter, the arcade on the main road.
+- **Campus streets.** Palms (`tools/build-map.mjs`) and bougainvillea hedges (`landmarks/planting.ts`). Old quarter houses have painted doors in white frames and palm-trunk beams.
+- **Still to do.** Tall mud walls between the old quarter's houses, the arcade on the main road.
