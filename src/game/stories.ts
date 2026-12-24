@@ -5,7 +5,7 @@ import type { Message } from './contacts';
 import type { Game } from './game';
 import type { Line, Mission, Step } from './missions';
 import { applyReward } from './state';
-import { calling, closeChapter, endingOf, progressOf, taleOf } from './tales';
+import { calling, closeChapter, endingOf, progressOf, ready, taleOf } from './tales';
 
 /** Metres at which nobody notices that somebody has gone, and how often the phone looks for new stories. */
 const UNSEEN = 70, LOOK_EVERY = 3, APART = 0.8, IN_FRONT = 2.1, BESIDE = 3.4;
@@ -27,7 +27,7 @@ export class Stories {
   }
   /** Lets somebody begin his story before anything else he does. True when it began. */
   async offer(who: SpeakerId): Promise<boolean> {
-    const { g } = this, call = g.runner.mission || g.jobs.busy ? undefined : calling(g.state).find((c) => c.tale.who === who); if (!call) return false;
+    const { g } = this, call = g.runner.mission || g.jobs.busy ? undefined : ready(g.state).find((c) => c.tale.who === who); if (!call) return false;
     const i = await g.dialog.choose(NAMES[who], call.chapter.from === who ? call.chapter.sms : call.chapter.brief, [{ label: `قصة: ${call.chapter.title}` }, { label: 'شي ثاني' }]);
     if (i === 0) { this.start(call.chapter.id); return true; }
     if (i < 0) { await g.dialog.line(NAMES[who], LATER[Math.floor(Math.random() * LATER.length)]); return true; }

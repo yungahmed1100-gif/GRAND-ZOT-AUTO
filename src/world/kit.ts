@@ -17,10 +17,16 @@ export function cylinder(top: number, bottom: number, h: number, material: THREE
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }
+/** A board drawn in two parts, edges then faces. An untouched box with several materials costs one draw per side. */
+export function signBoard(w: number, h: number): THREE.BoxGeometry {
+  const board = new THREE.BoxGeometry(w, h, 0.12), edges = 4 * 6, faces = 2 * 6;
+  board.clearGroups(); board.addGroup(0, edges, 0); board.addGroup(edges, faces, 1);
+  return board;
+}
 export function sign(text: string, w: number, h: number, bg: string, fg = '#fff', x = 0, y = 0, z = 0) {
   const t = signTexture(text, bg, fg, 512, Math.round((512 * h) / w));
   const face = new THREE.MeshStandardMaterial({ map: t, emissive: '#fff', emissiveMap: t, emissiveIntensity: 0.25, roughness: 0.6 }), side = standard('#3c3a38');
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), [side, side, side, side, face, face]);
+  const mesh = new THREE.Mesh(signBoard(w, h), [side, face]);
   mesh.position.set(x, y, z);
   return mesh;
 }

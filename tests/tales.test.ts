@@ -4,7 +4,7 @@ import { NAMES } from '../src/game/cast';
 import { MissionRunner, type World } from '../src/game/missionRunner';
 import { MISSIONS, type Mission } from '../src/game/missions';
 import { newGame, type GameState } from '../src/game/state';
-import { calling, closeChapter, CALLING, endingOf, finished, nextChapter, REST, TALES } from '../src/game/tales';
+import { calling, closeChapter, CALLING, endingOf, finished, nextChapter, ready, REST, TALES } from '../src/game/tales';
 
 const everything = (): GameState => ({ ...newGame(), mission: MISSIONS.length });
 /** Every way through a part: plays all steps with all combinations of choices. */
@@ -52,4 +52,7 @@ describe('stories in the achievements', () => {
     expect(newlyEarned({ ...newGame(), tales }).map((a) => a.id)).toEqual(expect.arrayContaining(['tale-1', 'tale-all']));
     expect(newlyEarned(newGame())).toEqual([]);
   });
+});
+test('somebody whose story is ready can begin it face to face, even while two others call by phone', () => {
+  const s = everything(); expect(calling(s)).toHaveLength(CALLING); expect(ready(s).map((r) => r.tale.id).sort()).toEqual(TALES.map((t) => t.id).sort());
 });

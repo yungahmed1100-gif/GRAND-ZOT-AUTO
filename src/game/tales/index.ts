@@ -19,10 +19,12 @@ export function nextChapter(s: GameState, tale: Tale): Chapter | null {
   const done = progressOf(s, tale.id); if (s.mission <= MISSIONS.findIndex((m) => m.id === tale.after) || clock(s) - done.at < REST) return null;
   return tale.chapters[done.part] ?? null;
 }
-/** The stories that call him now: those already begun first, never more than two. */
-export function calling(s: GameState): { tale: Tale; chapter: Chapter }[] {
-  return TALES.flatMap((tale) => { const chapter = nextChapter(s, tale); return chapter ? [{ tale, chapter }] : []; }).sort((a, b) => Number(progressOf(s, b.tale.id).part > 0) - Number(progressOf(s, a.tale.id).part > 0)).slice(0, CALLING);
+/** Every story he could go on with by visiting the person, those already begun first. */
+export function ready(s: GameState): { tale: Tale; chapter: Chapter }[] {
+  return TALES.flatMap((tale) => { const chapter = nextChapter(s, tale); return chapter ? [{ tale, chapter }] : []; }).sort((a, b) => Number(progressOf(s, b.tale.id).part > 0) - Number(progressOf(s, a.tale.id).part > 0));
 }
+/** The stories that call him by phone now: never more than two. */
+export const calling = (s: GameState): { tale: Tale; chapter: Chapter }[] => ready(s).slice(0, CALLING);
 export const endingOf = (tale: Tale, choices: readonly string[]): Ending | undefined => tale.endings.find((e) => choices.includes(e.when));
 export const finished = (s: GameState): TaleId[] => TALES.filter((t) => progressOf(s, t.id).part >= t.chapters.length).map((t) => t.id);
 /** The save after a part of a story. */

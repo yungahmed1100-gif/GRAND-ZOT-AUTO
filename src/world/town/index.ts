@@ -17,7 +17,9 @@ import { PARKED_KINDS, PARKED_PAINT, emptyYard, furnishForecourt, furnishYard, t
 import { DOOR_COLORS, buildVilla, type Parts } from './villas';
 
 /** Ground squares, and how far away each layer of detail stays visible. */
-const SQUARE = 200, SEEN = { facade: 1500, trim: 520, walls: 760, paving: 320, cars: 210 };
+/** Light parts share wide cells: each cell is a draw call, and their ranges allow for its size. */
+const WIDE = 240;
+const SQUARE = 280, SEEN = { facade: 1500, trim: 520, walls: 800, paving: 375, cars: 195 };
 
 export interface Town extends Omit<Swarm, 'hide'> { parked: ParkedCar[]; loose: Loose[]; setNight(amount: number): void }
 
@@ -49,13 +51,13 @@ export function createTown(plots: readonly Plot[], field: HeightField, world: Co
   const swarms: Swarm[] = [], near = (...args: Parameters<typeof swarm>) => { const s = swarm(...args); swarms.push(s); group.add(s.group); return s; }, pick = (list: readonly string[]) => { const colors = list.map((c) => new THREE.Color(c)); return (i: number) => colors[i % colors.length]; };
   const concrete = standard('#efe9db'), enamel = standard('#ffffff', { metalness: 0.35, roughness: 0.5 }), gateColors = GATE_COLORS.map((c) => new THREE.Color(c));
   near(balusterGeometry(), concrete, parts.balusters, 150, { cell: 80 });
-  near(columnGeometry(), concrete, parts.columns, 300, { shadow: true });
-  near(doorGeometry(), standard('#ffffff', { roughness: 0.55 }), parts.doors, 260, { color: pick(DOOR_COLORS) });
-  near(tankGeometry(), standard('#e4e2da', { roughness: 0.6 }), parts.tanks, 420, { cell: 160, shadow: true });
-  near(dishGeometry(), standard('#d5d3cc', { metalness: 0.3, roughness: 0.6, side: THREE.DoubleSide }), parts.dishes, 260);
+  near(columnGeometry(), concrete, parts.columns, 385, { cell: WIDE, shadow: true });
+  near(doorGeometry(), standard('#ffffff', { roughness: 0.55 }), parts.doors, 345, { cell: WIDE, color: pick(DOOR_COLORS) });
+  near(tankGeometry(), standard('#e4e2da', { roughness: 0.6 }), parts.tanks, 477, { cell: WIDE, shadow: true });
+  near(dishGeometry(), standard('#d5d3cc', { metalness: 0.3, roughness: 0.6, side: THREE.DoubleSide }), parts.dishes, 345, { cell: WIDE });
   near(coolerGeometry(), standard('#d9d6cd', { roughness: 0.55 }), parts.coolers, 170);
-  const carGates = near(carGate(), enamel, gates.car.map((g) => g.m), 340, { shadow: true, color: (i) => gateColors[gates.car[i].color] });
-  near(gateGeometry(DOOR_GATE, 1), enamel, gates.door.map((g) => g.m), 260, { shadow: true, color: (i) => gateColors[gates.door[i].color] });
+  const carGates = near(carGate(), enamel, gates.car.map((g) => g.m), 425, { cell: WIDE, shadow: true, color: (i) => gateColors[gates.car[i].color] });
+  near(gateGeometry(DOOR_GATE, 1), enamel, gates.door.map((g) => g.m), 345, { cell: WIDE, shadow: true, color: (i) => gateColors[gates.door[i].color] });
 
   const atlas = signAtlas(), inside = shopInterior(), board = new THREE.MeshStandardMaterial({ map: atlas, emissive: '#ffffff', emissiveMap: atlas, emissiveIntensity: 0, roughness: 0.5 }), glass = new THREE.MeshPhysicalMaterial({ map: inside, emissive: '#ffe2b0', emissiveMap: inside, emissiveIntensity: 0.12, roughness: 0.08, clearcoat: 1 });
   const signs = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(fronts.signs.pos, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(fronts.signs.uv, 2)); signs.computeVertexNormals();
@@ -63,7 +65,7 @@ export function createTown(plots: readonly Plot[], field: HeightField, world: Co
   fronts.glass.forEach((list, kind) => near(shopGlass(kind), glass, list, 420));
 
   const leaf = leafMaterial(), bark = standard('#6f5b46');
-  for (const [shape, list] of [[SIDR, yard.sidr], [ACACIA, yard.acacia]] as const) { const tree = treeGeometry(shape); near(tree.crown, leaf, list, 420, { shadow: true }); near(tree.trunk, bark, list, 260, { shadow: true }); }
+  for (const [shape, list] of [[SIDR, yard.sidr], [ACACIA, yard.acacia]] as const) { const tree = treeGeometry(shape); near(tree.crown, leaf, list, 420, { shadow: true }); near(tree.trunk, bark, list, 345, { cell: WIDE, shadow: true }); }
   const bin = binGeometry(), plastic = standard('#26282a', { roughness: 0.6 }), bins = near(bin, plastic, yard.bins, 140), loose: Loose[] = yard.bins.map((place, i) => ({ x: place.elements[12], z: place.elements[14], r: 0.4, geometry: bin, material: plastic, place, hide: () => bins.hide(i) })), parked: ParkedCar[] = [];
   const body = new THREE.MeshPhysicalMaterial({ metalness: 0.25, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.08 }), fittings = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.2 }), colors = PARKED_PAINT.map((c) => new THREE.Color(c));
   for (const kind of PARKED_KINDS) {

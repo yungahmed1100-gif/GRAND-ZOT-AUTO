@@ -5,10 +5,13 @@ import type { GameWorld } from '../world/createWorld';
 import { HOMIES, LOOKS, type HomieId } from './cast';
 import { CRUSHES } from './rizz';
 import { TOWNSWOMEN } from './townswomen';
+import { aside } from './aside';
 import { HABITS, HAUNTS, UNIFORMS, whereabouts, type Habit, type Haunt, type Role } from './routines';
 import type { Seat } from '../world/instances';
 
 /** A place somebody takes in a room: standing, on a chair, or lying at this height. */
+/** Points around somebody that must not be asphalt either. */
+const VERGE = [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]] as const;
 export interface Hosted { x: number; z: number; heading: number; seat?: Seat; lie?: number }
 export interface Npc { /** Decides what she is called and what she says. */ woman?: boolean; /** Inside a room at the moment. */ hosted?: Hosted; /** Taken over by a fight. */ busy?: boolean; walking?: number; role?: Role; habit?: Habit | null; /** The chair he sits on. */ seat?: Seat; /** Who he talks to. */ mate?: Npc; /** Stays where he is: seated, or in the middle of a talk. */ still?: boolean; /** Time saved up while he is too far away to animate smoothly. */ owed?: number; /** Where this person is now; null is at home. */ haunt?: Haunt | null; /** Running after something. */ chase?: { x: number; z: number; speed: number }; /** Seconds left of staring at a noise. */ startled?: number; id: string; body: Character; x: number; z: number; heading: number; rest: number; wander?: { x: number; z: number; radius: number; tx: number; tz: number; wait: number }; dodge?: { dx: number; dz: number; left: number } }
 export interface Mover { x: number; z: number; vx: number; vz: number; /** Metres longer and wider on each side than a car. */ long?: number; wide?: number }
@@ -44,8 +47,9 @@ export class People {
     this.add('racer', LOOKS.racer, ...free(places.fuel[0] + 5, places.fuel[1] + 5), 2);
     this.add('prof', LOOKS.prof, ...free(places.lecture[0] - 6, places.lecture[1] + 3), Math.PI / 2);
     this.add('wadha', LOOKS.wadha, ...free(-225, -345), 1.2); this.add('uncle', LOOKS.uncle, ...free(places.mud[0] + 7, places.mud[1] + 5), Math.PI);
-    for (const c of CRUSHES) this.add(c.id, c.look, ...free(...c.near), Math.random() * 6).habit = c.habit;
-    for (const t of TOWNSWOMEN) this.add(t.id, t.look, ...free(...t.near), Math.random() * 6).habit = t.habit;
+    const onRoad = (x: number, z: number) => VERGE.some(([a, b]) => world.tarmac.has(x + a, z + b));
+    for (const c of CRUSHES) this.add(c.id, c.look, ...aside(c.near, onRoad, free), Math.random() * 6).habit = c.habit;
+    for (const t of TOWNSWOMEN) this.add(t.id, t.look, ...aside(t.near, onRoad, free), Math.random() * 6).habit = t.habit;
     const rnd = createRng(404), pick = <T>(list: readonly T[]) => list[Math.floor(rnd() * list.length)];
     CROWD.forEach(({ role, k }, i) => {
       const haunt = whereabouts(role, 10), woman = rnd() < (WOMEN[role] ?? 0.42) && MIXED.includes(role), uniforms = UNIFORMS[role], whole = role === 'tourist' ? 'tourist' as const : uniforms?.[k];
@@ -140,7 +144,7 @@ export class People {
     for (const n of this.npcs.values()) {
       if (!n.hosted) continue; n.hosted = undefined; this.leaveSeat(n); n.body.root.rotation.x = 0;
       if (!n.role) { const [x, z, h] = this.homes.get(n.id)!; Object.assign(n, { x, z, heading: h, rest: h }); continue; }
-      const next = whereabouts(n.role, hour); if (next) this.settle(n, next, this.spotIn(next)); else n.haunt = null;
+      const next = whereabouts(n.role, hour); if (next) this.settle(n, next, this.spotIn(next)); else { n.haunt = null; n.body.root.visible = false; }
     }
   }
   /** Lets those close by breathe, turn and gesture while a conversation holds the game. */

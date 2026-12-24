@@ -31,7 +31,7 @@ async function play({ seed, seconds, fault }) {
   const leaveScreens = async () => {
     held.clear();
     for (let i = 0; i < 260 && paused(); i++) {
-      if (g.dialog.open) click('.dialog-layer .next, .dialog-layer .choice'); else if (g.pleading.active) key(any(['KeyE', 'Space'])); else if (g.phone.open) g.phone.view.hide(); else if (g.menu.open) key('Escape');
+      if (g.dialog.open) click('.dialog-layer .next, .dialog-layer .choice, .dialog-layer .leave'); else if (g.pleading.active) key(any(['KeyE', 'Space'])); else if (g.phone.open) g.phone.view.hide(); else if (g.menu.open) key('Escape');
       await tick(2);
     }
     if (g.phone.shooting) { key('KeyP'); await tick(); }
@@ -51,7 +51,7 @@ async function play({ seed, seconds, fault }) {
   const jump = async () => {
     if (g.inCar || g.indoors.room || g.indoors.moving || g.brawl.active || g.player.down || g.jobs.shootout) return;
     const { rooms, places, free } = g.world, spot = any(['npc', 'npc', 'place', 'door', 'parked', 'echo', 'loose']); note(`jump ${spot}`); if (g.hands.seated) g.hands.sit();
-    const o = spot === 'npc' ? any([...g.people.npcs.values()].filter((p) => !p.hosted)) : spot === 'place' ? { x: any(Object.values(places))[0], z: any(Object.values(places))[1] } : spot === 'door' ? any(Object.values(rooms)).outside : spot === 'parked' ? any(g.world.parked)?.state ?? any(g.world.parked) : spot === 'echo' ? g.car.state : any(g.world.loose);
+    const o = spot === 'npc' ? any([...g.people.npcs.values()].filter((p) => p.body.root.visible && !p.hosted)) : spot === 'place' ? { x: any(Object.values(places))[0], z: any(Object.values(places))[1] } : spot === 'door' ? any(Object.values(rooms)).outside : spot === 'parked' ? any(g.world.parked)?.state ?? any(g.world.parked) : spot === 'echo' ? g.car.state : any(g.world.loose);
     if (o && Number.isFinite(o.x)) g.player.teleport(...free(o.x + (spot === 'parked' || spot === 'echo' ? 1.7 : 1.1), o.z), Math.random() * 6);
     held.clear(); await tick(4); if (chance(0.8)) { key(spot === 'parked' || spot === 'echo' ? 'KeyF' : spot === 'loose' ? 'KeyG' : 'KeyE'); await tick(2); }
   };
@@ -60,7 +60,7 @@ async function play({ seed, seconds, fault }) {
   if (fault === 'throw') { const old = g.townLife.bind(g); g.townLife = (...a) => { if (clock > 30) throw new Error('planted'); old(...a); }; } if (fault === 'nan') setTimeout(() => { g.state = { ...g.state, money: NaN }; }, 300); if (fault === 'wall') g.player.move = () => {}; if (fault === 'dialog') g.dialog.unmount = () => {};
   let nextJump = 5, nextCheck = 30, nextStory = 20, nextClock = 60;
   while (clock < seconds) {
-    if (g.dialog.open) { note(`answer ${document.querySelector('.dialog-layer h3')?.textContent ?? ''}`); click('.dialog-layer .next, .dialog-layer .choice'); await tick(); }
+    if (g.dialog.open) { note(`answer ${document.querySelector('.dialog-layer h3')?.textContent ?? ''}`); click('.dialog-layer .next, .dialog-layer .choice, .dialog-layer .leave'); await tick(); }
     else if (g.phone.open) { if (chance(0.15)) g.phone.view.hide(); else click('.phone button'); note('phone'); await tick(); }
     else if (g.menu.open) { note('menu'); if (chance(0.3)) key('Escape'); else click('.pause nav button, .pause .primary, .pause-body button'); await tick(); }
     else {
@@ -70,11 +70,12 @@ async function play({ seed, seconds, fault }) {
     }
     if (![g.player.x, g.player.z, g.player.heading, g.ride.state.x, g.ride.state.z, g.ride.state.vx, g.state.money, g.state.gpa, g.state.hour, g.chase.camera.position.x].every(Number.isFinite)) { report('not a number', [g.player.x, g.player.z, g.ride.state.x, g.state.money, g.state.gpa]); break; }
     if (g.player.x > 2500 && !g.indoors.room && !g.indoors.moving) report('outside the world');
+    if (!g.indoors.room && !g.indoors.moving) { const lost = [...g.people.npcs.values()].find((p) => p.x > 2500 && p.body.root.visible); if (lost) report('left behind in a room', lost.id); }
     if (g.state.money < 0) report('money below zero', g.state.money);
     if (clock > nextJump) { nextJump = clock + 6 + Math.random() * 16; if (!paused()) await jump(); }
     if (clock > nextCheck) { nextCheck = clock + 45; await canMove(); }
     if (clock > nextStory) { nextStory = clock + 60 + Math.random() * 60; if (!g.runner.mission && !paused() && chance(0.7)) { const m = g.stories.messages()[0]; if (m && chance(0.6)) { note(`story ${m.action.who}`); g.stories.start(m.action.who); } else if (g.state.mission < MISSIONS.length) { note('mission'); void g.startMission(); } } else if (g.runner.mission && chance(0.3)) { note('drop'); g.stories.drop(); } }
-    if (clock > nextClock) { nextClock = clock + 80; g.state = { ...g.state, hour: (g.state.hour + 5) % 24 }; }
+    if (clock > nextClock) { nextClock = clock + 80; if (chance(0.3)) g.state = { ...g.state, money: any([0, 0.5, 60]) }; g.state = { ...g.state, hour: (g.state.hour + 5) % 24 }; }
   }
   await canMove(); save(g.state); const back = load();
   if (JSON.stringify(back) !== JSON.stringify(g.state)) report('save changed', Object.keys(g.state).filter((k) => JSON.stringify(back?.[k]) !== JSON.stringify(g.state[k])));
@@ -90,7 +91,7 @@ try {
       await page.goto(server.resolvedUrls.local[0]); await page.click('.title-screen .primary', { timeout: 30000 });
       const r = await page.evaluate(play, { seed, seconds: MINUTES * 60, fault: FAULT });
       // The save it left behind must open again.
-      await page.reload(); const day = await page.click('.title-screen .primary', { timeout: 20000 }).then(() => page.evaluate(() => window.game.state.day), () => 'the game did not open'); if (day !== r.day) r.problems.push({ kind: 'reload lost the save', day });
+      await page.reload(); const day = await page.click('.title-screen .primary', { timeout: 20000 }).then(() => page.evaluate(() => window.game.state.day), () => 'the game did not open'); if (day !== r.day && day !== r.day + 1) /* midnight may pass */ r.problems.push({ kind: 'reload lost the save', day, was: r.day });
       for (const [k, v] of Object.entries(r.did)) total[k] = (total[k] ?? 0) + v;
       const all = [...r.problems, ...[...new Set(errors)].map((e) => ({ kind: 'page error', e }))]; if (all.length) bad++;
       console.log(`${all.length ? 'BAD ' : 'OK  '} seed ${seed}: ${r.minutes} game minutes, scene ${r.bodies}`); for (const p of all) console.log(JSON.stringify(p)); await context.close();

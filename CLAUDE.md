@@ -16,6 +16,8 @@ npm run smoke -- castle night                # only these views
 npm run playthrough                          # a bot plays every story mission, without rendering
 npm run playthrough -- groom --repeat=8      # one mission repeatedly, to judge difficulty
 npm run playthrough -- job:water job:key    # the deliveries and Mazen's races (also job:karak, campus, old, jebel)
+npm run playthrough -- tales                 # every part of every personal story with both choices (or a part: tale:tannah-1:0)
+npm run monkey -- --sessions=6 --minutes=10  # random keys: crashes, frozen screens, stuck places, lost saves (--seed, --fault=wall proves it notices)
 npm run map                                  # regenerate public/map.json from data/
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/assets/build-cars.py   # rebuild a model file (also build-people, build-props)
 ```
@@ -40,7 +42,7 @@ npm run map                                  # regenerate public/map.json from d
 
 **World.** `createWorld` assembles terrain, roads, buildings, landmarks, home and palms, and returns the shared services everything else uses: `HeightField` (matches the rendered triangles exactly), `CollisionWorld` (static solids; movers are circles) and `RoadGraph` (GPS, traffic and police). Mission destinations are `PLACE_HINTS` snapped to the road graph.
 
-**Town.** `src/world/town/` turns each `Plot` into a house or shop row. A plot has its own frame with +z facing the street, and everything about it follows from its seed `s`, so houses stay the same between runs. `villas`, `compounds` (walls and gates), `yards` (paving, parked cars, trees) and `shops` add boxes to one builder per 200 m square; small repeated parts go through `swarm()`. Walls must stay 3 m clear of other roads (`tests/plots.test.ts`), or the car snags on corners and `drift-night` becomes unfair.
+**Town.** `src/world/town/` turns each `Plot` into a house or shop row. A plot has its own frame with +z facing the street, and everything about it follows from its seed `s`, so houses stay the same between runs. `villas`, `compounds` (walls and gates), `yards` (paving, parked cars, trees) and `shops` add boxes to one builder per 280 m square; small repeated parts go through `swarm()`. Walls must stay 3 m clear of other roads (`tests/plots.test.ts`), or the car snags on corners and `drift-night` becomes unfair.
 
 **Landmarks.** `src/world/landmarks/` has one file per real place plus `lamps`, `powerLines` and `clutter` for what stands along the streets. `keptOpen` keeps street objects away from gates and forecourts, and `poleSpot` moves poles out of yard gateways (`inGateway`).
 
@@ -70,6 +72,14 @@ npm run map                                  # regenerate public/map.json from d
 
 **Speed cameras.** `radarSpots` (`src/world/landmarks/radars.ts`) spaces them along the main road and `SpeedCameras` (`src/game/speedCameras.ts`) flashes above 90 km/h. They cost three rials at most, nothing during missions and jobs or in a borrowed car, and never call the police. A camera that has been knocked over stops working.
 
+**Personal stories.** `src/game/tales/` holds nine stories as data: parts (`Chapter` is a `Mission`), choices and endings. `Stories` (`src/game/stories.ts`) plays them through `MissionRunner`, brings the people a step needs (`meet`), and never raises `state.mission`. A step with `when` is played only after that choice. Every ready story can begin face to face (`ready`), but only two call by phone (`calling`). Endings follow the choice, kept in `state.tales`.
+
+**Conversations on camera.** While a dialog is open on foot, `Game.conversation` picks who is filmed and `ChaseCamera` shows them over the other one's shoulder; where walls leave no room the normal view stays. At night `home.lend` moves the lamp over the hostel door to the talk, so no light is ever added.
+
+**Rooms.** `src/world/rooms/` has the hostel, the karak shop and the lecture hall, each on its own flat floor at x = 3000 and beyond. `Indoors` (`src/game/indoors.ts`) opens the doors, hides the town and seats people by the hour. Cars, police and street surprises wait while `indoors.room` is set.
+
+**Townswomen.** `townswomen.ts` has the doctor, bookseller, teacher and engineer: jobs, not flirting. A motorcycle fall sets `player.sore`, so he cannot run fast until the doctor, sleep or time cures it.
+
 **Women and outings.** `crushes.ts` holds each woman's look, job and own conversation; all are adults with a stated age, job or late study year. A number leads to a message in the phone and one friendly outing (`outing.ts`). Three bad answers or a refusal end it for the day.
 
 **Street surprises.** `streetScenes.ts` holds the small scenes that pop up while he roams, and `Surprises` (`src/game/surprises.ts`) runs one at a time: talk with choices, catch somebody on foot, or push a car. They never start during a mission, job or police chase, and keep 70 m away from places of worship. `game.surprises.start('sandals')` in the console begins one at once.
@@ -82,7 +92,7 @@ npm run map                                  # regenerate public/map.json from d
 
 **Weather.** `forecast(day, hour)` (`src/game/weather.ts`) decides the weather from the date alone, so nothing is saved; `stepAir` lets the air follow slowly, and the wadi comes last. It never rains during a mission (`holdRain`), or `karak-run` becomes a matter of luck. `SkySystem` tints sky and haze, `WETNESS` wets the ground and roads, and `Weathering` draws rain and the wadi. Try one with `game.skyOverride = 'rain'` in the console.
 
-**Town life.** `routines.ts` says where each kind of person is at each hour and what they do there (`HABITS`: talk in pairs, phone, sweep, photo, sit on a chair from `world.seats`). `smalltalk.ts` has what each role says. Keep people, jokes and flirting well away from places of worship (`tests/routines.test.ts`). `People.follow` moves them only while nobody can see. `Goats` ignore everything except a car in their way, and `Kickabout` runs the evening football.
+**Town life.** `routines.ts` says where each kind of person is at each hour and what they do there (`HABITS`: talk in pairs, phone, sweep, photo, sit on a chair from `world.seats`). `smalltalk.ts` has what each role says: use `chatOf` and `calledOf`, because some lines and all names differ for men and women (`by`). Keep people, jokes and flirting well away from places of worship (`tests/routines.test.ts`). `People.follow` moves them only while nobody can see. `Goats` ignore everything except a car in their way, and `Kickabout` runs the evening football.
 
 **Sound.** Everything is synthesised with Web Audio. `radioScore.ts` holds the three stations as data and `Radio` plays them ahead of time; `Ambience` mixes wind, rain, insects, birds, voices and steps from what `Soundscape` reads around the player. There is no call to prayer: a synthetic one would not be respectful.
 
@@ -90,13 +100,14 @@ npm run map                                  # regenerate public/map.json from d
 
 **Controller.** `Input.poll` turns a gamepad into the same key codes the keyboard uses. While buttons are on screen it moves through them instead. Hints on screen must use `input.name('E')`.
 
-**State.** `GameState` is immutable and changes through `Game.update`, which is also where achievements are awarded; bypassing it skips them. It is saved to localStorage, so new fields need a default in `newGame()`.
+**State.** `GameState` is immutable and changes through `Game.update`, which is also where achievements are awarded; bypassing it skips them. It is saved to localStorage, so new fields need a default in `newGame()`; `mend` replaces broken values from it one by one, and lists of anything but strings need a sample in `SHAPES`.
 
 **Missions** are data in `missions.ts`, executed by `MissionRunner`, which knows nothing about rendering or UI. `say` and `quiz` steps wait for the UI to call `advance()`. The order of `MISSIONS` is the story order and the save stores an index into it, so inserting missions needs a new `STORY` number and a list of the old order for `resumeAt`. `fight`, `film`, `race`, `throw` and `topple` steps finish through `Game.happened`. After changing missions, the map, car or police, run `npm run playthrough`.
 
 ## Performance rules that are easy to break
 
-- `npm run smoke` fails when a view needs more than 900 draw calls or 3.2 million triangles.
+- `npm run smoke` fails when a view needs more than 900 draw calls or 3.2 million triangles. Traffic is random, so measure `shops` and `town` several times before trusting a pass. In `town/index.ts` larger squares mean fewer calls but more triangles.
+- A mesh with several materials costs one call per geometry group: merge the groups, as `signBoard` does.
 - Never toggle a light's `visible` or add lights at runtime: a changed light count recompiles every shader. Set the intensity to 0 instead. Street lamps light the ground with additive discs.
 - Static props go through `bake()` (one mesh per material); repeated ones use `InstancedMesh`.
 - `src/world/surfaces.ts` and `atmosphere.ts` change three.js shaders by string replacement; check them after a three.js upgrade.

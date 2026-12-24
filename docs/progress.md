@@ -33,7 +33,7 @@ So accuracy and real street objects come first, right after the frame rate.
 ## Known problems
 
 - `drift-night` is won by the bot in about half its attempts (14 of 27; before the police rebuild 14 of 47).
-- The shops view is at about 2.97M of 3.2M triangles, and karak has needed up to 893 of 900 draw calls: new geometry there must be light.
+- The shops view needs 3.03M to 3.19M of 3.2M triangles, depending on traffic: new geometry there must be light.
 - 10 of 1,128 parked cars stand where no road can be reached. Taking one puts it on the nearest road, with a joke.
 - The bot saw one sound error from a value that was not a number. It did not come back in about 100 runs; the sound code now skips such values and the bot reports the last good state if it happens again.
 
@@ -57,3 +57,18 @@ So accuracy and real street objects come first, right after the frame rate.
 - Street surprises: 11 small scenes that pop up while roaming, such as catching a sandal thief on foot, pushing the groom's car, or paying three riyals for a course on getting rich.
 - Measured: 60 FPS with 29 objects in the air; a lorry fits along all 117 km of main road.
 - Two women's scans were left out (bare arms, a tattoo and an emblem). New women use the abaya and tunic models in other colours.
+
+## 24 December 2026, evening: people and testing
+
+- Nine personal stories in 19 parts, each with a choice and two endings: طناح، عبود، عريس الجنة، جدو، ابو فرح، مازن، الدكتور صارم، ليان، وضحى. They come by phone or face to face, and the pause menu has a tab for them.
+- Eight new women: three to flirt with (لبنى، رحمة، بسمة), four with jobs in town (د. بدرية، مريم، خديجة، عبير) and وضحى, a rally driver. Six new women's faces and four men's, and 12 more passers-by.
+- Three rooms: the hostel, the karak shop and the lecture hall.
+- Conversations are filmed over the shoulder, with a warm light at night.
+- `npm run monkey` presses random keys. Four planted faults prove that it notices crashes, broken numbers, blocked movement and frozen dialogs.
+- Fixed: one broken value in a save stopped the game from ever opening; every new car added a texture that was never freed; random number plates had Latin digits; a story shown as ready could not be started in person.
+- Fixed: with no money, a shop menu had nothing a controller could press, so every menu now has a leave button; five women stood on the asphalt; signs were drawn in six pieces instead of two.
+- The busiest street passed its drawing limit only by luck (843 to 962 calls against 900, depending on traffic). House parts now share larger squares: 747 to 841 since. Parked cars disappear at 195 m instead of 210.
+- Easier: the water job (from 13 losses per 9 wins to 1 loss per 6 wins), Mazen's first race (12 losses per 6 wins to 1), two story races, and what two stories ask him to earn.
+- First tried now, and working: knocking a camera over, driving off from an officer, taking walled-in cars, and lifting, throwing, settings and phone with a (simulated) controller.
+- Measured at 1080p on the M2: 58 to 60 FPS; with the processor slowed four times 41 to 60.
+- Not tested: Windows, a really weak computer, a phone, Safari, and any sound by ear.

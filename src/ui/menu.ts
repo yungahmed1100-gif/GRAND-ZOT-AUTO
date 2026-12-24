@@ -1,6 +1,6 @@
 import { ACHIEVEMENTS, type Category } from '../game/achievements';
 import { NAMES } from '../game/cast';
-import { endingOf, nextChapter, progressOf, TALES } from '../game/tales';
+import { calling, endingOf, nextChapter, progressOf, TALES } from '../game/tales';
 import type { GameState } from '../game/state';
 import { MISSIONS } from '../game/missions';
 import type { Settings } from '../core/settings';
@@ -62,7 +62,7 @@ export class PauseMenu {
     const s = this.state, done = TALES.filter((t) => progressOf(s, t.id).part >= t.chapters.length).length;
     return el('div', 'achievements', el('p', 'total', `${arabicNumber(done)} من ${arabicNumber(TALES.length)} قصص خلصت`), el('ul', '', ...TALES.map((t) => {
       const { part, choices } = progressOf(s, t.id), over = part >= t.chapters.length, next = nextChapter(s, t), end = over ? endingOf(t, choices) : undefined, fill = el('i'); fill.style.transform = `scaleX(${part / t.chapters.length})`;
-      const note = over ? `${end?.title ?? 'خلصت'}. ${end?.text ?? ''}` : next ? `الجزء الجاي: ${next.title}. روح له أو شوف الرسايل.` : part ? 'يفكر في الباقي. خلّه ساعات ويرجع لك.' : 'ما يعرفك زين بعد. كمّل مهماتك.';
+      const note = over ? `${end?.title ?? 'خلصت'}. ${end?.text ?? ''}` : next ? `الجزء الجاي: ${next.title}. ${calling(s).some((c) => c.tale === t) ? 'الرسالة في جوالك.' : 'القصة عند صاحبها. قرّب وسولف.'}` : part ? 'يفكر في الباقي. خلّه ساعات ويرجع لك.' : 'ما يعرفك زين بعد. كمّل مهماتك.';
       return el('li', over ? 'done' : '', el('strong', '', over || part || next ? `${NAMES[t.who]}: ${t.title}` : NAMES[t.who]), el('span', '', note), el('div', 'bar', fill));
     })));
   }

@@ -29,8 +29,10 @@ export class Dialog {
     return new Promise<number>((resolve) => {
       const done = (i: number) => { clearTimeout(arm); removeEventListener('keydown', key, true); this.unmount(); resolve(i); };
       const buttons = choices.map((c, i) => { const b = el('button', 'choice', el('kbd', '', arabicNumber(i + 1)), el('span', '', c.label), c.note ? el('small', '', c.note) : null); b.disabled = Boolean(c.disabled); b.addEventListener('click', () => done(i)); return b; });
+      // Always something to press, even when he can afford nothing: a controller only reaches buttons.
+      const leave = dismissible ? el('button', 'leave', 'خلاص، بمشي', el('small', '', 'Esc')) : null; leave?.addEventListener('click', () => done(-1));
       const key = (e: KeyboardEvent) => { const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (n && choices[+n[1] - 1] && !choices[+n[1] - 1].disabled) done(+n[1] - 1); else if (e.code === 'Escape' && dismissible) { e.stopImmediatePropagation(); done(-1); } };
-      this.mount(el('div', 'menu-card', el('h3', '', title), el('p', '', body), el('div', 'choices', ...buttons), dismissible && el('small', 'hint', 'Esc للخروج')), buttons.find((b) => !b.disabled));
+      this.mount(el('div', 'menu-card', el('h3', '', title), el('p', '', body), el('div', 'choices', ...buttons), leave), buttons.find((b) => !b.disabled) ?? leave ?? undefined);
       this.onBlip(); const arm = setTimeout(() => addEventListener('keydown', key, true), KEY_DELAY);
     });
   }
