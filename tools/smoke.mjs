@@ -18,7 +18,7 @@ page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 page.on('pageerror', (e) => errors.push(e.message));
 const shot = (name) => page.screenshot({ path: `shots/${name}.jpg`, type: 'jpeg', quality: 80 });
 try {
-  await page.goto('http://localhost:5199/');
+  await page.goto(server.resolvedUrls.local[0]);
   await page.waitForSelector('.title-screen', { timeout: 40000 });
   await page.waitForTimeout(1500);
   await shot('00-title');
@@ -72,7 +72,7 @@ try {
     console.log(`${name.padEnd(9)} ${String(cost.calls).padStart(5)} calls ${(cost.triangles / 1e6).toFixed(2)}M triangles`);
     if (cost.calls > MAX_CALLS || cost.triangles > MAX_TRIANGLES) errors.push(`${name} is over budget: ${cost.calls} calls, ${cost.triangles} triangles`);
   }
-  if (!only.length) {
+  if (!only.length || only.includes("drive")) {
     // Drive for real with the keyboard and measure frame rate.
     await page.evaluate(() => { const g = window.game, r = g.world.graph.snap(-160, -78); g.inCar = true; g.car.state = { x: r.x, z: r.z, heading: r.heading, vx: 0, vz: 0, steer: 0 }; g.chase.snap(r.x, r.z, r.heading); g.state = { ...g.state, hour: 17.3 }; });
     await page.keyboard.down('KeyW');

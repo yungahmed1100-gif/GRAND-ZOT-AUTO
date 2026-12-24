@@ -5,7 +5,8 @@ import type { CollisionWorld } from './collision';
 import { swarm, type Swarm } from './instances';
 import type { HeightField } from './heightField';
 import type { Building, BuildingKind, Plot } from './mapData';
-import { facadeMaterial, type Facade } from './surfaces';
+import { facadeMaterial, surface, type Facade } from './surfaces';
+import { domeGeometry, drumGeometry, finialGeometry, minaretGeometry, mosqueTrim } from './landmarks/mosques';
 import { createTown } from './town';
 
 const CHUNK = 320, FLOOR = 3.5, PARAPET = 0.8, BAY = 4.2, AC_SHARE = 0.6;
@@ -50,7 +51,7 @@ export function createBuildings(buildings: readonly Building[], plots: readonly 
   const group = new THREE.Group(), rnd = createRng(12), chunks = new Map<string, THREE.BufferGeometry[]>(), materials = {} as Record<Facade, THREE.MeshStandardMaterial>;
   const night = { value: 0 };
   for (const f of ['villa', 'campus', 'warehouse', 'mud'] as const) materials[f] = facadeMaterial(f, night);
-  const doors: THREE.Matrix4[] = [], tanks: THREE.Matrix4[] = [], domes: THREE.Matrix4[] = [], minarets: THREE.Matrix4[] = [], coolers: THREE.Matrix4[] = [], m = new THREE.Matrix4(), quat = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  const doors: THREE.Matrix4[] = [], tanks: THREE.Matrix4[] = [], domes: THREE.Matrix4[] = [], minarets: THREE.Matrix4[] = [], finials: THREE.Matrix4[] = [], trims: THREE.BufferGeometry[] = [], coolers: THREE.Matrix4[] = [], m = new THREE.Matrix4(), quat = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   for (const b of buildings) {
     if (b.i !== undefined) continue; // houses and shops on plots are built by the town
     const facade = FACADE[b.k], tint = new THREE.Color(TINTS[facade][Math.floor(rnd() * TINTS[facade].length)]);
@@ -75,9 +76,10 @@ export function createBuildings(buildings: readonly Building[], plots: readonly 
     });
     if (b.k === 'villa' && len > 9) tanks.push(m.makeTranslation(cx + rnd() * 4 - 2, top + 0.2, cz + rnd() * 4 - 2).clone());
     if (b.k === 'mosque') {
-      const r = Math.min(5.5, len * 0.22);
-      domes.push(m.compose(new THREE.Vector3(cx, top - 0.6, cz), new THREE.Quaternion(), new THREE.Vector3(r, r * 1.15, r)).clone());
-      minarets.push(m.makeTranslation(b.p[0][0], ground, b.p[0][1]).clone());
+      const r = Math.min(5.5, len * 0.22), corner = b.p[0], away = Math.hypot(corner[0] - cx, corner[1] - cz), base: Vec2 = [corner[0] - ((corner[0] - cx) / away) * 1.9, corner[1] - ((corner[1] - cz) / away) * 1.9];
+      domes.push(m.compose(new THREE.Vector3(cx, top + r * 0.35, cz), new THREE.Quaternion(), new THREE.Vector3(r, r, r)).clone());
+      minarets.push(m.makeTranslation(base[0], ground, base[1]).clone()); trims.push(mosqueTrim(b.p, ground, top));
+      for (const [x, y, z, size] of [[cx, top + r * 1.75, cz, 1.8], [base[0], ground + 23.5, base[1], 1.3]]) finials.push(m.makeScale(size, size, size).setPosition(x, y, z).clone());
     }
   }
   for (const [key, parts] of chunks) {
@@ -98,9 +100,9 @@ export function createBuildings(buildings: readonly Building[], plots: readonly 
   const unit = mergeGeometries([new THREE.BoxGeometry(0.86, 0.6, 0.32), new THREE.CylinderGeometry(0.23, 0.23, 0.02, 20).rotateX(Math.PI / 2).translate(-0.14, 0, 0.17), new THREE.BoxGeometry(0.04, 0.05, 0.5).translate(-0.3, -0.33, -0.02), new THREE.BoxGeometry(0.04, 0.05, 0.5).translate(0.3, -0.33, -0.02), new THREE.CylinderGeometry(0.025, 0.025, 1.6, 6).translate(0.46, -0.9, -0.16)]);
   near(unit, new THREE.MeshStandardMaterial({ color: '#d9d6cd', roughness: 0.55 }), coolers, 190);
   near(new THREE.CylinderGeometry(0.7, 0.7, 1.6, 18), new THREE.MeshStandardMaterial({ color: '#e8e8e4', roughness: 0.7 }), tanks, 520, { cell: 180 });
-  instanced(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#3f8f86', roughness: 0.35, metalness: 0.2 }), domes);
-  const tower = mergeGeometries([new THREE.CylinderGeometry(1.1, 1.4, 17, 12).translate(0, 8.5, 0), new THREE.CylinderGeometry(1.9, 1.5, 0.8, 12).translate(0, 17, 0), new THREE.CylinderGeometry(0.85, 0.95, 4, 12).translate(0, 19.4, 0), new THREE.SphereGeometry(1.1, 12, 8).scale(1, 1.4, 1).translate(0, 22, 0)]);
-  instanced(tower, new THREE.MeshStandardMaterial({ color: '#f6f0e2', roughness: 0.8 }), minarets);
+  const white = surface('plaster', '#f4eee0', 2.4), brass = new THREE.MeshStandardMaterial({ color: '#c79a3c', metalness: 0.9, roughness: 0.3 });
+  instanced(domeGeometry(), new THREE.MeshStandardMaterial({ color: '#2f7d74', roughness: 0.3, metalness: 0.15 }), domes); instanced(drumGeometry(), white, domes); instanced(minaretGeometry(), white, minarets); instanced(finialGeometry(), brass, finials);
+  if (trims.length) { const trim = new THREE.Mesh(mergeGeometries(trims), white); trim.castShadow = trim.receiveShadow = true; group.add(trim); }
   const town = createTown(plots, field, world, materials.villa); group.add(town.group);
   return { group, setNight: (n) => { night.value = n; town.setNight(n); }, update: (x, z) => { town.update(x, z); for (const s of swarms) s.update(x, z); } };
 }

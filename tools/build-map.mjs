@@ -136,7 +136,9 @@ for (const f of falaj) for (const [x, z] of along(f, 2)) mark(x, z, 1.5, SOLID);
 for (const o of orchards) fill(o, GREEN);
 mark(-10, 0, 46, SOLID); // the house compound is modelled by hand in src/world/home.ts
 mark(-399, -53, 24, SOLID); // campus gate
-fill([[-990, -1420], [-902, -1420], [-902, -1332], [-990, -1332]], SOLID); // Bait Al Redidah, modelled in src/world/landmarks.ts
+fill([[-988, -1428], [-917, -1434], [-887, -1335], [-972, -1328]], SOLID); // Bait Al Redidah, modelled in src/world/landmarks/fort.ts
+mark(-827, -1218, 11, SOLID); mark(-903, -1172, 4, SOLID); // the hill tower and the basket of dates
+mark(-702, -560, 21, SOLID); // diggers and tippers near the petrol station
 mark(-1015, -1122, 16, SOLID); // karak shop
 mark(-717, -512, 26, SOLID); // fuel station and workshop
 mark(-560, -960, 16, SOLID); mark(-120, -1490, 16, SOLID); // watchtowers
@@ -144,7 +146,7 @@ mark(-560, -960, 16, SOLID); mark(-120, -1490, 16, SOLID); // watchtowers
 const rect = (cx, cz, dx, dz, w, d) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [cx + dx * a * w * 0.5 - dz * b * d * 0.5, cz + dz * a * w * 0.5 + dx * b * d * 0.5]);
 const isFree = (poly, mask) => { const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]); for (let x = Math.min(...xs); x <= Math.max(...xs); x += CELL) for (let z = Math.min(...zs); z <= Math.max(...zs); z += CELL) if (inside([x, z], poly) && (!inNear([x, z]) || occ[cellOf(x, z)] & mask)) return false; return true; };
 const slope = (x, z) => Math.max(Math.abs(heightAt(near, x + 8, z) - heightAt(near, x - 8, z)), Math.abs(heightAt(near, x, z + 8) - heightAt(near, x, z - 8)));
-const handmade = [[-946, -1376, 48], [-1015, -1122, 14], [-717, -512, 24], [-399, -53, 22]];
+const handmade = [[-827, -1218, 5], [-941, -1381, 48], [-1015, -1122, 14], [-717, -512, 24], [-399, -53, 22]];
 const mapped = buildings.filter((b) => { const [x, z] = centre(b.p); return !handmade.some(([a, c, r]) => Math.hypot(a - x, c - z) < r); });
 buildings.length = 0; buildings.push(...mapped);
 // ---- walled house plots and shop rows, following what the streets really look like (docs/reference.md) ----

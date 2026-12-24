@@ -18,7 +18,7 @@ export class People {
   constructor(private readonly world: GameWorld) {
     const { home, landmarks: { sites }, places, free } = world;
     HOMIES.forEach((id, i) => this.add(id, LOOKS[id], ...home.spots[i], home.facing + (i - 2) * 0.35));
-    this.add('karak', LOOKS.karak, ...sites.karak.toWorld(1.6, 1.7), sites.karak.yaw);
+    this.add('karak', LOOKS.karak, ...sites.karak.toWorld(3.3, 1.9), sites.karak.yaw);
     this.add('mechanic', LOOKS.mechanic, ...sites.fuel.toWorld(-3, -8), sites.fuel.yaw);
     this.add('prof', LOOKS.prof, ...free(places.lecture[0] - 6, places.lecture[1] + 3), Math.PI / 2);
     for (const c of CRUSHES) this.add(c.id, c.look, ...free(...c.near), Math.random() * 6);

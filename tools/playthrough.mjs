@@ -11,7 +11,7 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=m
 async function openGame() {
   const context = await browser.newContext({ viewport: { width: 800, height: 600 } }), page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.goto('http://localhost:5198/'); await page.click('.title-screen .primary', { timeout: 15000 });
+  await page.goto(server.resolvedUrls.local[0]); await page.click('.title-screen .primary', { timeout: 15000 });
   return { page, errors };
 }
 

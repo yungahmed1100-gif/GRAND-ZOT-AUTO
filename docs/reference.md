@@ -23,3 +23,12 @@ Notes from looking at Google Earth and Street View (images from September 2024).
 ## Building outlines
 
 Overture Maps has 151 outlines in the town, all taken from OpenStreetMap, which the map already uses. Microsoft's open footprints have no tile here. The houses are therefore generated to match the character of each street, not house by house.
+
+## Second survey (Street View and aerial, September 2024 images)
+
+- **Bait Al Redidah.** Outer wall about 66 x 89 m, gate in the south wall near (-939, -1337), keep about 28 x 33 m at the north end, turned about 10 degrees, with round towers on its north-east and south-west corners. Pink-beige plaster, the top third paler and slightly forward, round-topped battlements, rows of small holes, rubble foot. Built in `landmarks/fort.ts`.
+- **برج الشريعة.** Pale round tower on the hill above the falaj. OpenStreetMap has its outline at (-827, -1218).
+- **Basket of dates.** Sculpture on a stone plinth beside the falaj junction.
+- **Street objects.** Pairs of black skips, white recycling cages, cars under grey covers, old sofas outside, dark wooden power poles (some doubled) with sagging wires, rubble heaps, red delivery motorbikes, gas cylinders in racks, cones, red and white barriers, water coolers, benches. Placed by `landmarks/clutter.ts` and `powerLines.ts` with a seed, not surveyed one by one.
+- **Near the station.** Tippers and orange diggers parked on open ground.
+- **Still to do.** Bougainvillea and palms along the campus road, tall mud walls and coloured doors in the old quarter, the arcade on the main road.
