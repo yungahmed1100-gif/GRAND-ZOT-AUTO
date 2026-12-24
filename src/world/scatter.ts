@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createRng } from '../core/math';
 import type { CollisionWorld } from './collision';
 import type { HeightField } from './heightField';
+import type { Plot } from './mapData';
 import { swarm, type Swarm } from './instances';
 import { prop, type PropName } from './props';
 import type { RoadGraph } from './roadGraph';
@@ -16,14 +17,16 @@ const KINDS: readonly { name: PropName; count: number; size: readonly [number, n
 const CHUNK = 50, SPREAD = 95, KEEP_CLEAR = 26, SUNK = 0.04;
 
 /** Scatters stones and desert shrubs around the roads, away from buildings and mission spots. */
-export function createScatter(graph: RoadGraph, field: HeightField, world: CollisionWorld, keepClear: readonly (readonly [number, number])[]) {
+export function createScatter(graph: RoadGraph, field: HeightField, world: CollisionWorld, keepClear: readonly (readonly [number, number])[], plots: readonly Plot[]) {
+  // Shop forecourts are paved right up to the road.
+  const shops = plots.filter((p) => p.t === 'shop'), paved = (x: number, z: number) => shops.some((p) => { const dx = x - p.x, dz = z - p.z, c = Math.cos(p.a), s = Math.sin(p.a), across = dx * c - dz * s, out = dx * s + dz * c; return Math.abs(across) < p.w / 2 + 2 && out > 0 && out < p.d / 2 + 10; });
   const group = new THREE.Group(), rnd = createRng(77), up = new THREE.Vector3(0, 1, 0), swarms: Swarm[] = [];
   for (const kind of KINDS) {
     const model = prop(kind.name), places: THREE.Matrix4[] = [];
     if (!model) continue;
     for (let i = 0; i < kind.count; i++) {
       const node = graph.nodes[Math.floor(rnd() * graph.nodes.length)], angle = rnd() * Math.PI * 2, away = kind.verge + rnd() ** 1.6 * SPREAD, x = node.x + Math.cos(angle) * away, z = node.z + Math.sin(angle) * away, size = kind.size[0] + rnd() ** 2 * (kind.size[1] - kind.size[0]);
-      if (!field.contains(x, z, 30) || world.resolve(x, z, 0.6).hit || keepClear.some(([a, b]) => Math.hypot(a - x, b - z) < KEEP_CLEAR) || graph.snap(x, z).distance < kind.verge) continue;
+      if (!field.contains(x, z, 30) || world.resolve(x, z, 0.6).hit || paved(x, z) || keepClear.some(([a, b]) => Math.hypot(a - x, b - z) < KEEP_CLEAR) || graph.snap(x, z).distance < kind.verge) continue;
       const [gx, gz] = field.slope(x, z), lie = new THREE.Quaternion().setFromUnitVectors(up, new THREE.Vector3(-gx, 1, -gz).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(up, rnd() * 6.3));
       places.push(new THREE.Matrix4().compose(new THREE.Vector3(x, field.at(x, z) - size * SUNK, z), lie, new THREE.Vector3(size, size * (0.8 + rnd() * 0.4), size)));
       if (kind.solid) world.addCircle(x, z, kind.solid * size);

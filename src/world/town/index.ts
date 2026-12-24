@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CollisionWorld } from '../collision';
 import type { HeightField } from '../heightField';
-import { swarm, type Swarm } from '../instances';
+import { swarm, type Loose, type Swarm } from '../instances';
 import { standard } from '../kit';
 import type { Plot } from '../mapData';
 import { DOOR_GATE, footprint } from '../plots';
@@ -13,13 +13,16 @@ import { FacadeBuilder } from './facade';
 import { INTERIORS, balusterGeometry, binGeometry, carGate, columnGeometry, coolerGeometry, dishGeometry, doorGeometry, gateGeometry, shopGlass, shopInterior, tankGeometry } from './parts';
 import { buildShops, signAtlas, type ShopFronts } from './shops';
 import { ACACIA, SIDR, leafMaterial, treeGeometry } from './trees';
-import { PARKED_KINDS, PARKED_PAINT, emptyYard, furnishForecourt, furnishYard, type Strip } from './yards';
+import { PARKED_KINDS, type ParkedKind, PARKED_PAINT, emptyYard, furnishForecourt, furnishYard, type Strip } from './yards';
 import { DOOR_COLORS, buildVilla, type Parts } from './villas';
 
 /** Ground squares, and how far away each layer of detail stays visible. */
 const SQUARE = 200, SEEN = { facade: 1500, trim: 520, walls: 760, paving: 320, cars: 210 };
 
-export interface Town extends Swarm { setNight(amount: number): void }
+export interface Town extends Omit<Swarm, 'hide'> { parked: ParkedCar[]; loose: Loose[]; setNight(amount: number): void }
+
+/** A parked car that can be driven away. `take` removes it from its bay. */
+export interface ParkedCar { kind: ParkedKind; x: number; z: number; yaw: number; color: string; take(): void }
 
 /** Every walled house and shop row in Birkat Al Mouz. */
 export function createTown(plots: readonly Plot[], field: HeightField, world: CollisionWorld, facadeMaterial: THREE.Material): Town {
@@ -42,7 +45,7 @@ export function createTown(plots: readonly Plot[], field: HeightField, world: Co
     if (s.paving.pos.length) { const g = new THREE.BufferGeometry(); for (const [name, data] of [['position', s.paving.pos], ['normal', s.paving.normal], ['lane', s.paving.lane]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(data, 3)); add(g, slabs, SEEN.paving); }
   }
 
-  const swarms: Swarm[] = [], near = (...args: Parameters<typeof swarm>) => { const s = swarm(...args); swarms.push(s); group.add(s.group); }, pick = (list: readonly string[]) => { const colors = list.map((c) => new THREE.Color(c)); return (i: number) => colors[i % colors.length]; };
+  const swarms: Swarm[] = [], near = (...args: Parameters<typeof swarm>) => { const s = swarm(...args); swarms.push(s); group.add(s.group); return s; }, pick = (list: readonly string[]) => { const colors = list.map((c) => new THREE.Color(c)); return (i: number) => colors[i % colors.length]; };
   const concrete = standard('#efe9db'), enamel = standard('#ffffff', { metalness: 0.35, roughness: 0.5 }), gateColors = GATE_COLORS.map((c) => new THREE.Color(c));
   near(balusterGeometry(), concrete, parts.balusters, 150, { cell: 80 });
   near(columnGeometry(), concrete, parts.columns, 300, { shadow: true });
@@ -60,13 +63,15 @@ export function createTown(plots: readonly Plot[], field: HeightField, world: Co
 
   const leaf = leafMaterial(), bark = standard('#6f5b46');
   for (const [shape, list] of [[SIDR, yard.sidr], [ACACIA, yard.acacia]] as const) { const tree = treeGeometry(shape); near(tree.crown, leaf, list, 420, { shadow: true }); near(tree.trunk, bark, list, 260, { shadow: true }); }
-  near(binGeometry(), standard('#26282a', { roughness: 0.6 }), yard.bins, 140);
+  const bin = binGeometry(), plastic = standard('#26282a', { roughness: 0.6 }), bins = near(bin, plastic, yard.bins, 140), loose: Loose[] = yard.bins.map((place, i) => ({ x: place.elements[12], z: place.elements[14], r: 0.4, geometry: bin, material: plastic, place, hide: () => bins.hide(i) })), parked: ParkedCar[] = [];
   const body = new THREE.MeshPhysicalMaterial({ metalness: 0.25, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.08 }), fittings = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.2 }), colors = PARKED_PAINT.map((c) => new THREE.Color(c));
   for (const kind of PARKED_KINDS) {
     const model = parkedCar(kind), list = yard.cars[kind], places = list.map((c) => c.m);
-    if (model) { near(model.paint, body, places, SEEN.cars, { cell: 70, shadow: true, color: (i) => colors[list[i].paint] }); near(model.rest, fittings, places, SEEN.cars, { cell: 70, shadow: true }); }
+    if (!model) continue;
+    const paint = near(model.paint, body, places, SEEN.cars, { cell: 70, shadow: true, color: (i) => colors[list[i].paint] }), rest = near(model.rest, fittings, places, SEEN.cars, { cell: 70, shadow: true });
+    list.forEach((c, i) => parked.push({ kind, x: c.m.elements[12], z: c.m.elements[14], yaw: c.yaw, color: PARKED_PAINT[c.paint], take: () => { paint.hide(i); rest.hide(i); world.remove(c.solid); } }));
   }
 
   const show = ranged(items);
-  return { group, update(x, z) { show(x, z); for (const s of swarms) s.update(x, z); }, setNight(n) { board.emissiveIntensity = n * 0.9; glass.emissiveIntensity = 0.12 + n * 1.6; } };
+  return { group, parked, loose, update(x, z) { show(x, z); for (const s of swarms) s.update(x, z); }, setNight(n) { board.emissiveIntensity = n * 0.9; glass.emissiveIntensity = 0.12 + n * 1.6; } };
 }

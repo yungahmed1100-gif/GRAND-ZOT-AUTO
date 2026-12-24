@@ -17,12 +17,17 @@ export interface Obstacle { x: number; z: number; r: number }
 export class Traffic {
   readonly group = new THREE.Group();
   readonly drivers: Driver[] = [];
-  constructor(private readonly graph: RoadGraph, field: HeightField, world: CollisionWorld) {
+  constructor(private readonly graph: RoadGraph, private readonly field: HeightField, private readonly world: CollisionWorld) {
     for (let i = 0; i < COUNT; i++) {
       const car = new Car({ color: COLORS[i % COLORS.length], kind: KINDS[(i * 3) % KINDS.length] }, 1e4, 1e4, 0, field, world);
       this.drivers.push({ car, from: -1, to: -1, speed: 0, cruise: 8 + Math.random() * 6 });
       this.group.add(car.model.root);
     }
+  }
+  /** Hands a car over to the player and puts a new one on the road somewhere else. */
+  release(car: Car): void {
+    const d = this.drivers.find((o) => o.car === car); if (!d) return;
+    d.car = new Car({ color: COLORS[Math.floor(Math.random() * COLORS.length)], kind: car.kind }, 1e4, 1e4, 0, this.field, this.world); d.from = -1; this.group.add(d.car.model.root);
   }
   private respawn(d: Driver, x: number, z: number) {
     for (let attempt = 0; attempt < 30; attempt++) {

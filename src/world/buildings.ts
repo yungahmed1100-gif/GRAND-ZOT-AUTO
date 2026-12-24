@@ -47,7 +47,7 @@ function longestWall(p: readonly Vec2[]) {
 
 export interface NightLights { setNight(amount: number): void }
 
-export function createBuildings(buildings: readonly Building[], plots: readonly Plot[], field: HeightField, world: CollisionWorld): Swarm & NightLights {
+export function createBuildings(buildings: readonly Building[], plots: readonly Plot[], field: HeightField, world: CollisionWorld): Pick<Swarm, 'group' | 'update'> & NightLights & Pick<ReturnType<typeof createTown>, 'parked' | 'loose'> {
   const group = new THREE.Group(), rnd = createRng(12), chunks = new Map<string, THREE.BufferGeometry[]>(), materials = {} as Record<Facade, THREE.MeshStandardMaterial>;
   const night = { value: 0 };
   for (const f of ['villa', 'campus', 'warehouse', 'mud'] as const) materials[f] = facadeMaterial(f, night);
@@ -104,5 +104,5 @@ export function createBuildings(buildings: readonly Building[], plots: readonly 
   instanced(domeGeometry(), new THREE.MeshStandardMaterial({ color: '#2f7d74', roughness: 0.3, metalness: 0.15 }), domes); instanced(drumGeometry(), white, domes); instanced(minaretGeometry(), white, minarets); instanced(finialGeometry(), brass, finials);
   if (trims.length) { const trim = new THREE.Mesh(mergeGeometries(trims), white); trim.castShadow = trim.receiveShadow = true; group.add(trim); }
   const town = createTown(plots, field, world, materials.villa); group.add(town.group);
-  return { group, setNight: (n) => { night.value = n; town.setNight(n); }, update: (x, z) => { town.update(x, z); for (const s of swarms) s.update(x, z); } };
+  return { group, parked: town.parked, loose: town.loose, setNight: (n) => { night.value = n; town.setNight(n); }, update: (x, z) => { town.update(x, z); for (const s of swarms) s.update(x, z); } };
 }

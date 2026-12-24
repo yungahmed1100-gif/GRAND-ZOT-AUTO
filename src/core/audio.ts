@@ -54,6 +54,8 @@ export class GameAudio {
   }
   horn() { this.tone(415, 0.35, 0.16, 'square'); this.tone(330, 0.35, 0.16, 'square'); }
   thud(force: number) { this.tone(110, 0.2, clamp(force / 22, 0.05, 0.6), 'square', 35); }
+  door() { this.tone(120, 0.15, 0.2, 'square', 60); setTimeout(() => this.tone(90, 0.12, 0.3, 'triangle', 45), 90); }
+  clatter(speed: number) { const v = clamp(speed / 40, 0.12, 0.4); this.tone(260, 0.12, v, 'square', 90); setTimeout(() => this.tone(190, 0.16, v * 0.7, 'square', 60), 110); }
   blip() { this.tone(740, 0.07, 0.1, 'triangle'); }
   fanfare() { [0, 4, 7, 12].forEach((n, i) => setTimeout(() => this.pluck(293.7 * 2 ** (n / 12), 0.55), i * 110)); }
   fail() { this.tone(220, 0.7, 0.25, 'sawtooth', 70); }

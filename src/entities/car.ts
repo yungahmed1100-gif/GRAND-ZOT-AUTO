@@ -2,16 +2,20 @@ import * as THREE from 'three';
 import { clamp, damp } from '../core/math';
 import type { CollisionWorld } from '../world/collision';
 import type { HeightField } from '../world/heightField';
-import { createVehicle, type CarStyle, type Vehicle } from './carModel';
+import { createVehicle, type CarStyle, type Vehicle, type VehicleKind } from './carModel';
 import { forwardSpeed, sideSpeed, slipAngle, stepCar, type CarInput, type CarSpec, type CarState } from './carPhysics';
 
-const PROBES = [1.35, 0, -1.35], RADIUS = 0.98, UP = new THREE.Vector3(0, 1, 0);
+const PROBES = [1.35, 0, -1.35], RADIUS = 0.98, UP = new THREE.Vector3(0, 1, 0), DENT_SPEED = 4;
 
 /** A drivable car: physics state + collision + model placement on the terrain. */
 export class Car {
   state: CarState;
   readonly model: Vehicle;
+  readonly kind: VehicleKind;
   impact = 0;
+  /** 0 is new, 100 is a wreck that still drives, slowly. */
+  damage = 0;
+  dirt = 0;
   private roll = 0;
   private pitch = 0;
   private lastForward = 0;
@@ -19,7 +23,7 @@ export class Car {
 
   constructor(style: CarStyle, x: number, z: number, heading: number, private readonly field: HeightField, private readonly world: CollisionWorld, beams = false) {
     this.state = { x, z, heading, vx: 0, vz: 0, steer: 0 };
-    this.model = createVehicle(style, beams);
+    this.kind = style.kind ?? 'saloon'; this.model = createVehicle(style, beams);
   }
   get speed() { return Math.hypot(this.state.vx, this.state.vz); }
   get kmh() { return this.speed * 3.6; }
@@ -39,9 +43,16 @@ export class Car {
   bounce(dx: number, dz: number, nx: number, nz: number, restitution: number) {
     const into = this.state.vx * nx + this.state.vz * nz, cut = into < 0 ? into * (1 + restitution) : 0;
     this.impact = Math.max(this.impact, -Math.min(0, into));
+    if (into < -DENT_SPEED) this.crumple(nx, nz, -into);
     this.state = { ...this.state, x: this.state.x + dx, z: this.state.z + dz, vx: (this.state.vx - nx * cut) * (cut ? 0.985 : 1), vz: (this.state.vz - nz * cut) * (cut ? 0.985 : 1) };
   }
-  place(dt: number, night: number, extra: { braking?: boolean; siren?: boolean; time?: number; lightsOn?: boolean } = {}) {
+  private crumple(nx: number, nz: number, speed: number) {
+    const s = Math.sin(this.state.heading), c = Math.cos(this.state.heading), side = -(nx * c - nz * s), along = -(nx * s + nz * c);
+    this.damage = Math.min(100, this.damage + (speed - DENT_SPEED) * 1.1);
+    this.model.dent?.(side * 0.9, 0.65, Math.sign(along) * Math.min(2.25, Math.abs(along) * 2.4), Math.min(0.3, speed * 0.018));
+  }
+  repair() { this.damage = 0; this.dirt = 0; this.model.repair?.(); }
+  place(dt: number, night: number, extra: { braking?: boolean; siren?: boolean; time?: number; lightsOn?: boolean; beams?: number } = {}) {
     const s = this.state, [gx, gz] = this.field.slope(s.x, s.z), vf = forwardSpeed(s), accel = dt > 0 ? (vf - this.lastForward) / dt : 0;
     this.lastForward = vf;
     this.up.lerp(new THREE.Vector3(-gx, 1, -gz).normalize(), damp(12, dt)).normalize();

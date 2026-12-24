@@ -11,9 +11,12 @@ export class ChaseCamera {
   private distance = 5;
   private wanted = 1;
   private idle = 9;
+  private jolt = 0;
   private readonly focus = new THREE.Vector3();
   constructor(readonly camera: THREE.PerspectiveCamera, private readonly field: HeightField, private readonly world: CollisionWorld) {}
   snap(x: number, z: number, heading: number) { this.yaw = heading; this.pitch = 0.16; this.focus.set(x, this.field.at(x, z) + 1.5, z); }
+  /** A knock that dies away within half a second. */
+  shake(amount: number) { this.jolt = Math.min(0.5, Math.max(this.jolt, amount)); }
   update(dt: number, o: { x: number; z: number; heading: number; speed: number; inCar: boolean; lookX: number; lookY: number; zoom: number }) {
     if (o.lookX || o.lookY) { this.yaw -= o.lookX * SENSITIVITY; this.pitch = clamp(this.pitch + o.lookY * SENSITIVITY, -0.25, 1.2); this.idle = 0; } else this.idle += dt;
     this.wanted = clamp(this.wanted + o.zoom * 0.12, 0.6, 2.2);
@@ -27,6 +30,8 @@ export class ChaseCamera {
     for (let s = 1; s <= 10; s++) { const t = (this.distance * s) / 10, p = this.focus.clone().addScaledVector(dir, t); if (this.world.blocks(p.x, p.z, p.y)) { d = Math.max(0.9, t - this.distance / 10); break; } }
     const pos = this.focus.clone().addScaledVector(dir, d);
     pos.y = Math.max(pos.y, this.field.at(pos.x, pos.z) + 0.45);
+    this.jolt *= 1 - damp(6, dt);
+    if (this.jolt > 0.002) pos.add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(this.jolt));
     this.camera.position.copy(pos); this.camera.lookAt(this.focus.x, this.focus.y + (o.inCar ? 0.35 : 0.12), this.focus.z);
     const fov = 58 + (o.inCar ? clamp(o.speed * 0.42, 0, 19) : 0);
     if (Math.abs(fov - this.camera.fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * damp(4, dt); this.camera.updateProjectionMatrix(); }

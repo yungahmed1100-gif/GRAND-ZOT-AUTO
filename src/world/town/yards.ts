@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createRng } from '../../core/math';
-import type { CollisionWorld } from '../collision';
+import type { CollisionWorld, Solid } from '../collision';
 import type { HeightField } from '../heightField';
 import type { Plot } from '../mapData';
 import { CAR_GATE, frontDepth, gateSpots, toWorld } from '../plots';
@@ -9,7 +9,7 @@ import { placed } from './villas';
 export const PARKED_KINDS = ['saloon', 'suv', 'pickup'] as const;
 export type ParkedKind = (typeof PARKED_KINDS)[number];
 export const PARKED_PAINT = ['#f2f1ec', '#f2f1ec', '#e6e4dd', '#a9adb0', '#4d5154', '#23262a', '#6b1f22', '#8c8069', '#2b3d55'];
-interface Parked { m: THREE.Matrix4; paint: number }
+interface Parked { m: THREE.Matrix4; paint: number; yaw: number; solid: Solid }
 export interface Yard { cars: Record<ParkedKind, Parked[]>; sidr: THREE.Matrix4[]; acacia: THREE.Matrix4[]; bins: THREE.Matrix4[] }
 export const emptyYard = (): Yard => ({ cars: { saloon: [], suv: [], pickup: [] }, sidr: [], acacia: [], bins: [] });
 
@@ -25,8 +25,8 @@ export function pave(p: Plot, x: number, z: number, w: number, d: number, field:
 /** Slopes with the ground under it, so no wheel hangs in the air. */
 function park(p: Plot, x: number, z: number, turn: number, field: HeightField, world: CollisionWorld, yard: Yard, rnd: () => number) {
   const [a, b] = toWorld(p, x, z), yaw = p.a + turn, [gx, gz] = field.slope(a, b), lie = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-gx, 1, -gz).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw));
-  const kind = PARKED_KINDS[rnd() < 0.5 ? 0 : rnd() < 0.65 ? 1 : 2]; world.addBox(a, b, CAR.w, CAR.d, yaw, field.at(a, b) + 1.6);
-  yard.cars[kind].push({ m: new THREE.Matrix4().compose(new THREE.Vector3(a, field.at(a, b) + PAVED, b), lie, new THREE.Vector3(1, 1, 1)), paint: Math.floor(rnd() * PARKED_PAINT.length) });
+  const kind = PARKED_KINDS[rnd() < 0.5 ? 0 : rnd() < 0.65 ? 1 : 2], solid = world.addBox(a, b, CAR.w, CAR.d, yaw, field.at(a, b) + 1.6);
+  yard.cars[kind].push({ yaw, solid, m: new THREE.Matrix4().compose(new THREE.Vector3(a, field.at(a, b) + PAVED, b), lie, new THREE.Vector3(1, 1, 1)), paint: Math.floor(rnd() * PARKED_PAINT.length) });
 }
 
 /** What fills a front yard: a paved drive, a family car, a shade tree, and a bin outside. */

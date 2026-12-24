@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { canvasTexture } from '../world/textures';
 
-const PUFFS = 90;
+const PUFFS = 140;
 /** Tyre smoke, plus the glowing beacon that marks objectives. */
 export class Effects {
   readonly group = new THREE.Group();
@@ -14,9 +14,9 @@ export class Effects {
     const fade = canvasTexture(4, 128, (g) => { const r = g.createLinearGradient(0, 0, 0, 128); r.addColorStop(0, 'rgba(255,255,255,0)'); r.addColorStop(1, 'rgba(255,255,255,1)'); g.fillStyle = r; g.fillRect(0, 0, 4, 128); }, false);
     for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.55, 48, 1, true).translate(0, 0.42, 0), new THREE.MeshBasicMaterial({ map: fade, color: '#ff4f8b', transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.visible = false; this.beacons.push(m); this.group.add(m); }
   }
-  smoke(x: number, y: number, z: number) {
+  smoke(x: number, y: number, z: number, colour = '#d9cdbd') {
     const p = this.puffs[this.next++ % PUFFS];
-    Object.assign(p, { life: 1, vx: Math.random() - 0.5, vz: Math.random() - 0.5 }); p.sprite.position.set(x, y + 0.2, z); p.sprite.visible = true;
+    Object.assign(p, { life: 1, vx: Math.random() - 0.5, vz: Math.random() - 0.5 }); p.sprite.material.color.set(colour); p.sprite.position.set(x, y + 0.2, z); p.sprite.visible = true;
   }
   update(dt: number, time: number, targets: readonly { x: number; y: number; z: number; color: string }[]) {
     for (const p of this.puffs) {

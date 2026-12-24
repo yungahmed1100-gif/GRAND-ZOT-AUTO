@@ -51,6 +51,8 @@ npm run map                                  # regenerate public/map.json from d
 
 **Game loop.** `Game.frame` runs physics in fixed steps (`simulate`), then slow systems (`live`), then HUD and render (`present`). An open dialog or menu pauses the first two.
 
+**Driving.** `Driving` (`src/game/driving.ts`) owns whatever Haidozo drives: `game.car` is always the Cerato, `game.ride` is the car in use, which may be borrowed from `world.parked` or from `Traffic`. `roadSpec` lowers grip on sand (`world.tarmac`) and power with damage; a wreck must still be able to finish every mission. `Knockables` moves the small objects listed in `world.loose`, `Skids` draws tyre marks, and `People` make bystanders jump clear of moving cars, so nobody is ever hit. Missions with passengers accept only the Cerato.
+
 **State.** `GameState` is immutable and changes through `Game.update`, which is also where achievements are awarded; bypassing it skips them. It is saved to localStorage, so new fields need a default in `newGame()`.
 
 **Missions** are data in `missions.ts`, executed by `MissionRunner`, which knows nothing about rendering or UI. `say` and `quiz` steps wait for the UI to call `advance()`. The order of `MISSIONS` is the story order and the save stores an index into it. After changing missions, the map, car or police, run `npm run playthrough`.

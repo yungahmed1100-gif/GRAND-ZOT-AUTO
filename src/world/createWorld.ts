@@ -8,6 +8,7 @@ import { createLandmarks } from './landmarks';
 import type { MapData } from './mapData';
 import { createPalms } from './palms';
 import { RoadGraph } from './roadGraph';
+import { RoadMask } from './roadMask';
 import { createScatter } from './scatter';
 import { freeze } from './still';
 import { createGroundPatches, createRoads, createTerrain } from './terrain';
@@ -24,11 +25,11 @@ export function createWorld(map: MapData, scene: THREE.Scene) {
   const snapped = (x: number, z: number) => { const p = graph.snap(x, z); return [p.x, p.z] as const; };
   const hinted = Object.fromEntries(Object.entries(PLACE_HINTS).map(([id, [x, z]]) => [id, snapped(x, z)])) as Record<keyof typeof PLACE_HINTS, readonly [number, number]>;
   const places: Record<PlaceId, readonly [number, number]> = { ...hinted, home: home.carSpot, mountain: snapped(jebelRoad[0], jebelRoad[1] + 60) };
-  const scatter = createScatter(graph, field, collision, [...Object.values(places), home.spawn]); parts.push(scatter.group);
+  const scatter = createScatter(graph, field, collision, [...Object.values(places), home.spawn], map.plots); parts.push(scatter.group);
   for (const part of parts) { scene.add(part); freeze(part); }
   /** Nearest free standing room to a wished-for spot. */
   const free = (x: number, z: number, r = 0.6): [number, number] => { let p = { x, z }; for (let i = 0; i < 6; i++) { const c = collision.resolve(p.x, p.z, r); if (!c.hit) break; p = { x: c.x + c.nx * 0.3, z: c.z + c.nz * 0.3 }; } return [p.x, p.z]; };
-  return { map, field, collision, graph, home, landmarks, places, free,
+  return { map, field, collision, graph, home, landmarks, places, free, tarmac: new RoadMask(map.roads), parked: buildings.parked, loose: [...buildings.loose, ...landmarks.loose],
     /** Swaps detail levels and hides small things that are too far away to see. */
     focus(x: number, z: number) { palms.update(x, z); scatter.update(x, z); buildings.update(x, z); pavements.update(x, z); landmarks.update(x, z); },
     setNight(n: number) { buildings.setNight(n); landmarks.setNight(n); home.setNight(n); } };

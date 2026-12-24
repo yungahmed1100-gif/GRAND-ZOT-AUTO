@@ -6,7 +6,7 @@ import { SimpleCar, contactShadow, plateTexture } from './simpleCar';
 
 export type VehicleKind = 'saloon' | 'suv' | 'pickup' | 'van';
 export interface CarStyle { color: string; plate?: string; police?: boolean; rims?: string; kind?: VehicleKind }
-export interface CarUpdate { speed: number; steer: number; dt: number; braking?: boolean; night: number; roll?: number; pitch?: number; siren?: boolean; time?: number; lightsOn?: boolean }
+export interface CarUpdate { speed: number; steer: number; dt: number; braking?: boolean; night: number; roll?: number; pitch?: number; siren?: boolean; time?: number; lightsOn?: boolean; /** Strength of the light on the road, when it differs from the lamps. */ beams?: number }
 export interface Vehicle {
   readonly root: THREE.Group;
   setRims(color: string): void;
@@ -14,7 +14,14 @@ export interface Vehicle {
   /** Where a visible driver is attached. */
   seat(): THREE.Object3D;
   update(o: CarUpdate): void;
+  /** Pushes the bodywork in around a point in the car's own frame. */
+  dent?(x: number, y: number, z: number, depth: number): void;
+  repair?(): void;
+  setDirt?(amount: number): void;
+  /** The two headlight beams of the player's car, which move to whatever he drives. */
+  readonly lights?: THREE.Group;
 }
+const DENTS = 6;
 
 /** Wheel positions and plate mounts, matching tools/assets/build-cars.py. */
 const LAYOUT: Record<VehicleKind, { axles: readonly [number, number]; radius: number; track: number; front: readonly [y: number, z: number]; rear: readonly [y: number, z: number]; length: number }> = {
@@ -64,13 +71,16 @@ class CarModel implements Vehicle {
   private readonly head = new THREE.MeshStandardMaterial({ color: '#e8eef2', emissive: '#fff3dc', emissiveIntensity: 0.3, roughness: 0.12 });
   private readonly beacons: THREE.MeshStandardMaterial[] = [];
   private readonly beams: THREE.SpotLight[] = [];
+  readonly lights = new THREE.Group();
+  private readonly wear = { uDents: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 1, 0)) }, uDirt: { value: 0 } };
+  private nextDent = 0;
   private readonly radius: number;
 
   constructor(style: CarStyle, body: Parts, wheel: Parts, own: boolean) {
     const kind = style.kind ?? 'saloon', layout = LAYOUT[kind];
     this.radius = layout.radius;
     this.paint = new THREE.MeshPhysicalMaterial({ color: style.color, metalness: 0.25, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05 });
-    if (style.police) this.addStripe();
+    this.shapeBody(style.police ?? false);
     this.rim = new THREE.MeshStandardMaterial({ color: style.rims ?? '#c3c6ca', metalness: 0.9, roughness: 0.27 });
     const materials: Record<Layer, THREE.Material> = { paint: this.paint, glass: own ? clearGlass : tintedGlass, head: this.head, tail: this.tail, rim: this.rim, matte, shiny };
     const dress = (parts: Parts, to: THREE.Object3D) => { for (const [layer, g] of Object.entries(parts) as [Layer, THREE.BufferGeometry][]) { const m = new THREE.Mesh(g, materials[layer]); m.castShadow = layer === 'paint' || layer === 'matte' || layer === 'glass'; m.receiveShadow = layer !== 'glass'; to.add(m); } };
@@ -86,21 +96,31 @@ class CarModel implements Vehicle {
     if (own) for (const s of [-1, 1]) {
       const beam = new THREE.SpotLight('#fff0cf', 0, 75, 0.5, 0.6, 1.2);
       beam.position.set(s * 0.6, 0.7, 2.35); beam.target.position.set(s * 1.2, -0.4, 16);
-      this.shell.add(beam, beam.target); this.beams.push(beam);
+      this.lights.add(beam, beam.target); this.beams.push(beam);
     }
+    if (own) this.root.add(this.lights);
     // Left-hand drive: with the nose along +z, the driver's side is +x.
     this.cabin.position.set(0.37, -0.02, 0.1); this.cabin.scale.setScalar(0.92); this.cabin.rotation.x = -0.08; this.shell.add(this.cabin); this.root.add(this.shell);
     const shade = new THREE.Mesh(new THREE.PlaneGeometry(2.6, layout.length + 0.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactShadow(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -30 }));
     shade.position.y = 0.03; this.root.add(shade);
   }
 
-  /** A blue band along the doors, painted in the shader so it follows the bodywork. */
-  private addStripe() {
+  /** Dents, dust and, on police cars, a blue band along the doors: all done in the shader so they follow the bodywork. */
+  private shapeBody(police: boolean) {
     this.paint.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position;');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat edge = 0.004; float band = smoothstep( 0.5 - edge, 0.5 + edge, vBody.y ) * ( 1.0 - smoothstep( 0.72 - edge, 0.72 + edge, vBody.y ) ) * step( 0.7, abs( vBody.x ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.012, 0.07, 0.3 ), band );');
+      Object.assign(shader.uniforms, this.wear);
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vBody; uniform vec4 uDents[${DENTS}];`)
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+          float crush = 0.0; for (int i = 0; i < ${DENTS}; i++) { vec3 d = position - uDents[i].xyz; crush += uDents[i].w * exp(-dot(d, d) * 4.0); }
+          objectNormal = normalize(objectNormal + vec3(sin(position.y * 31.0 + position.z * 17.0), sin(position.x * 23.0), cos(position.x * 27.0 + position.y * 19.0)) * min(crush, 0.3) * 2.2);`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vBody = position; for (int i = 0; i < ${DENTS}; i++) { vec3 d = position - uDents[i].xyz; float k = uDents[i].w * exp(-dot(d, d) * 4.0); transformed.xz -= normalize(uDents[i].xz * vec2(1.0, 0.45)) * k * (1.0 + 0.3 * sin(position.x * 19.0 + position.y * 23.0)); }`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody; uniform float uDirt;')
+        .replace('#include <color_fragment>', '#include <color_fragment>'+(police?'\nfloat edge = 0.004; float band = smoothstep( 0.5 - edge, 0.5 + edge, vBody.y ) * ( 1.0 - smoothstep( 0.72 - edge, 0.72 + edge, vBody.y ) ) * step( 0.7, abs( vBody.x ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.012, 0.07, 0.3 ), band );':'')+'\nfloat grime = uDirt * (0.25 + 0.75 * smoothstep(1.25, 0.25, vBody.y)) * (0.75 + 0.25 * sin(vBody.z * 9.0 + sin(vBody.y * 14.0) * 2.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.31, 0.2), grime);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, grime);')
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= 1.0 - grime;');
     };
-    this.paint.customProgramCacheKey = () => 'police-stripe';
+    this.paint.customProgramCacheKey = () => (police ? 'body-police' : 'body');
   }
   private addPoliceKit() {
     const sign = new THREE.MeshStandardMaterial({ map: doorSign(), transparent: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 });
@@ -109,6 +129,9 @@ class CarModel implements Vehicle {
     for (const [s, c] of [[-1, '#ff2020'], [1, '#2a62ff']] as const) { const m = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0, roughness: 0.15 }); this.beacons.push(m); const lens = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.38, 4, 12).rotateZ(Math.PI / 2), m); lens.position.set(s * 0.27, 1.525, -0.3); this.shell.add(lens); }
   }
 
+  dent(x: number, y: number, z: number, depth: number) { this.wear.uDents.value[this.nextDent++ % DENTS].set(x, y, z, depth); }
+  repair() { for (const d of this.wear.uDents.value) d.w = 0; this.wear.uDirt.value = 0; }
+  setDirt(amount: number) { this.wear.uDirt.value = amount; }
   seat() { return this.cabin; }
   setRims(color: string) { this.rim.color.set(color); }
   setPaint(color: string) { this.paint.color.set(color); }
@@ -119,7 +142,7 @@ class CarModel implements Vehicle {
     this.tail.emissiveIntensity = o.braking ? 5 : 0.35 + o.night * 1.6;
     const lit = o.lightsOn === false ? 0 : o.night;
     this.head.emissiveIntensity = 0.3 + lit * 6;
-    for (const b of this.beams) b.intensity = lit * 70; // never toggle visibility: a changed light count recompiles every shader
+    for (const b of this.beams) b.intensity = (o.beams ?? lit) * 70; // never toggle visibility: a changed light count recompiles every shader
     this.beacons.forEach((b, i) => { b.emissiveIntensity = o.siren && Math.sin((o.time ?? 0) * 14) > 0 === (i === 0) ? 9 : 0.1; });
   }
 }

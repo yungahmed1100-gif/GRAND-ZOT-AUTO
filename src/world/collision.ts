@@ -1,6 +1,6 @@
 import { closestOnSegment, pointInPolygon, type Vec2 } from '../core/math';
 
-interface Solid { poly?: readonly Vec2[]; x: number; z: number; r: number; top: number }
+export interface Solid { gone?: boolean; poly?: readonly Vec2[]; x: number; z: number; r: number; top: number }
 export interface Contact { x: number; z: number; nx: number; nz: number; hit: boolean }
 const CELL = 20;
 const keyOf = (i: number, j: number) => i * 100003 + j;
@@ -9,29 +9,33 @@ const keyOf = (i: number, j: number) => i * 100003 + j;
 export class CollisionWorld {
   private readonly cells = new Map<number, Solid[]>();
 
-  addPolygon(poly: readonly Vec2[], top = 1e3) {
+  addPolygon(poly: readonly Vec2[], top = 1e3): Solid {
     const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
-    this.insert({ poly, x: 0, z: 0, r: 0, top }, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs));
+    return this.insert({ poly, x: 0, z: 0, r: 0, top }, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs));
   }
-  addCircle(x: number, z: number, r: number, top = 1e3) {
-    this.insert({ x, z, r, top }, x - r, z - r, x + r, z + r);
+  addCircle(x: number, z: number, r: number, top = 1e3): Solid {
+    return this.insert({ x, z, r, top }, x - r, z - r, x + r, z + r);
   }
-  addBox(cx: number, cz: number, width: number, depth: number, yaw: number, top = 1e3) {
+  addBox(cx: number, cz: number, width: number, depth: number, yaw: number, top = 1e3): Solid {
     const c = Math.cos(yaw), s = Math.sin(yaw), w = width / 2, d = depth / 2;
-    this.addPolygon(([[-w, -d], [w, -d], [w, d], [-w, d]] as const).map(([a, b]) => [cx + a * c + b * s, cz - a * s + b * c] as const), top);
+    return this.addPolygon(([[-w, -d], [w, -d], [w, d], [-w, d]] as const).map(([a, b]) => [cx + a * c + b * s, cz - a * s + b * c] as const), top);
   }
-  private insert(solid: Solid, x0: number, z0: number, x1: number, z1: number) {
+  private insert(solid: Solid, x0: number, z0: number, x1: number, z1: number): Solid {
     for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) {
       const list = this.cells.get(keyOf(i, j));
       if (list) list.push(solid); else this.cells.set(keyOf(i, j), [solid]);
     }
+    return solid;
   }
   private *around(x: number, z: number, r: number) {
     for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
       const list = this.cells.get(keyOf(i, j));
-      if (list) yield* list;
+      if (list) for (const s of list) if (!s.gone) yield s;
     }
   }
+
+  /** For things that get driven away or knocked over. */
+  remove(solid: Solid) { solid.gone = true; }
 
   /** Pushes a circle out of every solid it overlaps. */
   resolve(x: number, z: number, r: number): Contact {
