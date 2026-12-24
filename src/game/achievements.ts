@@ -26,6 +26,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   make('thrower', 'السوالف', 'رمي النعال الأولمبي', 'ارمي أي شي مسافة ١٢ متر', 12, (s) => s.stats.farthestThrow),
   make('photographer', 'السوالف', 'مصور البلاد', 'صوّر ٥ صور', 5, (s) => s.stats.photos),
   make('contest', 'السوالف', 'لجنة التحكيم تبكي', 'خلّص مسابقة التصوير', 7, (s) => s.visited.filter((v) => v.startsWith('photo:')).length),
+  make('street', 'السوالف', 'شيخ الشارع', 'وقف مع ٨ ناس طلبوا مساعدة في الشارع', 8, (s) => s.visited.filter((v) => v.startsWith('street:')).length),
   make('penalties', 'السوالف', 'كابوس الخباز', 'اكسب ضربات الجزاء ٣ مرات', 3, (s) => s.stats.shootouts),
   make('hostel', 'السوالف', 'سكنات خمس نجوم', 'اشتر كل أغراض السكن', 5, (s) => s.hostel.length),
   make('famous', 'السوالف', 'مشهور الحارة', 'وصّل ١٠٠٠ متابع', 1000, (s) => s.followers),

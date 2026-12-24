@@ -33,6 +33,7 @@ import { Phone } from './phone';
 import { Goats } from '../entities/goats';
 import { Race } from './race';
 import { Soundscape } from './soundscape';
+import { Surprises } from './surprises';
 import { MEET } from '../world/things';
 import { VEHICLE_NAMES } from '../entities/vehicleKinds';
 import { createHostel } from '../world/hostel';
@@ -106,6 +107,7 @@ export class Game {
   private readonly coach = new Coach();
   private onFoot = 0;
   readonly outing: Outing;
+  readonly surprises: Surprises;
   readonly hostel: ReturnType<typeof createHostel>;
   private readonly dallahs: { mesh: THREE.Group; x: number; z: number }[] = [];
   private route: Vec2[] = [];
@@ -141,7 +143,7 @@ export class Game {
     this.menu = new PauseMenu(this.mapView.full, { read: () => this.settings.read(), change: (s) => this.settings.change(s) }, () => this.menu.hide(), () => { this.menu.hide(); this.goHome(); });
     document.getElementById('ui')!.append(this.hud.root, this.dialog.root, this.menu.root); this.phone.mount(document.getElementById('ui')!);
     this.runner = new MissionRunner({ onStep: (s) => void this.onStep(s), onComplete: (m) => this.onComplete(m), onFail: (m, r) => void this.onFail(m, FAIL_TEXT[r]), onVisit: (p) => this.update((s) => addUnique(s, 'visited', p)) });
-    this.activities = new Activities(this); this.jobs = new Jobs(this); this.hands = new Hands(this); this.outing = new Outing(this); this.hostel = createHostel(this.world.home); this.scene.add(this.hostel.group);
+    this.activities = new Activities(this); this.jobs = new Jobs(this); this.hands = new Hands(this); this.outing = new Outing(this); this.surprises = new Surprises(this); this.hostel = createHostel(this.world.home); this.scene.add(this.hostel.group);
     const resize = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * this.renderScale.value * this.detail); this.renderer.setSize(innerWidth, innerHeight, false); this.pipeline.resize(innerWidth, innerHeight); };
     this.resize = resize; addEventListener('resize', resize); resize();
     addEventListener('pagehide', () => { if (this.playing) save(this.state); });
@@ -196,7 +198,7 @@ export class Game {
   async startMission() {
     const m = MISSIONS[this.state.mission];
     if (!m || this.runner.mission) return;
-    this.driving.patchUp(); this.police.clear(); this.brawl.forgive(); this.stopRace(); this.jobs.drop();
+    this.driving.patchUp(); this.police.clear(); this.brawl.forgive(); this.stopRace(); this.jobs.drop(); this.surprises.clear();
     this.update((s) => (m.startHour === undefined ? s : { ...s, day: s.day + (m.startHour < s.hour - 0.5 ? 1 : 0), hour: m.startHour }));
     this.hud.announce(m.title, m.brief, 'info'); this.audio.fanfare();
     if (m.steps.some((q) => q.type === 'topple')) { this.hands.drop(); this.driving.props.restore(...MEET, MEET_SIZE); }
@@ -328,7 +330,7 @@ export class Game {
     if (this.waypoint && dist(this.waypoint.x, this.waypoint.z, this.player.x, this.player.z) < ARRIVED) { this.hud.toast('وصلت', this.waypoint.name); this.waypoint = null; }
     this.runner.update(dt, { x: this.player.x, z: this.player.z, inCar: this.inCar && (!this.driving.borrowed || !this.runner.mission?.passengers), speed: this.inCar ? this.ride.speed : 0, money: this.state.money, stars: this.police.stars, kind: this.inCar ? this.ride.kind : null, at: (p) => this.world.places[p] });
     if (this.race) { const result = this.race.update(dt, this.sky.night); if (result) { this.stopRace(); if (this.runner.step?.type === 'race') this.happened({ type: 'race', won: result === 'won' }); else this.jobs.raceOver(result === 'won'); } }
-    this.activities.updateDelivery(dt); this.jobs.update(dt); this.outing.update();
+    this.activities.updateDelivery(dt); this.jobs.update(dt); this.outing.update(); this.surprises.update(dt); this.surprises.tidy();
     for (const id of ['falaj', 'castle', 'mud', 'mountain'] as PlaceId[]) if (!this.state.visited.includes(id) && dist(this.player.x, this.player.z, ...this.world.places[id]) < 22) { this.update((s) => addUnique(s, 'visited', id)); this.hud.toast('مكان جديد', PLACE_NAMES[id]); }
     this.dallahs.forEach((d, i) => { if (!d.mesh.visible) return; d.mesh.rotation.y += dt * 1.6; if (dist(d.x, d.z, this.player.x, this.player.z) < 2.6) { d.mesh.visible = false; this.audio.fanfare(); this.hud.toast('حصّلت دلّة!', `${arabicNumber(this.state.dallahs.length + 1)} من ${arabicNumber(DALLAHS.length)}`, 'win'); this.update((s) => applyReward({ ...s, dallahs: [...s.dallahs, i] }, { money: 2, rep: 1 })); } });
     if ((this.saveClock += dt) > AUTOSAVE) { this.saveClock = 0; save(this.state); }
@@ -354,14 +356,15 @@ export class Game {
     this.effects.update(dt, this.time, targets.map((t) => ({ x: t.x, y: this.world.field.at(t.x, t.z), z: t.z, color: r.mission || delivery || this.jobs.busy ? '#ff4f8b' : '#ffb469' })));
     if (!this.playing) return;
     const spot = this.inCar || this.pleading.active || this.dialog.open || this.brawl.active || this.jobs.shootout ? undefined : this.activities.spots()[0], nearCar = this.inCar || this.pleading.active || this.jobs.shootout ? null : this.driving.nearest();
-    const objective = delivery ? `وصّل الكرك: ${delivery.name}` : this.jobs.objective ?? (step && 'text' in step ? step.text + (step.type === 'tour' ? ` (باقي ${arabicNumber(r.remaining.length)})` : '') : null);
+    const objective = delivery ? `وصّل الكرك: ${delivery.name}` : this.jobs.objective ?? this.surprises.objective ?? (step && 'text' in step ? step.text + (step.type === 'tour' ? ` (باقي ${arabicNumber(r.remaining.length)})` : '') : null);
     const quiet = this.dialog.open || this.menu.open || this.phone.open || this.pleading.active;
     this.hud.render({
-      hint: quiet ? null : this.hint(dt, spot ? 1 : 0, Boolean(nearCar)), state: this.state, sky: SKY_NAMES[this.skyNow], stars: this.police.stars, kmh: this.inCar ? this.ride.kmh : null, objective, subtitle: null, timeLeft: delivery?.left ?? this.jobs.left ?? r.timeLeft, drift: this.drift.current, hidden: this.police.pursuit.searching ? this.police.pursuit.cooled : null, fight: this.brawl.bout ? { name: this.brawl.bout.name, you: this.brawl.bout.fight.playerHealth, foe: this.brawl.bout.fight.foeHealth } : null,
+      hint: quiet ? null : this.hint(dt, spot ? 1 : 0, Boolean(nearCar && 'car' in nearCar && nearCar.car === this.car)), state: this.state, sky: SKY_NAMES[this.skyNow], stars: this.police.stars, kmh: this.inCar ? this.ride.kmh : null, objective, subtitle: null, timeLeft: delivery?.left ?? this.jobs.left ?? this.surprises.left ?? r.timeLeft, drift: this.drift.current, hidden: this.police.pursuit.searching ? this.police.pursuit.cooled : null, fight: this.brawl.bout ? { name: this.brawl.bout.name, you: this.brawl.bout.fight.playerHealth, foe: this.brawl.bout.fight.foeHealth } : null,
       prompt: spot ? `${this.input.name('E')} · ${spot.label}` : nearCar ? `${this.input.name('F')} · ${this.driving.label(nearCar)}` : this.pleading.active || this.dialog.open ? null : this.hands.prompt(),
-      meter: step?.type === 'goto' && step.careful ? { label: step.careful, value: 1 - r.damage / 100 } : this.race ? { label: this.race.lead > 0 ? 'مازن قدّامك' : 'أنت قدّام', value: Math.max(0.04, Math.min(1, 0.5 - this.race.lead / 160)) } : step?.type === 'topple' ? { label: 'الكركبة', value: r.toppled / step.count } : step?.type === 'drift' ? { label: 'التفحيط', value: Math.min(1, r.drift / step.points) } : this.jobs.meter,
+      meter: step?.type === 'goto' && step.careful ? { label: step.careful, value: 1 - r.damage / 100 } : this.race ? { label: this.race.lead > 0 ? 'مازن قدّامك' : 'أنت قدّام', value: Math.max(0.04, Math.min(1, 0.5 - this.race.lead / 160)) } : step?.type === 'topple' ? { label: 'الكركبة', value: r.toppled / step.count } : step?.type === 'drift' ? { label: 'التفحيط', value: Math.min(1, r.drift / step.points) } : this.jobs.meter ?? this.surprises.meter,
     });
     const blips: Blip[] = [...targets.map((t) => ({ x: t.x, z: t.z, color: '#ff4f8b', label: t.name, edge: true })), ...(this.police.stars ? this.police.active : []).map((c) => ({ x: c.state.x, z: c.state.z, color: Math.sin(this.time * 12) > 0 ? '#ff3b3b' : '#3b7bff' }))];
+    const { mark } = this.surprises; if (mark) blips.push({ x: mark.x, z: mark.z, color: '#7fe0c3', label: 'موه صاير هناك؟' });
     if (!this.inCar || this.driving.borrowed) blips.push({ x: this.car.state.x, z: this.car.state.z, color: '#c4202f', edge: true });
     if (this.menu.open) { const named = (Object.keys(PLACE_NAMES) as PlaceId[]).map((id) => ({ x: this.world.places[id][0], z: this.world.places[id][1], color: '#ffb469', label: PLACE_NAMES[id] })); this.mapView.drawFull(this.player.x, this.player.z, this.inCar ? this.ride.state.heading : this.player.heading, [...named, ...blips.filter((b) => !b.label)], this.route); }
     else this.mapView.drawRadar(this.player.x, this.player.z, this.chase.yaw, this.inCar ? this.ride.state.heading : this.player.heading, blips, this.route, this.inCar ? 1.35 : 2.1, this.police.stars ? { ...this.police.pursuit.lastSeen, r: this.police.pursuit.radius, hot: !this.police.pursuit.searching } : null);

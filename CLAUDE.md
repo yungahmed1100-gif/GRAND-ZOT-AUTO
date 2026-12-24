@@ -68,6 +68,8 @@ npm run map                                  # regenerate public/map.json from d
 
 **Women and outings.** `crushes.ts` holds each woman's look, job and own conversation; all are adults with a stated age, job or late study year. A number leads to a message in the phone and one friendly outing (`outing.ts`). Three bad answers or a refusal end it for the day.
 
+**Street surprises.** `streetScenes.ts` holds the small scenes that pop up while he roams, and `Surprises` (`src/game/surprises.ts`) runs one at a time: talk with choices, catch somebody on foot, or push a car. They never start during a mission, job or police chase, and keep 70 m away from places of worship. `game.surprises.start('sandals')` in the console begins one at once.
+
 **Fights.** `Fight` (`src/game/fight.ts`) is a pure state machine; `Brawl` connects it to people, input and sound, and `poseFighter` bends the arms on top of the captured motion. Only the grown men in `ROWDIES` and willing homies can be fought, and nobody gets hurt: the loser gives up with a joke.
 
 **Races and jobs.** `Race` (`src/game/race.ts`) drives the rival, who waits for a slow player and hurries after a fast one; both are measured with `toGo`. `Jobs` (`src/game/jobs.ts`) holds everything outside the story: taxi, races with مازن, penalties (`Shootout`), the photo contest and jumps. Only one runs at a time (`jobs.busy`), and starting a mission drops it. `Car.ramp` tells a car how high the planks under it are; `src/world/ramps.ts` has the ramps, which need a clear run-up and landing. Hostel items are in `src/world/hostel.ts`, hidden until bought.

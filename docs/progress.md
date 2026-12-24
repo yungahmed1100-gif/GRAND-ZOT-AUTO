@@ -52,4 +52,6 @@ So accuracy and real street objects come first, right after the frame rate.
 - Final shape: loading screen with progress and tips, title screen with the saved day, settings (sound, radio, camera speed, graphics, hints), hints that appear when they are first useful, and clear messages when something cannot load.
 - Two new missions: أولمبياد السكن (throw things, then knock over the meet-up) and سيارة الزفة (bring a clean car to the council on time). Old saves continue at the right place.
 - The bot now plays both deliveries and Mazen's four races. That showed both deliveries were nearly impossible, because the brakes alone spilled the load, and that taking the job's own motorcycle brought the police. Both are fixed.
+- Street surprises: 11 small scenes that pop up while roaming, such as catching a sandal thief on foot, pushing the groom's car, or paying three riyals for a course on getting rich.
+- Measured: 60 FPS with 29 objects in the air; a lorry fits along all 117 km of main road.
 - Two women's scans were left out (bare arms, a tattoo and an emblem). New women use the abaya and tunic models in other colours.

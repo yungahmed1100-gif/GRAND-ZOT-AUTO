@@ -100,6 +100,8 @@ export class Driving {
     const { g, ride } = this, { lights } = g.car.model; if (lights) { ride.model.root.add(lights); lights.position.z = ride.body.half - 2.3; }
     ride.model.seat().add(g.driver.root); g.driver.ride(isBike(ride.kind));
   }
+  /** Puts somebody else's car on the road. */
+  stand(car: Car): void { this.g.addToScene(car.model.root); this.keep(car); }
   private keep(car: Car) {
     this.left.push(car); if (this.left.length <= KEPT) return;
     const far = this.left.filter((c) => c !== this.ride && c !== car).sort((a, b) => dist(b.state.x, b.state.z, car.state.x, car.state.z) - dist(a.state.x, a.state.z, car.state.x, car.state.z))[0];

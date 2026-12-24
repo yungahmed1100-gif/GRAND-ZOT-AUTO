@@ -35,6 +35,7 @@ export class Activities {
     const racer = g.people.npcs.get('racer')!, { keeper } = g.jobs; if (!g.runner.mission && !g.race) { add(racer.x, racer.z, 3.2, 'مازن تيربو: سباق', () => g.jobs.challenge()); add(keeper.x, keeper.z, 13, 'ضربات جزاء ضد الخباز', () => g.jobs.startShootout()); }
     for (const c of CAFES) { const p = w.graph.snap(c.x, c.z); add(p.x, p.z, 11, `اشرب شي في ${c.name}`, () => this.drink(c.id, c.name)); }
     add(...w.home.spawn, 2.3, 'ارقد للصبح واحفظ', () => this.sleep());
+    const surprise = g.surprises.spot; if (surprise) out.push(surprise);
     const outing = g.outing.spot; if (outing) add(outing.x, outing.z, outing.r, outing.label, () => g.outing.meet());
     if (!out.length && !g.runner.mission && !g.jobs.busy) for (const n of g.people.npcs.values()) if (n.role && n.haunt && !n.busy && n.body.root.visible) add(n.x, n.z, 1.9, `سولف مع ${SMALL_TALK[n.role][0].who}`, () => this.greet(n));
     return out.sort((a, b) => dist(a.x, a.z, near.x, near.z) - dist(b.x, b.z, near.x, near.z));
