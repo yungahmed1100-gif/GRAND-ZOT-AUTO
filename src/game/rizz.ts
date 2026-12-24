@@ -1,19 +1,9 @@
-import type { Look } from '../entities/character';
+import { CRUSHES, type Crush, type Style, type Turn } from './crushes';
 
-/** Light comedy: every character here is an adult, final-year or postgraduate student. */
-export type Style = 'funny' | 'polite' | 'smart' | 'cringe';
-export interface Crush { id: string; name: string; about: string; likes: Style; look: Look; near: readonly [number, number]; yes: string; no: string }
+export { CRUSHES, type Crush, type Style };
 export interface PickupLine { text: string; style: Style }
 export const ROUNDS = 3, SUCCESS_SCORE = 4;
 
-const girl = (accent: string, robe = '#17161a', skin = '#c4936f'): Look => ({ headgear: 'hijab', robe, accent, skin, width: 0.86, height: 0.94 });
-export const CRUSHES: Crush[] = [
-  { id: 'reem', name: 'ريم', about: 'هندسة معمارية، سنة خامسة', likes: 'smart', look: girl('#7a5c8e'), near: [-352, 118], yes: 'كلامك غير. خذ رقمي، بس لو أرسلت «هلا» وسكتّ، بحظرك.', no: 'عندي تسليم بكرة، وأنت مضيّع خمس دقايق من عمري.' },
-  { id: 'maha', name: 'مها', about: 'ماجستير إدارة', likes: 'polite', look: girl('#c9b18f', '#2a2430'), near: [-425, 175], yes: 'محترم وواثق... نادر هالأيام. هذا رقمي.', no: 'شكرًا، بس لا. يوم سعيد.' },
-  { id: 'shahad', name: 'شهد', about: 'إعلام، سنة رابعة', likes: 'funny', look: girl('#b5475c'), near: [-398, 36], yes: 'هههههه خلاص خلاص، أقنعتني. سجّل الرقم.', no: 'النكتة هذي سمعتها من جدّي، وكان يقولها أحسن.' },
-  { id: 'noor', name: 'نور', about: 'صيدلة، سنة خامسة', likes: 'smart', look: girl('#3f7f86'), near: [-262, 210], yes: 'أول واحد يسألني سؤال عدل. خذ رقمي نكمل السالفة.', no: 'أصرف لك بنادول؟ لأنك تسبب صداع.' },
-  { id: 'joud', name: 'جود', about: 'تصميم، سنة رابعة', likes: 'funny', look: girl('#e0a63a', '#30333f'), near: [-303, -190], yes: 'أنت مصيبة، بس مصيبة تضحّك. هذا رقمي.', no: 'لا. وهذا اللا نهائي ومختوم.' },
-];
 export const LINES: PickupLine[] = [
   { text: 'السموحة منك، ممكن آخذ من وقتك دقيقة؟ وإذا مشغولة عادي.', style: 'polite' }, { text: 'أنا حيدوزو. حبيت أسلّم عليك بكل احترام.', style: 'polite' }, { text: 'إذا ما مرتاحة قولي لي وبمشي على طول.', style: 'polite' },
   { text: 'سيارتي إيكو، يعني لو خربت علينا بيكون عندنا وقت نتعرف.', style: 'funny' }, { text: 'صاحبي عبود أكل غداي، فجيت أدوّر حد يواسيني.', style: 'funny' }, { text: 'حضرت المحاضرة اليوم بس عشان أقول حد إني حضرت.', style: 'funny' },
@@ -27,4 +17,12 @@ export const REACTIONS: Record<'good' | 'fine' | 'bad', string[]> = { good: ['ا
 export function dealLines(rnd: () => number, used: readonly string[]): PickupLine[] {
   const styles = (['funny', 'polite', 'smart', 'cringe'] as Style[]).map((s) => [rnd(), s] as const).sort((a, b) => a[0] - b[0]).slice(0, 3);
   return styles.map(([, s]) => { const pool = LINES.filter((l) => l.style === s && !used.includes(l.text)); return pool[Math.floor(rnd() * pool.length)]; });
+}
+
+export interface Choice { label: string; score: number; mood: string }
+/** What he can say in one round: her own conversation when she has one, otherwise three general lines. */
+export function choicesFor(c: Crush, round: number, rnd: () => number, used: string[]): { she?: string; choices: Choice[] } {
+  const turn: Turn | undefined = c.talk?.[round];
+  if (turn) return { she: turn.she, choices: turn.answers.map(([label, score, mood]): Choice => ({ label, score, mood })).map((q) => [rnd(), q] as const).sort((a, b) => a[0] - b[0]).map(([, q]) => q) };
+  return { choices: dealLines(rnd, used).map((l) => { const score = scoreLine(l.style, c.likes), pool = REACTIONS[score > 1 ? 'good' : score > 0 ? 'fine' : 'bad']; return { label: l.text, score, mood: pool[Math.floor(rnd() * pool.length)] }; }) };
 }

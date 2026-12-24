@@ -40,7 +40,8 @@ export function createWorld(map: MapData, scene: THREE.Scene) {
   const birds = new Birds(field); scene.add(birds.group);
   /** Nearest free standing room to a wished-for spot. */
   const free = (x: number, z: number, r = 0.6): [number, number] => { let p = { x, z }; for (let i = 0; i < 6; i++) { const c = collision.resolve(p.x, p.z, r); if (!c.hit) break; p = { x: c.x + c.nx * 0.3, z: c.z + c.nz * 0.3 }; } return [p.x, p.z]; };
-  return { map, field, collision, graph, home, landmarks, places, prizeSpot, free, weathering, birds, tarmac: new RoadMask(map.roads), parked: [...buildings.parked, ...landmarks.parked, ...specials.parked], loose: [...buildings.loose, ...landmarks.loose, ...things.loose],
+  const loose = [...buildings.loose, ...landmarks.loose, ...things.loose];
+  return { seats: [...loose.filter((l) => l.seat), ...landmarks.sites.karak.seats], map, field, collision, graph, home, landmarks, places, prizeSpot, free, weathering, birds, tarmac: new RoadMask(map.roads), parked: [...buildings.parked, ...landmarks.parked, ...specials.parked], loose,
     /** Swaps detail levels and hides small things that are too far away to see. */
     focus(x: number, z: number) { palms.update(x, z); scatter.update(x, z); buildings.update(x, z); pavements.update(x, z); landmarks.update(x, z); specials.update(x, z); things.update(x, z); },
     setNight(n: number) { buildings.setNight(n); landmarks.setNight(n); home.setNight(n); } };

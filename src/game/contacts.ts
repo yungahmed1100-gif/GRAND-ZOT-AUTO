@@ -1,9 +1,10 @@
 import type { SpeakerId } from './cast';
 import type { GameState } from './state';
 import { MISSIONS } from './missions';
+import { waiting } from './crushes';
 import { nextPhoto } from './photoContest';
 
-export type CallEffect = 'car' | 'loan' | 'job' | 'mission' | 'tow' | 'taxi' | 'photo' | 'haulKarak' | 'haulWater' | null;
+export type CallEffect = 'car' | 'loan' | 'job' | 'mission' | 'tow' | 'taxi' | 'photo' | 'haulKarak' | 'haulWater' | 'outing' | null;
 export interface Contact { id: SpeakerId; job: string; offer: string; effect: CallEffect; answers: readonly string[] }
 export const LOAN = 2;
 
@@ -18,11 +19,12 @@ export const CONTACTS: readonly Contact[] = [
   { id: 'arees', job: 'تحت التلميع', offer: 'كيف الكشخة اليوم؟', effect: null, answers: ['أكلمك بعدين، البخور وصل لجهاز الإنذار.', 'المصر اليوم لفّة نادرة. لا أحد يعطس قدامي.', 'لقيت خمس ستايلات. كلهن أبيض.'] },
 ];
 
-export interface Message { from: string; text: string; action?: { label: string; effect: Exclude<CallEffect, null> } }
+export interface Message { from: string; text: string; action?: { label: string; effect: Exclude<CallEffect, null>; /** Who it is about. */ who?: string } }
 /** The inbox follows the save, so it is always up to date and never has to be stored. */
 export function inbox(s: GameState): Message[] {
   const out: Message[] = [], next = MISSIONS[s.mission];
   if (next) out.push({ from: 'مجموعة السكن', text: `${next.title}: ${next.brief}`, action: { label: 'علّم المكان', effect: 'mission' } });
+  for (const c of waiting(s.visited)) out.push({ from: c.name, text: c.text, action: { label: 'جاي', effect: 'outing', who: c.id } });
   if (s.debt > 0) out.push({ from: 'ابو فرح', text: 'تذكير ودّي رقم سبعة: الدفتر مفتوح وأنا ما أنسى.' });
   if (s.attendance < 70) out.push({ from: 'الدكتور صارم', text: 'حيدوزو، كرسيك يسلم عليك ويسأل عنك.' });
   if (s.stats.fines > 0) out.push({ from: 'خدمة المخالفات', text: `عندك في السجل ${s.stats.fines.toLocaleString('ar-OM-u-nu-arab')} مخالفة. شكرًا لولائك.` });

@@ -176,7 +176,7 @@ def fatten(obj):
         k = max(torso, lower)
         v.co = Vector((x * (1 + 0.38 * k), y * (1 + 0.5 * k) - (0.1 * torso if y < 0 else 0), z))
 
-def prepare(folder, reference=None):
+def prepare(folder, size=1024):
     arm, mesh, new = load(SRC / 'avatars' / folder / f'{folder}.fbx')
     for o in new: o.animation_data_clear()
     bpy.context.view_layer.update()
@@ -185,7 +185,7 @@ def prepare(folder, reference=None):
     bpy.context.view_layer.objects.active = arm
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     fold_weights(mesh, arm)
-    for m in mesh.data.materials: paint(m, SRC / 'avatars' / folder, 1024)
+    for m in mesh.data.materials: paint(m, SRC / 'avatars' / folder, size)
     return arm, mesh, [o for o in new if o not in (arm, mesh)]
 
 def strip_bones(arm):
@@ -257,8 +257,13 @@ def men():
     for folder, name in (('Male_Adult_19', 'head-stern'), ('Male_Adult_15', 'head-haidozo'), ('Male_Adult_17', 'head-slim'), ('Male_Adult_12', 'head-calm'), ('Male_Adult_05', 'head-old')): parts.append(part(others[folder], name, head, arm))
     # The thobe heads were made to sit under a headscarf and have no back, so they borrow this one.
     parts.append(part(kurta, 'scalp', lambda m, c: 'head' in m and c.z < CROWN and c.y > -0.05 and c.z > 1.56, arm))
+    # Whole people in working clothes, with their own hair, helmets and tools.
+    for folder, name in (('Construction_Male_01', 'builder'), ('Construction_Male_03', 'foreman'), ('Delivery_Male_01', 'courier'), ('Gardener_Male_01', 'gardener'), ('Male_Adult_01', 'tourist'), ('Male_Adult_08', 'office'), ('Male_Adult_10', 'sporty')):
+        whole = prepare(folder, size=512)[1]
+        parts.append(part(whole, f'man-{name}', lambda m, c: 'tools' not in m, arm))
+        if name in ('office', 'sporty', 'courier', 'gardener'): parts.append(part(whole, f'head-{name}', head, arm))
     strip_bones(arm)
-    for file, name, a, b in (('m_idle_breathe_01', 'idle', 1, 83), ('m_walk_neutral', 'walk', 1, 33), ('m_run_neutral', 'run', 1, 24), ('m_gestic_talk_neutral_01', 'talk', 1, 420), ('m_sit_chair_idle_neutral_01', 'sit', 1, 240)):
+    for file, name, a, b in (('m_idle_breathe_01', 'idle', 1, 83), ('m_walk_neutral', 'walk', 1, 33), ('m_run_neutral', 'run', 1, 24), ('m_gestic_talk_neutral_01', 'talk', 1, 420), ('m_sit_chair_idle_neutral_01', 'sit', 1, 240), ('m_cell_phone_textmessage', 'phone', 1, 240)):
         copy_motion(arm, SRC / 'motions' / f'{file}.max.fbx', name, a, b)
     export('people-m.glb', [arm, *parts])
 
@@ -269,7 +274,7 @@ def women():
     _, tunic, _ = prepare('Female_Adult_06')
     parts.append(part(tunic, 'woman-tunic', lambda m, c: True, arm))
     strip_bones(arm)
-    for file, name, a, b in (('f_idle_breathe_01', 'idle', 1, 81), ('f_walk_neutral', 'walk', 1, 38)): copy_motion(arm, SRC / 'motions' / f'{file}.max.fbx', name, a, b)
+    for file, name, a, b in (('f_idle_breathe_01', 'idle', 1, 81), ('f_walk_neutral', 'walk', 1, 38), ('f_gestic_talk_neutral_01', 'talk', 1, 300), ('f_cell_phone_textmessage', 'phone', 1, 240), ('f_sit_chair_breathe_01', 'sit', 1, 120)): copy_motion(arm, SRC / 'motions' / f'{file}.max.fbx', name, a, b)
     export('people-f.glb', [arm, *parts])
 
 men(); women()

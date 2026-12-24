@@ -10,12 +10,18 @@ export interface Loose { x: number; z: number; r: number; geometry: THREE.Buffer
   name?: string;
   /** Height of the seat, if one can sit on it. */
   seat?: number;
+  /** Somebody sits on it. */
+  taken?: boolean;
+  /** No longer where it was put. */
+  moved?: boolean;
   /** Kilograms, when its size gives the wrong idea. */
   mass?: number;
   /** Its own colour, when copies differ. */
   tint?: THREE.Color;
   /** Stands firm below this speed, in m/s for a car of ordinary weight, and blocks the way with `solid`. */
   firm?: number; solid?: Solid }
+/** Something to sit on, fixed or loose. */
+export type Seat = Pick<Loose, 'x' | 'z' | 'place' | 'seat' | 'taken' | 'moved'>;
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** Many copies of one small thing, split into ground cells so only the cells within `range` metres are drawn. */

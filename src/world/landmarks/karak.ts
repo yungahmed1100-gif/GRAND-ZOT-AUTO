@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { bake } from '../bake';
 import type { CollisionWorld } from '../collision';
 import type { HeightField } from '../heightField';
+import type { Seat } from '../instances';
 import { box, cylinder, sign, Site, standard } from '../kit';
 import { plasticChair } from '../props';
 import type { RoadGraph } from '../roadGraph';
@@ -14,7 +15,7 @@ export interface Lit { setNight(n: number): void }
 /** How far in front of the shop the light poles stand: clear of cars that stop and turn round. */
 const POLES = 5.1;
 /** كرك ٧٧: an open-fronted tea shop with its kettles on the counter, tables on the pavement and a string of bulbs. */
-export function karakShop(field: HeightField, world: CollisionWorld, graph: RoadGraph): Site & Lit {
+export function karakShop(field: HeightField, world: CollisionWorld, graph: RoadGraph): Site & Lit & { seats: Seat[] } {
   const x = -1015, z = -1121, p = graph.snap(x, z), s = new Site(x, z, Math.atan2(p.x - x, p.z - z), field, world), g = s.group;
   const cream = surface('plaster', '#f0e0c2', 2.4), tile = standard('#b8422a', { roughness: 0.35 }), wood = standard('#5b3a22', { roughness: 0.65 }), steel = standard('#c9ccce', { metalness: 0.9, roughness: 0.22 }), paper = standard('#f4efe2'), floor = surface('plaster', '#b9ae9c', 3), glow = new THREE.MeshStandardMaterial({ color: '#fff6e0', emissive: '#ffc873', emissiveIntensity: 0.6 }), inside = new THREE.MeshStandardMaterial({ color: '#d9b98a', emissive: '#ffb45c', emissiveIntensity: 0.12, roughness: 0.9 });
   // Shell: back, sides, a wing wall by the door, and a deep lintel for the sign.
@@ -45,5 +46,6 @@ export function karakShop(field: HeightField, world: CollisionWorld, graph: Road
   for (const [a, b] of [[[-4.9, 3.9, 1.2], [-6.2, 3.35, POLES]], [[-6.2, 3.35, POLES], [6.2, 3.35, POLES]], [[4.9, 3.9, 1.2], [6.2, 3.35, POLES]]]) { const from = new THREE.Vector3(...(a as [number, number, number])), to = new THREE.Vector3(...(b as [number, number, number])), n = Math.round(from.distanceTo(to) / 0.75), pts = Array.from({ length: n + 1 }, (_, i) => from.clone().lerp(to, i / n).setY(THREE.MathUtils.lerp(from.y, to.y, i / n) - Math.sin((i / n) * Math.PI) * 0.35)); wire.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 2, 0.008, 4)); for (const q of pts.slice(1, -1)) bulbs.push(new THREE.SphereGeometry(0.055, 8, 6).translate(q.x, q.y - 0.07, q.z)); }
   g.add(mesh(mergeGeometries(bulbs), glow), mesh(mergeGeometries(wire), standard('#1b1b1b')));
   bake(g);
-  return Object.assign(s, { setNight: (n: number) => { glow.emissiveIntensity = 0.6 + n * 7; inside.emissiveIntensity = 0.12 + n * 1.5; } });
+  const seats = [[-5, 4.8], [5.4, 4.6], [-5.3, 1.6]].flatMap(([tx, tz]) => [[-0.95, Math.PI / 2], [0.95, -Math.PI / 2]].map(([cx, turn]): Seat => { const [x, z] = s.toWorld(tx + cx, tz); return { x, z, seat: 0.44, place: new THREE.Matrix4().makeRotationY(s.yaw + turn).setPosition(x, field.at(s.x, s.z) + 0.06, z) }; }));
+  return Object.assign(s, { seats, setNight: (n: number) => { glow.emissiveIntensity = 0.6 + n * 7; inside.emissiveIntensity = 0.12 + n * 1.5; } });
 }

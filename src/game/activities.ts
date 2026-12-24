@@ -4,7 +4,9 @@ import { HOSTEL_ITEMS } from '../world/hostel';
 import { CHATTER, HOMIES, NAMES, type HomieId } from './cast';
 import type { Game } from './game';
 import { MISSIONS } from './missions';
-import { CRUSHES, dealLines, REACTIONS, ROUNDS, scoreLine, SUCCESS_SCORE, type Crush } from './rizz';
+import { choicesFor, CRUSHES, ROUNDS, SUCCESS_SCORE, type Crush } from './rizz';
+import type { Npc } from './people';
+import { SMALL_TALK } from './smalltalk';
 import { addStat, addUnique, applyReward, buyUpgrade, carSpec, lectureStatus, MAX_LEVEL, OWN_PAINT, UPGRADE_COST, type UpgradeId } from './state';
 import { arabicNumber } from '../ui/dom';
 
@@ -18,6 +20,7 @@ const PAINTS = [['رمادي الإيكو', OWN_PAINT], ['أحمر طماط', '#
 export class Activities {
   delivery: { x: number; z: number; name: string; left: number; pay: number } | null = null;
   private readonly refused = new Map<string, number>();
+  private readonly greeted = new Map<string, number>();
   constructor(private readonly g: Game) {}
 
   spots(): Spot[] {
@@ -26,12 +29,14 @@ export class Activities {
     if (next && !g.runner.mission && !g.jobs.busy) add(...g.missionSpot, 3, `ابدا المهمة: ${next.title}`, () => g.startMission());
     for (const id of HOMIES) { const n = g.people.npcs.get(id)!; if (n.body.root.visible) add(n.x, n.z, 2, `سولف مع ${NAMES[id]}`, () => this.chat(id)); }
     const rowdy = g.brawl.challenger(); if (rowdy) add(rowdy.npc.x, rowdy.npc.z, 3, `${rowdy.rowdy.name} يطالعك بنظرة`, () => g.brawl.provoke(rowdy.rowdy, rowdy.npc));
-    for (const c of CRUSHES) { const n = g.people.npcs.get(c.id)!; add(n.x, n.z, 2.4, `كلّم ${c.name}`, () => this.flirt(c)); }
+    for (const c of CRUSHES) { if (g.outing.spot && g.outing.active === c) continue; const n = g.people.npcs.get(c.id)!; add(n.x, n.z, 2.4, `كلّم ${c.name}`, () => this.flirt(c)); }
     const karak = g.people.npcs.get('karak')!, mech = g.people.npcs.get('mechanic')!, prof = g.people.npcs.get('prof')!;
     add(karak.x, karak.z, 3.2, 'كرك ٧٧: اطلب أو اشتغل', () => this.karak()); add(mech.x, mech.z, 4, 'الورشة: طوّر الإيكو', () => this.workshop()); add(prof.x, prof.z, 3.5, 'ادخل المحاضرة', () => this.lecture());
     const racer = g.people.npcs.get('racer')!, { keeper } = g.jobs; if (!g.runner.mission && !g.race) { add(racer.x, racer.z, 3.2, 'مازن تيربو: سباق', () => g.jobs.challenge()); add(keeper.x, keeper.z, 13, 'ضربات جزاء ضد الخباز', () => g.jobs.startShootout()); }
     for (const c of CAFES) { const p = w.graph.snap(c.x, c.z); add(p.x, p.z, 11, `اشرب شي في ${c.name}`, () => this.drink(c.id, c.name)); }
     add(...w.home.spawn, 2.3, 'ارقد للصبح واحفظ', () => this.sleep());
+    const outing = g.outing.spot; if (outing) add(outing.x, outing.z, outing.r, outing.label, () => g.outing.meet());
+    if (!out.length && !g.runner.mission && !g.jobs.busy) for (const n of g.people.npcs.values()) if (n.role && n.haunt && !n.busy && n.body.root.visible) add(n.x, n.z, 1.9, `سولف مع ${SMALL_TALK[n.role][0].who}`, () => this.greet(n));
     return out.sort((a, b) => dist(a.x, a.z, near.x, near.z) - dist(b.x, b.z, near.x, near.z));
   }
 
@@ -113,17 +118,28 @@ export class Activities {
     g.update((s) => ({ ...s, day: s.day + (s.hour > 7 ? 1 : 0), hour: 7 })); g.hud.toast('صباح الخير', g.state.hostel.includes('ac') ? 'المكيف كان على ١٦. طناح صار تمثال.' : 'محاضرتك الساعة ٨');
   }
 
+  /** A few words with somebody from the crowd. Kindness pays once a day per person. */
+  private async greet(n: Npc): Promise<void> {
+    const { g } = this, chats = SMALL_TALK[n.role!], chat = chats[(Number(n.id.replace(/\D/g, '')) + g.state.day) % chats.length], i = await g.dialog.choose(chat.who, chat.says, chat.replies.map(({ text }) => ({ label: text })));
+    if (i < 0) return;
+    const reply = chat.replies[i], { reward } = reply; if (reward?.money && -reward.money > g.state.money) { await g.dialog.line(chat.who, 'جيبك فاضي؟ خلها علي يا ولدي.'); return; }
+    await g.dialog.line(chat.who, reply.back); if (reply.then === 'delivery') this.startDelivery();
+    if (!reward || this.greeted.get(n.id) === g.state.day) return;
+    this.greeted.set(n.id, g.state.day); g.update((s) => applyReward(s, reward)); if (reward.money) g.hud.toast(chat.who, `${reward.money > 0 ? '+' : '-'}${arabicNumber(Math.abs(reward.money), 3)} ر.ع`, reward.money > 0 ? 'win' : undefined);
+  }
+
   private async flirt(c: Crush) {
     const { g } = this, got = g.state.visited.includes(`number:${c.id}`);
-    if (got) { await g.dialog.line(c.name, 'هلا حيدوزو! بكلمك في الواتساب، عندي محاضرة.'); return; }
+    if (got) { await g.dialog.line(c.name, g.state.visited.includes(`outing:${c.id}`) ? pick(['هلا حيدوزو! كيف الإيكو؟ بعدها عايشة؟', 'هلا والله. طلعتنا الأخيرة أضحكتني أسبوع.']) : 'هلا حيدوزو! شوف جوالك، أرسلت لك.'); return; }
     if (this.refused.get(c.id) === g.state.day) { await g.dialog.line(c.name, 'قلت لك لا اليوم. احترم نفسك شوي.'); g.update((s) => applyReward(s, { rep: -3 })); g.hud.toast('لا يعني لا', 'السمعة -٣', 'bad'); return; }
     let score = 0, mood = c.about; const used: string[] = [];
-    for (let round = 1; round <= ROUNDS; round++) {
-      const lines = dealLines(Math.random, used), i = await g.dialog.choose(`${c.name} (${arabicNumber(round)}/${arabicNumber(ROUNDS)})`, mood, [...lines.map((l) => ({ label: l.text })), { label: 'السموحة، ما أبغى أعطلك. (امشي)' }]);
-      if (i < 0 || i === lines.length) { g.hud.toast('محترم', 'انسحاب بكرامة'); return; }
-      const gained = scoreLine(lines[i].style, c.likes); score += gained; used.push(lines[i].text); mood = pick(REACTIONS[gained > 1 ? 'good' : gained > 0 ? 'fine' : 'bad']);
-      if (gained < 0) g.audio.fail(); else g.audio.blip();
+    for (let round = 0; round < ROUNDS; round++) {
+      const { she, choices } = choicesFor(c, round, Math.random, used), i = await g.dialog.choose(`${c.name} (${arabicNumber(round + 1)}/${arabicNumber(ROUNDS)})`, [mood, she].filter(Boolean).join(' '), [...choices.map(({ label }) => ({ label })), { label: 'السموحة، ما أبغى أعطلك. (امشي)' }]);
+      if (i < 0 || i === choices.length) { g.hud.toast('محترم', 'انسحاب بكرامة'); return; }
+      const said = choices[i]; score += said.score; used.push(said.label); mood = said.mood;
+      if (said.score < 0) g.audio.fail(); else g.audio.blip();
     }
+    if (c.talk) await g.dialog.line(c.name, mood);
     const won = score >= SUCCESS_SCORE;
     await g.dialog.line(c.name, won ? c.yes : c.no);
     if (won) { g.audio.fanfare(); g.update((s) => addUnique(addStat(applyReward(s, { rep: 5 }), 'numbers'), 'visited', `number:${c.id}`)); g.hud.toast('خذت الرقم!', `${c.name} · السمعة +٥`, 'win'); }

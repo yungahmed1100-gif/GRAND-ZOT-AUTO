@@ -45,3 +45,7 @@ So accuracy and real street objects come first, right after the frame rate.
 - Arrests: Haidozo apologises, cries, salutes or faints to lower the fine.
 - Patrols without a reason to chase now give way, because they used to ram the groom.
 - About 3,500 loose things in front of shops, in yards, on farms and at a car meet-up beside the pitch, all drawn in one call. Haidozo can lift and throw them (G), sit on chairs while time runs (C), and lure goats with food.
+- 24 more people with roles: builders, couriers, gardeners, tourists, shoppers and car lovers. They talk in pairs, sit on chairs, use phones, sweep and take pictures, and each can be spoken to (E). Kind answers pay once a day.
+- Six new women with their own conversations, eleven in all. A number brings a message on the phone and one friendly outing to the karak shop, the fort or the falaj.
+- Fixed: clothes flashed orange on every blink; closing a talk with E started it again at once; Elena and the tourists stood beside the Quran school and were moved away.
+- Two women's scans were left out (bare arms, a tattoo and an emblem). New women use the abaya and tunic models in other colours.

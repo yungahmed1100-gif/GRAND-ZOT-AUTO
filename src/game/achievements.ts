@@ -39,6 +39,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   make('fame', 'السوالف', 'معروف في البلاد', 'وصّل السمعة ٧٥', 75, (s) => s.rep),
   make('number-1', 'الترقيم', 'أول رقم', 'خذ أول رقم', 1, (s) => s.stats.numbers),
   make('number-all', 'الترقيم', 'روميو بركة الموز', 'خذ ٥ أرقام', 5, (s) => s.stats.numbers),
+  make('outings', 'الترقيم', 'طلعات محترمة', 'اطلع مع ٣ ممن أعطوك أرقامهم', 3, (s) => s.visited.filter((v) => v.startsWith('outing:')).length),
   make('roasted', 'الترقيم', 'انجلدت', 'انجلد ٣ مرات وعادي', 3, (s) => s.stats.roasts),
 ];
 /** Achievements earned but not yet recorded in the save. */

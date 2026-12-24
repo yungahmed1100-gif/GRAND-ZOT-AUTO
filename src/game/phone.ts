@@ -12,7 +12,7 @@ import { addStat, applyReward, type Post } from './state';
 
 const THUMB = [216, 270] as const, QUIET = 25, CALL_RANGE = 80, PARKED_AHEAD = 6;
 /** Moments worth filming even right after another one. */
-const BIG: readonly Moment[] = ['busted', 'escape', 'fightWon', 'fightLost', 'mission', 'photo'];
+const BIG: readonly Moment[] = ['busted', 'escape', 'fightWon', 'fightLost', 'mission', 'photo', 'outing'];
 
 /** Connects the phone to the game: calls that do something, a camera, and a feed filmed from real play. */
 export class Phone {
@@ -29,16 +29,16 @@ export class Phone {
     this.view = new PhoneView({
       state: () => g.state, contacts: CONTACTS, messages: () => inbox(g.state), picture: (p: Post) => this.pictures.get(p.id),
       destinations: () => (Object.keys(PLACE_NAMES) as PlaceId[]).map((id) => ({ id, name: PLACE_NAMES[id], far: dist(...g.world.places[id], g.player.x, g.player.z) })).sort((a, b) => a.far - b.far),
-      guide: (id) => this.guide(id as PlaceId), openMap: () => g.openMap(), call: (c) => { void this.call(c); }, reply: (m) => { if (m.action) this.apply(m.action.effect); }, shoot: () => this.aim(true),
+      guide: (id) => this.guide(id as PlaceId), openMap: () => g.openMap(), call: (c) => { void this.call(c); }, reply: (m) => { if (m.action) this.apply(m.action.effect, m.action.who); }, shoot: () => this.aim(true),
     });
   }
   mount(ui: HTMLElement) { ui.append(this.finder, this.view.root); }
   get open() { return this.view.open; }
 
   /** Puts a clip of this moment in the feed. The picture is taken from the next frame. */
-  film(moment: Moment): void {
+  film(moment: Moment, caption?: string): void {
     const { g } = this; if (!BIG.includes(moment) && g.clockTime - this.lastFilmed < QUIET) return;
-    this.lastFilmed = g.clockTime; g.update((s) => publish(s, moment)); this.pending = g.state.posts[0].id;
+    this.lastFilmed = g.clockTime; g.update((s) => publish(s, moment, Math.random, caption)); this.pending = g.state.posts[0].id;
     const kept = new Set(g.state.posts.map((p) => p.id)); for (const id of this.pictures.keys()) if (!kept.has(id)) this.pictures.delete(id);
   }
   /** Called right after a frame was drawn, the only time the picture can be read. */
@@ -67,8 +67,9 @@ export class Phone {
     if (await g.dialog.choose(NAMES.abufarah, 'هلا! متصل ترجع فلوسي صح؟', [{ label: 'رجّع ريالين' }, { label: 'الخط يقطع... ألو؟' }]) !== 0) return;
     g.update((s) => ({ ...applyReward(s, { money: -debt, rep: 1 }), debt: 0 })); g.hud.toast('خلص الدين', 'ابو فرح شطبه بمسطرة', 'win');
   }
-  private apply(effect: CallEffect) {
+  private apply(effect: CallEffect, who?: string) {
     const { g } = this;
+    if (effect === 'outing' && who) { if (g.runner.mission || g.jobs.busy) g.hud.toast('مشغول', 'خلّص اللي في يدك أول'); else g.outing.accept(who); }
     if (effect === 'car') this.fetchCar();
     if (effect === 'loan') { g.update((s) => ({ ...applyReward(s, { money: LOAN }), debt: LOAN })); g.audio.fanfare(); }
     if (effect === 'job') { if (g.runner.mission || g.jobs.busy) g.hud.toast('مشغول', 'خلّص اللي في يدك أول'); else g.activities.startDelivery(); }

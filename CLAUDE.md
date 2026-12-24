@@ -65,6 +65,8 @@ npm run map                                  # regenerate public/map.json from d
 
 **Police.** `Pursuit` (`src/entities/pursuit.ts`) holds the rules of a chase without any cars: five stars, who has seen him and in what, the search area and the fine. `Police` drives the cars: one is always on patrol, more come with each star, and four stars bring roadblocks. Officers need a clear line of sight, and another car, going on foot or new paint makes him hard to recognise. Being chased must never add stars by itself, or `drift-night` cannot be won: check with `npm run playthrough -- drift-night --repeat=9`.
 
+**Women and outings.** `crushes.ts` holds each woman's look, job and own conversation; all are adults with a stated age, job or late study year. A number leads to a message in the phone and one friendly outing (`outing.ts`). Three bad answers or a refusal end it for the day.
+
 **Fights.** `Fight` (`src/game/fight.ts`) is a pure state machine; `Brawl` connects it to people, input and sound, and `poseFighter` bends the arms on top of the captured motion. Only the grown men in `ROWDIES` and willing homies can be fought, and nobody gets hurt: the loser gives up with a joke.
 
 **Races and jobs.** `Race` (`src/game/race.ts`) drives the rival, who waits for a slow player and hurries after a fast one; both are measured with `toGo`. `Jobs` (`src/game/jobs.ts`) holds everything outside the story: taxi, races with مازن, penalties (`Shootout`), the photo contest and jumps. Only one runs at a time (`jobs.busy`), and starting a mission drops it. `Car.ramp` tells a car how high the planks under it are; `src/world/ramps.ts` has the ramps, which need a clear run-up and landing. Hostel items are in `src/world/hostel.ts`, hidden until bought.
@@ -73,7 +75,7 @@ npm run map                                  # regenerate public/map.json from d
 
 **Weather.** `forecast(day, hour)` (`src/game/weather.ts`) decides the weather from the date alone, so nothing is saved; `stepAir` lets the air follow slowly, and the wadi comes last. It never rains during a mission (`holdRain`), or `karak-run` becomes a matter of luck. `SkySystem` tints sky and haze, `WETNESS` wets the ground and roads, and `Weathering` draws rain and the wadi. Try one with `game.skyOverride = 'rain'` in the console.
 
-**Town life.** `routines.ts` says where each kind of person is at each hour. `People.follow` moves them only while nobody can see. `Goats` ignore everything except a car in their way, and `Kickabout` runs the evening football.
+**Town life.** `routines.ts` says where each kind of person is at each hour and what they do there (`HABITS`: talk in pairs, phone, sweep, photo, sit on a chair from `world.seats`). `smalltalk.ts` has what each role says. Keep people, jokes and flirting well away from places of worship (`tests/routines.test.ts`). `People.follow` moves them only while nobody can see. `Goats` ignore everything except a car in their way, and `Kickabout` runs the evening football.
 
 **Sound.** Everything is synthesised with Web Audio. `radioScore.ts` holds the three stations as data and `Radio` plays them ahead of time; `Ambience` mixes wind, rain, insects, birds, voices and steps from what `Soundscape` reads around the player. There is no call to prayer: a synthetic one would not be respectful.
 

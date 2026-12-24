@@ -4,6 +4,7 @@ import { MissionRunner, type World } from '../src/game/missionRunner';
 import { eagerness, toGo } from '../src/game/race';
 import { MISSIONS, resumeAt, STORY, type Mission, type Step } from '../src/game/missions';
 import { CRUSHES, dealLines, LINES, ROUNDS, scoreLine, SUCCESS_SCORE } from '../src/game/rizz';
+import { waiting } from '../src/game/crushes';
 
 const mission = (...steps: Step[]): Mission => ({ id: 't', title: '', from: 'prof', brief: '', reward: {}, steps });
 const world = (over: Partial<World> = {}): World => ({ x: 0, z: 0, inCar: true, speed: 0, money: 0, stars: 0, at: () => [0, 0], ...over });
@@ -90,6 +91,16 @@ describe('talking to people', () => {
   test('every hand offers three different, unused lines', () => {
     const used: string[] = [];
     for (let round = 0; round < ROUNDS; round++) { const hand = dealLines(Math.random, used); expect(new Set(hand.map((l) => l.style)).size).toBe(3); for (const l of hand) expect(used).not.toContain(l.text); used.push(hand[0].text); }
+  });
+  test('women with their own talk can be won over by listening and lost by cringe', () => {
+    for (const c of CRUSHES.filter((o) => o.talk)) {
+      expect(c.talk).toHaveLength(ROUNDS);
+      const sum = (want: (scores: number[]) => number) => c.talk!.reduce((n, t) => n + want(t.answers.map((a) => a[1])), 0);
+      expect(sum((q) => Math.max(...q))).toBeGreaterThanOrEqual(SUCCESS_SCORE); expect(sum((q) => Math.min(...q))).toBeLessThan(SUCCESS_SCORE); expect(sum(() => 1)).toBeLessThan(SUCCESS_SCORE);
+    }
+  });
+  test('only those who gave a number invite him, and only once', () => {
+    expect(waiting([])).toEqual([]); expect(waiting(['number:reem']).map((c) => c.id)).toEqual(['reem']); expect(waiting(['number:reem', 'outing:reem'])).toEqual([]);
   });
   test('reading someone well wins, cringe loses', () => {
     for (const c of CRUSHES) { expect(ROUNDS * scoreLine(c.likes, c.likes)).toBeGreaterThanOrEqual(SUCCESS_SCORE); expect(ROUNDS * scoreLine('cringe', c.likes)).toBeLessThan(SUCCESS_SCORE); }

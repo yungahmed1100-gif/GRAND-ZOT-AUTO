@@ -26,7 +26,7 @@ export class Knockables {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const t of this.cells.get(`${i + a},${j + b}`) ?? []) if (Math.hypot(t.x - x, t.z - z) < t.r + r && power >= (t.firm ?? 0)) out.push(t);
     return out;
   }
-  private take(t: Loose) { const key = `${Math.floor(t.x / CELL)},${Math.floor(t.z / CELL)}`; this.cells.set(key, (this.cells.get(key) ?? []).filter((o) => o !== t)); t.hide(); if (t.solid) t.solid.gone = true; }
+  private take(t: Loose) { const key = `${Math.floor(t.x / CELL)},${Math.floor(t.z / CELL)}`; this.cells.set(key, (this.cells.get(key) ?? []).filter((o) => o !== t)); t.hide(); t.moved = true; if (t.solid) t.solid.gone = true; }
   /** Sends everything touching the circle away with the speed that hit it. `power` is that speed as felt from a car of ordinary weight. Returns what was hit. */
   hit(x: number, z: number, r: number, vx: number, vz: number, power = Math.hypot(vx, vz)): Loose[] {
     const touched = this.near(x, z, r, power), behind = this.physics ? touched.flatMap((t) => this.near(t.x, t.z, NEIGHBOUR, 0)).filter((t) => !t.firm && !touched.includes(t)) : [];
@@ -41,7 +41,7 @@ export class Knockables {
   }
   /** The nearest thing a man can lift, standing or lying. `inPlace` leaves out what has been moved. */
   closest(x: number, z: number, r: number, inPlace = false): Loose | null {
-    const reachable = this.near(x, z, r, Infinity).filter((t) => t.name && !t.firm), lying = inPlace ? [] : this.flyers.filter((f) => f.thing?.name && Math.hypot(f.mesh.position.x - x, f.mesh.position.z - z) < r).map((f): Loose => ({ ...f.thing!, x: f.mesh.position.x, z: f.mesh.position.z, seat: undefined }));
+    const reachable = this.near(x, z, r, Infinity).filter((t) => t.name && !t.firm && !t.taken), lying = inPlace ? [] : this.flyers.filter((f) => f.thing?.name && Math.hypot(f.mesh.position.x - x, f.mesh.position.z - z) < r).map((f): Loose => ({ ...f.thing!, x: f.mesh.position.x, z: f.mesh.position.z, seat: undefined }));
     return [...reachable, ...lying].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z) || b.place.elements[13] - a.place.elements[13])[0] ?? null;
   }
   /** Takes the nearest liftable thing out of the world; the caller holds its mesh. Whatever stood on it falls. */

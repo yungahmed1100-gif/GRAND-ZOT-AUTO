@@ -19,9 +19,9 @@ export class Dialog {
     return new Promise<void>((resolve) => {
       const next = el('button', 'next', 'كمّل ⏎'), card = el('div', `talk ${self ? 'self' : ''}`, el('h3', '', name), el('p', '', text), next);
       this.mount(card, next); this.onBlip();
-      const done = () => { clearTimeout(arm); removeEventListener('keydown', key); this.unmount(); resolve(); };
-      const key = (e: KeyboardEvent) => { if (['KeyE', 'Enter', 'Space'].includes(e.code) && !e.repeat) { e.preventDefault(); done(); } };
-      next.addEventListener('click', done); const arm = setTimeout(() => addEventListener('keydown', key), KEY_DELAY);
+      const done = () => { clearTimeout(arm); removeEventListener('keydown', key, true); this.unmount(); resolve(); };
+      const key = (e: KeyboardEvent) => { if (['KeyE', 'Enter', 'Space'].includes(e.code) && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); done(); } }; // or the same press would start the talk again
+      next.addEventListener('click', done); const arm = setTimeout(() => addEventListener('keydown', key, true), KEY_DELAY);
     });
   }
   /** Resolves with the chosen index, or -1 when dismissed. */
