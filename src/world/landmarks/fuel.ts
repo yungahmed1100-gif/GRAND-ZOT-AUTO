@@ -14,7 +14,7 @@ const tyre = (): THREE.BufferGeometry => new THREE.TorusGeometry(0.26, 0.1, 8, 1
 
 const WORKSHOP_FORWARD = 2.6;
 
-/** The petrol station and, behind it, the workshop where the Cerato gets faster. */
+/** The petrol station and, behind it, the workshop where the Echo gets faster. */
 export function fuelStation(field: HeightField, world: CollisionWorld, graph: RoadGraph): Site & Lit {
   const x = -717, z = -510, p = graph.snap(x, z), s = new Site(x, z, Math.atan2(p.x - x, p.z - z), field, world), g = s.group, white = standard('#eeeeea', { roughness: 0.45 }), accent = standard('#1f7a48', { roughness: 0.4 }), dark = standard('#1a1c1f', { roughness: 0.55 }), rubber = standard('#141414'), steel = standard('#a7abae', { metalness: 0.8, roughness: 0.35 }), plaster = surface('plaster', '#e6dfd0', 2.4), concrete = surface('plaster', '#b5b0a6', 3), glow = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#f3f7ff', emissiveIntensity: 0.4 });
   g.add(box(18, 0.75, 9.4, white, 0, 5.1, 0), box(18.3, 0.3, 9.7, accent, 0, 5.3, 0), box(21, 0.14, 13, concrete, 0, -0.08, 0));

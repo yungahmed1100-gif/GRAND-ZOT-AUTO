@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-"جراند زوط أوتو": an unofficial GTA-style browser comedy set in the real Birkat Al Mouz, Oman. Haidozo (حيدوزو), a University of Nizwa student, survives a semester in his red Cerato lookalike. Three.js + TypeScript + Vite, no UI framework, no backend.
+"جراند زوط أوتو": an unofficial GTA-style browser comedy set in the real Birkat Al Mouz, Oman. Haidozo (حيدوزو), a University of Nizwa student, survives a semester in his grey 2001 Echo lookalike (الإيكو). Three.js + TypeScript + Vite, no UI framework, no backend.
 
 ## Commands
 
@@ -27,7 +27,7 @@ npm run map                                  # regenerate public/map.json from d
 - Run the `humanizer` skill on every script (dialogue, missions, phone and feed text).
 - All player-facing text is Omani Arabic, RTL, with Arabic-Indic digits (`arabicNumber`).
 - Haidozo wears a dishdasha and kumma. The homies are طناح، عبود الدب، عريس الجنة، جدو، ابو فرح.
-- The Cerato starts slow and is upgraded with earned money. It is a lookalike: no real car branding.
+- The Echo starts slow and is upgraded with earned money. It is a lookalike: no real car branding.
 - Flirting (`rizz.ts`) is light comedy between adults; a refusal must be respected.
 - The house is سكنات النازحون, and places should match their real locations and street views.
 
@@ -53,7 +53,13 @@ npm run map                                  # regenerate public/map.json from d
 
 **Game loop.** `Game.frame` runs physics in fixed steps (`simulate`), then slow systems (`live`), then HUD and render (`present`). An open dialog or menu pauses the first two.
 
-**Driving.** `Driving` (`src/game/driving.ts`) owns whatever Haidozo drives: `game.car` is always the Cerato, `game.ride` is the car in use, which may be borrowed from `world.parked` or from `Traffic`. `roadSpec` lowers grip on sand (`world.tarmac`) and power with damage; borrowing a parked car opens its yard gate; a wreck must still be able to finish every mission. `Knockables` moves the small objects listed in `world.loose`, `Skids` draws tyre marks, and `People` make bystanders jump clear of moving cars, so nobody is ever hit. Missions with passengers accept only the Cerato.
+**Driving.** `Driving` (`src/game/driving.ts`) owns whatever Haidozo drives: `game.car` is always the Echo, `game.ride` is the car in use, which may be borrowed from `world.parked` or from `Traffic`. `roadSpec` lowers grip on sand (`world.tarmac`) and power with damage; borrowing a parked car opens its yard gate; a wreck must still be able to finish every mission. `Knockables` moves the small objects listed in `world.loose`, `Skids` draws tyre marks, and `People` make bystanders jump clear of moving cars, so nobody is ever hit. Missions with passengers accept only the Echo.
+
+**Vehicles.** `src/entities/vehicleKinds.ts` gives each kind (cars, two muscle cars, two motorcycles, two lorries) its size, mass, turning circle, camera and engine voice; every system reads it from there, and `LAYOUT` in `carModel.ts` must match the Blender script. `crash.ts` shares speed by mass. `src/world/specials.ts` parks the rare ones, `state.garage` holds the one won from مازن, and `src/game/haul.ts` has the two delivery jobs.
+
+**Physics.** `src/physics/` is a small Rapier world that exists only around what is moving, loaded after the first screen; without it `Knockables` and falls use simple movement. Things in `world.loose` are instanced until touched, then become bodies (at most 36 at once). `firm` things such as lamp posts fall only above that speed. Cars still drive on `stepCar`, which every mission is tuned to, and only push physics bodies. `Tumbles` handles rag dolls: only the loser of a fight, or Haidozo himself, may fall.
+
+**Arrests.** `Pleading` (`src/game/pleading.ts`) plays the scene where Haidozo says آسف سيدي until the fine shrinks. The rest of the game is paused while `pleading.active`. Bumps from police cars never damage a careful mission's cargo.
 
 **Police.** `Pursuit` (`src/entities/pursuit.ts`) holds the rules of a chase without any cars: five stars, who has seen him and in what, the search area and the fine. `Police` drives the cars: one is always on patrol, more come with each star, and four stars bring roadblocks. Officers need a clear line of sight, and another car, going on foot or new paint makes him hard to recognise. Being chased must never add stars by itself, or `drift-night` cannot be won: check with `npm run playthrough -- drift-night --repeat=9`.
 

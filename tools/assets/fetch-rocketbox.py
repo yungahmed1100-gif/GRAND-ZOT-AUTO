@@ -5,8 +5,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / 'assets-src' / 'rocketbox'
 BASE = 'https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/'
-AVATARS = ['Male_Adult_05', 'Male_Adult_12', 'Male_Adult_15', 'Male_Adult_17', 'Male_Adult_19', 'Male_Adult_21', 'Female_Adult_06', 'Female_Adult_10']
-MOTIONS = ['m_idle_breathe_01', 'm_idle_neutral_01', 'm_walk_neutral', 'm_run_neutral', 'm_gestic_talk_neutral_01', 'm_sit_chair_idle_neutral_01', 'f_idle_breathe_01', 'f_walk_neutral']
+AVATARS = ['Male_Adult_05', 'Male_Adult_12', 'Male_Adult_15', 'Male_Adult_17', 'Male_Adult_19', 'Male_Adult_21', 'Female_Adult_06', 'Female_Adult_10',
+           'Male_Adult_01', 'Male_Adult_08', 'Male_Adult_10', 'Construction_Male_01', 'Construction_Male_03', 'Delivery_Male_01', 'Gardener_Male_01', 'Female_Adult_03', 'Female_Adult_08']
+MOTIONS = ['m_idle_breathe_01', 'm_idle_neutral_01', 'm_walk_neutral', 'm_run_neutral', 'm_gestic_talk_neutral_01', 'm_sit_chair_idle_neutral_01', 'f_idle_breathe_01', 'f_walk_neutral', 'f_gestic_talk_neutral_01', 'f_cell_phone_textmessage', 'm_cell_phone_textmessage', 'f_sit_chair_breathe_01']
 
 def wanted(entry):
     path = entry['path']

@@ -34,6 +34,8 @@ export class CollisionWorld {
     }
   }
 
+  /** Every solid whose cells lie in the square around a point. */
+  within(x: number, z: number, half: number): Set<Solid> { return new Set(this.around(x, z, half)); }
   /** For things that get driven away or knocked over. */
   remove(solid: Solid) { solid.gone = true; }
 

@@ -2,9 +2,9 @@ import { clamp } from '../core/math';
 
 export interface CarState { x: number; z: number; heading: number; vx: number; vz: number; steer: number }
 export interface CarInput { throttle: number; steer: number; handbrake: boolean }
-export interface CarSpec { power: number; topSpeed: number; grip: number; brake: number }
+export interface CarSpec { power: number; topSpeed: number; grip: number; brake: number; /** Metres between the axles: longer turns wider. */ wheelbase?: number; /** 0 to 1: how easily full throttle spins the rear wheels. */ wild?: number }
 
-const GRAVITY = 9.8, WHEELBASE = 2.7, MAX_STEER = 0.58, REVERSE_TOP = 9, ROLLING = 0.35, HANDBRAKE_GRIP = 0.34, SLIDE_GRIP = 0.62, SLIDE_ANGLE = 0.24;
+const GRAVITY = 9.8, WHEELBASE = 2.7, MAX_STEER = 0.58, REVERSE_TOP = 9, ROLLING = 0.35, HANDBRAKE_GRIP = 0.34, SLIDE_GRIP = 0.62, SLIDE_ANGLE = 0.24, SPIN_SPEED = 24;
 
 export const forwardSpeed = (s: CarState) => s.vx * Math.sin(s.heading) + s.vz * Math.cos(s.heading);
 export const sideSpeed = (s: CarState) => s.vx * Math.cos(s.heading) - s.vz * Math.sin(s.heading);
@@ -28,9 +28,10 @@ export function stepCar(s: CarState, input: CarInput, spec: CarSpec, dt: number,
 
   const limit = MAX_STEER / (1 + speed * 0.052), target = input.steer * limit;
   const steer = s.steer + clamp(target - s.steer, -3.2 * dt, 3.2 * dt);
-  const grip = spec.grip * (input.handbrake ? HANDBRAKE_GRIP : slip > SLIDE_ANGLE ? SLIDE_GRIP : 1);
-  const maxYaw = (grip * 3.6 * (input.handbrake ? 3.4 : 1.25)) / Math.max(4, speed);
-  const yawRate = clamp((vf * Math.tan(steer)) / WHEELBASE * (input.handbrake ? 1.5 : 1), -maxYaw, maxYaw);
+  const spinning = (spec.wild ?? 0) * Math.max(0, input.throttle) * clamp(1.15 - speed / SPIN_SPEED, 0, 1) * Math.min(1, Math.abs(steer) * 5);
+  const grip = spec.grip * (1 - spinning * 0.6) * (input.handbrake ? HANDBRAKE_GRIP : slip > SLIDE_ANGLE ? SLIDE_GRIP : 1);
+  const maxYaw = (grip * (1 + spinning * 1.5) * 3.6 * (input.handbrake ? 3.4 : 1.25)) / Math.max(4, speed);
+  const yawRate = clamp((vf * Math.tan(steer)) / (spec.wheelbase ?? WHEELBASE) * (input.handbrake ? 1.5 : 1), -maxYaw, maxYaw);
   const heading = s.heading + yawRate * dt;
 
   // Velocity keeps its world direction while the body turns, which is what makes the car slide.

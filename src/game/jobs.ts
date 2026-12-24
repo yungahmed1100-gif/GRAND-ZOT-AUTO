@@ -5,6 +5,7 @@ import { PLACE_NAMES } from '../world/createWorld';
 import { GOAL_HEIGHT, GOAL_WIDTH, GOALS } from '../world/pitch';
 import { RAMPS } from '../world/ramps';
 import type { Game } from './game';
+import { Haul, HAULS, haulPay, type HaulId } from './haul';
 import type { PlaceId } from './missions';
 import type { Npc } from './people';
 import { newPhotos, PHOTO_PRIZE } from './photoContest';
@@ -12,19 +13,22 @@ import { KICKS, Shootout, TO_WIN, type Kick } from './shootout';
 import { addStat, addUnique, applyReward, bestStat } from './state';
 
 export interface Target { x: number; z: number; name: string }
-export interface Track { id: string; name: string; places: PlaceId[]; pace: number; prize: number }
+export interface Track { id: string; name: string; places: PlaceId[]; pace: number; prize: number; /** Winning it wins the rival's car, once every other race is won. */ key?: true }
 /** Mazen's races all start from the fuel station. */
 export const TRACKS: readonly Track[] = [
   { id: 'campus', name: 'المحطة إلى الجامعة', places: ['gate', 'lecture'], pace: 15, prize: 6 },
   { id: 'old', name: 'المحطة إلى الحصن', places: ['karak', 'castle'], pace: 16, prize: 9 },
   { id: 'jebel', name: 'المحطة إلى طريق الجبل', places: ['bus', 'mountain'], pace: 17.5, prize: 13 },
+  { id: 'key', name: 'سباق المفتاح', places: ['karak', 'castle', 'bus'], pace: 18.5, prize: 5, key: true },
 ];
+/** Mazen only bets his car against somebody who has won all the other races. */
+export const keyReady = (visited: readonly string[]): boolean => TRACKS.every((t) => t.key || visited.includes(`race:${t.id}`));
 export const ENTRY = 2;
 const PICK_UP = 9, WAITING = 100, TAXI_SPEED = 10, TAXI_SLACK = 30, BUMP = 6, SPOT = 11, SEES = 90, IN_PICTURE = 0.6, CLOSE = 14, GOAT_NEAR = 9, WADI_NEAR = 70;
 /** A ride pays by distance, and the tip melts with every bump. */
 export const fare = (metres: number, comfort: number): number => Math.round((1.2 + metres / 550 + (clamp(comfort, 0, 100) / 100) * 1.5) * 10) / 10;
 
-const HAIL = ['من زمان وأنا واقف. حتى ظلي مشى عني.', 'الزيراتو تكسي الحين؟ الله يرحم الذوق.', 'سوق على مهلك، شايل بيض.', 'لا تكلمني، أنا أمثّل إني في تكسي غالي.'];
+const HAIL = ['من زمان وأنا واقف. حتى ظلي مشى عني.', 'الإيكو تكسي الحين؟ الله يرحم الذوق.', 'سوق على مهلك، شايل بيض.', 'لا تكلمني، أنا أمثّل إني في تكسي غالي.'];
 const CHAT = ['هذا الصوت من السيارة ولا منك؟', 'ولد عمي عنده نفس السيارة. باعها وصار سعيد.', 'لف يمين. لا، يميني أنا.', 'أعرف طريق مختصر، بس أنساه كل مرة.', 'المكيف شغّال؟ أها، هذا الشباك.'];
 const THANKS = ['الله يعطيك العافية. ريولي ترجف بس وصلت.', 'خمس نجوم. أربع للسواقة وواحدة للشجاعة.', 'بحكي عيالي عن هذا المشوار.'];
 const KICK_WORDS: Record<Kick, readonly [string, string]> = { goal: ['قووول!', 'والشبك يسأل: موه صار؟'], saved: ['صدّها!', 'والحارس مغمض عيونه أصلًا'], wide: ['برّع!', 'الكرة الحين في مزرعة نخيل'] };
@@ -36,6 +40,7 @@ interface Ride { npc: Npc; from: Vec2; to: Target; metres: number; left: number;
 export class Jobs {
   ride: Ride | null = null;
   shootout: Shootout | null = null;
+  haul: Haul | null = null;
   private track: Track | null = null;
   readonly keeper: Npc;
   /** Shows where the ball will go. */
@@ -45,22 +50,24 @@ export class Jobs {
     const [x, z] = this.onLine(0); this.mark.visible = false; g.addToScene(this.mark);
     this.keeper = g.people.join('keeper', { face: 'calm', outfit: 'kurta', headgear: 'cap', robe: '#3f8f3a', accent: '#f4f2ec', skin: '#a9714f', width: 1.2, beard: 'short' }, x, z, this.goal.shoot + Math.PI);
   }
-  get busy(): boolean { return Boolean(this.ride || this.shootout || this.g.race || this.g.activities.delivery); }
-  get targets(): Target[] | null { const r = this.ride; return r ? [r.aboard ? r.to : { x: r.from[0], z: r.from[1], name: 'الراكب' }] : null; }
+  get busy(): boolean { return Boolean(this.ride || this.haul || this.shootout || this.g.race || this.g.activities.delivery); }
+  get targets(): Target[] | null { if (this.haul) return this.haul.next ? [this.haul.next] : this.vehicles(this.haul.id); const r = this.ride; return r ? [r.aboard ? r.to : { x: r.from[0], z: r.from[1], name: 'الراكب' }] : null; }
   get objective(): string | null {
     if (this.shootout) return `${this.g.input.name('E')} تصوّت. ضربة ${arabicNumber(Math.min(KICKS, this.shootout.results.length + 1))} من ${arabicNumber(KICKS)} · قول: ${arabicNumber(this.shootout.goals)}`;
+    if (this.haul) return this.haul.next ? `${this.haul.id === 'water' ? 'وصّل الماي' : 'وصّل الكرك'}: ${this.haul.next.name} (${arabicNumber(this.haul.at + 1)}/${arabicNumber(this.haul.stops.length)})` : this.haul.id === 'water' ? 'دوّر تنكر ماي' : 'دوّر دباب توصيل';
     if (this.track) return `سباق: ${this.track.name}`;
     return this.ride ? (this.ride.aboard ? `وصّل الراكب: ${this.ride.to.name}` : 'روح خذ الراكب') : null;
   }
-  get left(): number | null { return this.ride?.left ?? null; }
+  get left(): number | null { return this.ride?.left ?? (this.haul?.next ? this.haul.left : null); }
   get meter(): { label: string; value: number } | null {
     if (this.shootout) return { label: 'يسار القول ... يمين القول', value: clamp((1.12 - this.shootout.aim) / 2.24, 0, 1) };
+    if (this.haul?.next) return { label: this.haul.id === 'water' ? 'الماي الباقي' : 'الكرك الباقي', value: this.haul.load / 100 };
     return this.ride?.aboard ? { label: 'راحة الراكب', value: this.ride.comfort / 100 } : null;
   }
 
-  update(dt: number): void { this.drive(dt); this.play(dt); }
+  update(dt: number): void { this.drive(dt); this.carry(dt); this.play(dt); }
   /** Work stops when a mission starts. */
-  drop(): void { if (this.ride && !this.ride.aboard) this.ride.npc.haunt = undefined; this.ride = null; this.track = null; this.endShootout(); }
+  drop(): void { if (this.ride && !this.ride.aboard) this.ride.npc.haunt = undefined; this.ride = null; this.haul = null; this.track = null; this.endShootout(); }
 
   // ---- taxi ----
   startTaxi(): void {
@@ -86,20 +93,52 @@ export class Jobs {
   }
   private chat(r: Ride, dt: number) { if (r.aboard && (r.chatIn -= dt) <= 0) { r.chatIn = 22; this.g.hud.toast('الراكب', pick(CHAT)); } }
   private letOut(r: Ride) { const { g } = this, h = g.ride.state.heading; g.people.stranger(g.player.x + Math.cos(h) * 2.4, g.player.z - Math.sin(h) * 2.4, h); g.audio.door(); }
-  bump(impact: number): void { const r = this.ride; if (r?.aboard && impact > 2.5) r.comfort = Math.max(0, r.comfort - impact * BUMP); }
+  bump(impact: number): void { this.haul?.bump(impact); const r = this.ride; if (r?.aboard && impact > 2.5) r.comfort = Math.max(0, r.comfort - impact * BUMP); }
+
+  // ---- karak by motorcycle, water by lorry ----
+  startHaul(id: HaulId): void {
+    const { g } = this, rules = HAULS[id], { graph } = g.world;
+    if (g.runner.mission || this.busy) { g.hud.toast('مشغول', 'خلّص اللي في يدك أول'); return; }
+    const from = this.vehicles(id)[0]; if (!from) { g.hud.toast(id === 'water' ? 'ما في تنكر فاضي' : 'ما في دباب فاضي', 'جرّب بعد شوي'); return; }
+    const spots = g.world.map.places.filter((p) => /[؀-ۿ]/.test(p.n) && p.k !== 'place_of_worship').map((p) => ({ name: p.n, s: graph.snap(p.x, p.z) })).filter(({ s }) => s.distance < 60 && graph.nodes.some((n) => n.major && dist(n.x, n.z, s.x, s.z) < 40));
+    const stops: Target[] = []; let metres = 0, x = from.x, z = from.z;
+    for (let i = 0; i < rules.stops; i++) {
+      const near = spots.filter(({ name, s }) => { const d = dist(s.x, s.z, x, z); return d > 260 && d < 1100 && !stops.some((t) => t.name === name); }); if (!near.length) break;
+      const { name, s } = pick(near); metres += graph.route([x, z], [s.x, s.z]).reduce((sum, p, k, all) => (k ? sum + dist(...p, ...all[k - 1]) : 0), 0); stops.push({ x: s.x, z: s.z, name }); ({ x, z } = s);
+    }
+    if (!stops.length) { g.hud.toast('ما في طلبات', 'الناس كلها نايمة'); return; }
+    this.haul = new Haul(id, stops, metres); g.hud.toast(id === 'water' ? 'توصيل ماي' : 'كرك بالدباب', id === 'water' ? 'خذ التنكر. البريك القوي يسقي الشارع بدل البيت.' : 'الكرك ورا في الصندوق. كل مطب ينقص كوب.');
+  }
+  /** Lorries or motorcycles that could be taken, nearest first. */
+  private vehicles(id: HaulId): Target[] {
+    const { g } = this, { kind } = HAULS[id], { x, z } = g.player;
+    return [...g.world.parked.filter((p) => p.kind === kind), ...g.driving.standing.filter((c) => c.kind === kind).map((c) => c.state)].map((p) => ({ x: p.x, z: p.z, name: kind === 'tanker' ? 'التنكر' : 'الدباب' })).sort((a, b) => dist(a.x, a.z, x, z) - dist(b.x, b.z, x, z)).slice(0, 1);
+  }
+  private carry(dt: number) {
+    const h = this.haul, { g } = this; if (!h) return;
+    if (!h.next) { if (g.inCar && g.ride.kind === h.rules.kind) { h.begin(); g.audio.blip(); g.hud.toast(h.stops[0].name, h.id === 'water' ? 'الخزان مليان. سوق كأن جدتك راكبة ورا.' : 'الأكواب مرتبة. الحين دورك تخرّبها.'); } return; }
+    h.left -= dt;
+    if (h.left <= 0 || h.load <= 0) { this.haul = null; g.audio.fail(); g.hud.toast(h.load <= 0 ? 'ما بقى شي توصّله' : 'تأخرت', h.load <= 0 ? (h.id === 'water' ? 'الشارع ارتوى. الزبون لا.' : 'الدباب شرب الكرك كله') : 'الزبون طلب من واحد ثاني', 'bad'); return; }
+    if (!g.inCar || g.ride.kind !== h.rules.kind || g.ride.speed > 3 || dist(h.next.x, h.next.z, g.player.x, g.player.z) > PICK_UP + 3) return;
+    h.at++; if (h.next) { g.audio.blip(); g.hud.toast('وصل الطلب', `باقي: ${h.next.name}`); return; }
+    const pay = haulPay(h.metres, h.load, h.rules); this.haul = null; g.audio.fanfare();
+    g.update((s) => addStat(addUnique(applyReward(s, { money: pay, rep: h.load > 70 ? 2 : 1 }), 'visited', `haul:${h.id}`), 'deliveries')); g.hud.toast(`خلصت الطلبات · +${arabicNumber(pay, 1)} ر.ع`, h.load > 70 ? 'ما نقص شي. الزبون شك فيك.' : 'وصل نصه. النص الثاني في الشارع.', 'win');
+  }
 
   // ---- races ----
   async challenge(): Promise<void> {
     const { g } = this;
     if (g.runner.mission || this.busy) { g.hud.toast('مشغول', 'خلّص اللي في يدك أول'); return; }
-    const i = await g.dialog.choose('مازن تيربو', `ترجع؟ حلو، محتاج فلوس بترول. الدخول ${arabicNumber(ENTRY)} ريال.`, TRACKS.map((t) => ({ label: t.name, note: `${arabicNumber(t.prize)} ر.ع`, disabled: g.state.money < ENTRY })));
+    const tracks = TRACKS.filter((t) => !t.key || !g.state.garage.includes('muscle')), ready = keyReady(g.state.visited);
+    const i = await g.dialog.choose('مازن تيربو', `ترجع؟ حلو، محتاج فلوس بترول. الدخول ${arabicNumber(ENTRY)} ريال.`, tracks.map((t) => ({ label: t.name, note: !t.key ? `${arabicNumber(t.prize)} ر.ع` : ready ? 'الفايز ياخذ المتحدّي' : 'افوز بالثلاثة أول', disabled: g.state.money < ENTRY || Boolean(t.key && !ready) })));
     if (i < 0) return;
     if (dist(g.car.state.x, g.car.state.z, g.player.x, g.player.z) > 60) { g.hud.toast('وين السيارة؟', 'مازن ما يسابق المشاة. مرة وحدة وخسر.'); return; }
-    this.track = TRACKS[i]; g.update((s) => applyReward(s, { money: -ENTRY })); g.board(); g.startRace(this.track.places, this.track.pace);
+    this.track = tracks[i]; g.update((s) => applyReward(s, { money: -ENTRY })); g.board(); g.startRace(this.track.places, this.track.pace);
   }
   raceOver(won: boolean): void {
     const { g, track } = this; this.track = null; if (!track) return;
     if (!won) { g.audio.fail(); g.hud.toast('سبقك مازن', 'ويصوّر ستوري الحين', 'bad'); return; }
+    if (track.key) { g.update((s) => addUnique(s, 'garage', 'muscle')); g.driving.keepPrize(); g.hud.announce('المتحدّي صار لك', 'مازن رمى المفتاح وراح يكلم أبوه عن الباص. السيارة عند السكن.', 'win'); }
     g.audio.fanfare(); g.update((s) => addUnique(applyReward(s, { money: track.prize, rep: 3 }), 'visited', `race:${track.id}`)); g.hud.toast(`فزت بالسباق · +${arabicNumber(track.prize)} ر.ع`, 'مازن يقول المكينة كانت راقدة', 'win');
   }
 

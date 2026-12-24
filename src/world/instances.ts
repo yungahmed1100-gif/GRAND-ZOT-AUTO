@@ -1,8 +1,17 @@
 import * as THREE from 'three';
+import type { Solid } from './collision';
 
 export interface Swarm { group: THREE.Group; update(x: number, z: number): void; /** Takes one copy away for good. */ hide(i: number): void }
 /** One small thing that can be knocked over. */
-export interface Loose { x: number; z: number; r: number; geometry: THREE.BufferGeometry; material: THREE.Material; place: THREE.Matrix4; hide(): void }
+export interface Loose { x: number; z: number; r: number; geometry: THREE.BufferGeometry; material: THREE.Material; place: THREE.Matrix4; hide(): void;
+  /** What it feels like to the physics engine; a box unless said otherwise. */
+  shape?: 'box' | 'round' | 'ball' | 'pole';
+  /** Kilograms, when its size gives the wrong idea. */
+  mass?: number;
+  /** Its own colour, when copies differ. */
+  tint?: THREE.Color;
+  /** Stands firm below this speed, in m/s for a car of ordinary weight, and blocks the way with `solid`. */
+  firm?: number; solid?: Solid }
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** Many copies of one small thing, split into ground cells so only the cells within `range` metres are drawn. */

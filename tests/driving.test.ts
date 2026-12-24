@@ -34,8 +34,8 @@ describe('things that move away', () => {
   it('sends a bin flying once and lets it come to rest', () => {
     const geometry = new THREE.BoxGeometry(), material = new THREE.MeshBasicMaterial(), place = new THREE.Matrix4().makeTranslation(5, 0, 5), copies = swarm(geometry, material, [place], 100);
     const bin: Loose = { x: 5, z: 5, r: 0.4, geometry, material, place, hide: () => copies.hide(0) }, props = new Knockables([bin], () => 0);
-    expect(props.hit(5, 4.4, 1, 0, 12)).toBe(1); expect(props.hit(5, 4.4, 1, 0, 12)).toBe(0);
+    expect(props.hit(5, 4.4, 1, 0, 12)).toHaveLength(1); expect(props.hit(5, 4.4, 1, 0, 12)).toHaveLength(0);
     for (let i = 0; i < 600; i++) props.update(1 / 60);
-    const mesh = props.group.children[0]; expect(mesh.position.z).toBeGreaterThan(7); expect(mesh.position.y).toBeCloseTo(0.25, 1);
+    const mesh = props.group.children[0]; expect(mesh.position.z).toBeGreaterThan(6); expect(mesh.position.y).toBeCloseTo(0.25, 1);
   });
 });

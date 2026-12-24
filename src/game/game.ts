@@ -37,12 +37,15 @@ import { Kickabout } from './kickabout';
 import { CALM, shimmer, forecast, holdRain, SKY_NAMES, SKY_NEWS, stepAir, WADI_NEWS, type Air, type Sky } from './weather';
 import { Pipeline } from './pipeline';
 import { Player } from './player';
-import { addStat, addUnique, applyReward, bestStat, newGame, recordMoney, save, type GameState } from './state';
+import { Physics, type Shover } from '../physics/engine';
+import { Tumbles } from './tumble';
+import { Pleading } from './pleading';
+import { addStat, addUnique, applyReward, bestStat, newGame, OWN_PAINT, recordMoney, save, type GameState } from './state';
 
 const HORN_REPLIES = ['سمعناك، والجيران سمعوك بعد!', 'العرس الأسبوع الجاي مو اليوم!', 'روّعت الماعز!', 'هرن هرن، يمكن الشارع يوسع.'] as const;
-const MAX_STEP = 1 / 60, MAX_FRAME = 0.1, HOURS_PER_SECOND = 1 / 60, SPEED_LIMIT = 105, FINES = [5, 5, 8, 12, 18] as const, AUTOSAVE = 12, HORN_HEARD = 16, DETAIL_RANGE = 65, ARRIVED = 14;
+const MAX_STEP = 1 / 60, MAX_FRAME = 0.1, HOURS_PER_SECOND = 1 / 60, SPEED_LIMIT = 105, FINES = [5, 5, 8, 12, 18] as const, AUTOSAVE = 12, HORN_HEARD = 16, HORN_PITCH = 2.3, DETAIL_RANGE = 65, ARRIVED = 14;
 
-const BUSTED = ['سوق بهدوء يا حيدوزو.', 'الشرطي طلب سيلفي مع الزيراتو.', 'قال لك: أعرف أبوك.', 'والرخصة صورتك فيها راقد.'] as const;
+const BUSTED = ['سوق بهدوء يا حيدوزو.', 'الشرطي طلب سيلفي مع الإيكو.', 'قال لك: أعرف أبوك.', 'والرخصة صورتك فيها راقد.'] as const;
 
 export class Game {
   state: GameState = newGame();
@@ -71,7 +74,7 @@ export class Game {
   private waypoint: { x: number; z: number; name: string } | null = null;
   inCar = false;
   /** Haidozo as seen through the windscreen; the walking figure hides while he drives. */
-  private readonly driver = new Character(HAIDOZO);
+  readonly driver = new Character(HAIDOZO);
   time = 0;
   private playing = false;
   private readonly scene = new THREE.Scene();
@@ -85,6 +88,9 @@ export class Game {
   private readonly mapView: MapView;
   private readonly menu: PauseMenu;
   readonly drift = new DriftMeter();
+  readonly tumbles: Tumbles;
+  readonly pleading: Pleading;
+  private physics: Physics | null = null;
   /** A race being driven right now. */
   race: Race | null = null;
   readonly jobs: Jobs;
@@ -107,12 +113,13 @@ export class Game {
     this.world = createWorld(map, this.scene);
     const { field, collision, graph, home, free } = this.world;
     this.player = new Player(field, collision); this.player.teleport(...home.spawn, home.facing);
-    this.car = new Car({ color: '#b5121f', plate: '٧٧ ح ز', rims: this.state.rims }, ...home.carSpot, home.carHeading, field, collision, true);
-    this.driver.pose = 'sit'; this.driver.root.visible = false; this.car.model.seat().add(this.driver.root);
+    this.car = new Car({ color: OWN_PAINT, kind: 'echo', plate: '٧٧ ح ز', rims: this.state.rims }, ...home.carSpot, home.carHeading, field, collision, true);
+    this.driver.root.visible = false; this.driver.ride(false); this.car.model.seat().add(this.driver.root);
     this.people = new People(this.world); this.police = new Police(graph, field, collision); this.traffic = new Traffic(graph, field, collision);
     this.missionSpot = home.spots[3];
     this.scene.add(this.player.body.root, this.car.model.root, this.people.group, this.police.group, this.traffic.group, this.effects.group);
-    this.phone = new Phone(this); this.brawl = new Brawl(this); this.driving = new Driving(this); this.scene.add(this.driving.skids.mesh, this.driving.props.group);
+    this.tumbles = new Tumbles((x, z) => field.at(x, z));
+    this.phone = new Phone(this); this.brawl = new Brawl(this); this.pleading = new Pleading(this); this.driving = new Driving(this); this.scene.add(this.driving.skids.mesh, this.driving.props.group);
     this.goats = new Goats(this.world); this.kickabout = new Kickabout(this.world); this.soundscape = new Soundscape(this); this.scene.add(this.goats.group, this.kickabout.ball);
     this.makeDallahs(free);
     this.chase = new ChaseCamera(camera, field, collision); this.chase.snap(...home.spawn, home.facing + Math.PI);
@@ -137,13 +144,22 @@ export class Game {
   get ride() { return this.driving.ride; }
 
   begin(state: GameState) {
-    this.state = state; this.playing = true; this.hud.root.hidden = false; this.car.model.setRims(state.rims); this.car.model.setPaint(state.paint); this.hostel.show(state.hostel);
+    this.state = state; this.playing = true; this.hud.root.hidden = false; this.car.model.setRims(state.rims); this.car.model.setPaint(state.paint); this.hostel.show(state.hostel); if (state.garage.includes('muscle')) this.driving.keepPrize();
     this.dallahs.forEach((d, i) => { d.mesh.visible = !state.dallahs.includes(i); });
     this.chase.snap(this.player.x, this.player.z, this.world.home.facing + Math.PI);
     this.audio.start();
     if (state.mission === 0) void this.startMission();
   }
-  run() { this.renderer.setAnimationLoop((t) => { const gap = (t - this.last) / 1000 || 0, dt = Math.min(MAX_FRAME, gap); this.last = t; if (this.renderScale.sample(gap)) this.resize(); this.frame(dt); }); }
+  run() { void this.loadPhysics(); this.renderer.setAnimationLoop((t) => { const gap = (t - this.last) / 1000 || 0, dt = Math.min(MAX_FRAME, gap); this.last = t; if (this.renderScale.sample(gap)) this.resize(); this.frame(dt); }); }
+
+  /** Real physics arrives once the first screen is up; everything works without it too. */
+  async loadPhysics() { this.physics = await Physics.load(this.world.field, this.world.collision); this.driving.props.physics = this.physics; this.tumbles.physics = this.physics; }
+  /** Things that fall, roll and get shoved about. */
+  tumbleOn(dt: number, cars: readonly Car[] = [...new Set([this.ride, ...this.driving.standing]), ...this.police.active, ...this.traffic.drivers.map((d) => d.car)]) {
+    const y = (x: number, z: number) => this.world.field.at(x, z), shovers: Shover[] = cars.filter((c) => c.model.root.visible).map((c) => ({ key: c, circles: c.footprint, y: y(c.state.x, c.state.z) + c.lift, height: c.body.mass > 5 ? 2.4 : 1.1 }));
+    if (!this.inCar && !this.player.down) shovers.push({ key: this.player, circles: [{ x: this.player.x, z: this.player.z, r: 0.28 }], y: y(this.player.x, this.player.z) + this.player.lift, height: 1.5 });
+    this.physics?.step(dt, this.player.x, this.player.z, shovers); this.tumbles.update(dt);
+  }
 
   /** The single place where progress changes; it also hands out achievements. */
   update(change: (s: GameState) => GameState) {
@@ -174,9 +190,9 @@ export class Game {
   }
   /** Tells the running mission about a fight, a photo or a race. */
   happened(e: Happening) { this.runner.happened(e, { x: this.player.x, z: this.player.z, at: (p) => this.world.places[p] }); }
-  /** Puts him behind the Cerato's wheel. */
+  /** Puts him behind the Echo's wheel. */
   board() { if (!this.inCar) { this.driving.reset(); this.inCar = true; this.player.body.root.visible = false; this.player.x = this.car.state.x; this.player.z = this.car.state.z; this.audio.door(); } }
-  startRace(places: readonly PlaceId[], pace: number) { this.stopRace(); this.race = new Race(this, places.map((p) => [...this.world.places[p]] as Vec2), pace); this.routeClock = 0; this.audio.horn(); }
+  startRace(places: readonly PlaceId[], pace: number) { this.stopRace(); this.race = new Race(this, places.map((p) => [...this.world.places[p]] as Vec2), pace, { color: '#e2a615', kind: this.state.garage.includes('muscle') ? 'van' : 'muscle' }); this.routeClock = 0; this.audio.horn(); }
   stopRace() { this.race?.end(); this.race = null; }
   private onComplete(m: Mission) {
     this.people.sendHome(); this.audio.fanfare(); this.phone.film('mission');
@@ -189,39 +205,41 @@ export class Game {
     const i = await this.dialog.choose(m.title, reason, [{ label: 'عيدها من البداية' }, { label: 'خلّيها بعدين' }], false);
     if (i === 0) { this.goHome(); void this.startMission(); }
   }
-  private onBusted(stars: number) {
-    const fine = FINES[Math.max(0, stars - 1)]; this.audio.fail(); this.update((s) => addStat(applyReward(s, { money: -fine, rep: -2 }), 'fines'));
-    this.hud.toast('مخالفة مرورية', `-${arabicNumber(fine)} ر.ع. ${BUSTED[Math.floor(Math.random() * BUSTED.length)]}`, 'bad'); if (this.runner.step?.type === 'chase') this.runner.fail('busted');
+  private async onBusted(stars: number) {
+    const fine = FINES[Math.max(0, stars - 1)], due = await this.pleading.beg(fine); this.audio.fail(); this.update((s) => addStat(applyReward(s, { money: -due, rep: -2 }), 'fines'));
+    this.hud.toast('مخالفة مرورية', `-${arabicNumber(due)} ر.ع. ${BUSTED[Math.floor(Math.random() * BUSTED.length)]}`, 'bad'); if (this.runner.step?.type === 'chase') this.runner.fail('busted');
   }
   goHome() {
-    const { home } = this.world; this.inCar = false; this.driving.reset(); this.player.body.root.visible = true; this.police.clear();
+    const { home } = this.world; this.inCar = false; this.driving.reset(); this.player.body.root.visible = true; this.police.clear(); if (this.driving.prize) this.driving.keepPrize();
     this.player.teleport(...home.spawn, home.facing); this.car.state = { x: home.carSpot[0], z: home.carSpot[1], heading: home.carHeading, vx: 0, vz: 0, steer: 0 }; this.chase.snap(...home.spawn, home.facing + Math.PI);
   }
 
   // ---- frame ----
   frame(dt: number) {
     this.input.poll(this.inCar);
-    const paused = !this.playing || this.menu.open || this.dialog.open || this.phone.open;
+    const paused = !this.playing || this.menu.open || this.dialog.open || this.phone.open || this.pleading.active;
     this.time += dt;
     if (this.playing) this.keys();
     const step = paused ? 0 : dt;
     for (let left = step; left > 1e-6; left -= MAX_STEP) this.simulate(Math.min(left, MAX_STEP));
     const night = this.sky.night, at = this.inCar ? this.ride.state : this.player;
-    this.player.body.root.visible = !this.inCar; this.driver.root.visible = this.inCar && !this.driving.borrowed; if (this.inCar) this.driver.animate(0, step);
+    this.player.body.root.visible = !this.inCar; this.driver.root.visible = this.inCar && (this.ride.model.showsDriver ?? !this.driving.borrowed); if (this.inCar) this.driver.animate(0, step);
+    if (step) this.tumbleOn(step);
     this.driving.place(step, night, this.input.down('KeyS', 'ArrowDown', 'Space'));
     this.player.place(step);
-    const cars = [...new Set([this.ride, ...this.driving.standing]), ...this.police.active, ...(this.race ? [this.race.car] : [])], solid = cars.map((c) => ({ x: c.state.x, z: c.state.z, r: 1.2 }));
+    const cars = [...new Set([this.ride, ...this.driving.standing]), ...this.police.active, ...(this.race ? [this.race.car] : [])], solid = cars.flatMap((c) => c.footprint);
     for (const c of [...cars, ...this.traffic.drivers.map((d) => d.car)]) c.model.simplify?.(dist(c.state.x, c.state.z, at.x, at.z) > DETAIL_RANGE);
     this.traffic.update(step, night, at, this.inCar ? solid : [...solid, { x: this.player.x, z: this.player.z, r: 0.5 }]);
     const riding = new Set<string>(this.runner.mission?.passengers && this.inCar && !this.isAwaitingPickup() ? this.runner.mission.passengers : []); if (this.race) riding.add('racer');
-    const movers = [...cars, ...this.traffic.drivers.map((d) => d.car)].map((c) => c.state);
+    const movers = [...cars, ...this.traffic.drivers.map((d) => d.car)].map((c) => ({ ...c.state, long: Math.max(0, c.body.half - 2.4), wide: Math.max(0, c.body.width - 0.98) }));
     this.people.update(step, this.player, riding, movers); if (step) this.townLife(step, movers);
     if (step) this.live(step);
     if (!this.playing) { const a = this.time * 0.04; this.chase.yaw = this.world.home.facing + Math.PI + Math.sin(a) * 0.5; }
-    this.chase.update(dt, { x: at.x, z: at.z, heading: this.inCar ? this.ride.state.heading : this.player.heading, speed: this.inCar ? this.ride.speed : this.player.speed, inCar: this.inCar || !this.playing, lookX: paused ? 0 : this.input.lookX, lookY: paused ? 0 : this.input.lookY, zoom: paused ? 0 : this.input.zoom });
+    this.chase.update(dt, { x: at.x, z: at.z, heading: this.inCar ? this.ride.state.heading : this.player.heading, speed: this.inCar ? this.ride.speed : this.player.speed, inCar: this.inCar || !this.playing, seat: this.inCar ? this.ride.body.camera : undefined, lookX: paused ? 0 : this.input.lookX, lookY: paused ? 0 : this.input.lookY, zoom: paused ? 0 : this.input.zoom });
+    this.pleading.frame(dt);
     const y = this.world.field.at(at.x, at.z);
     this.sky.update(this.playing ? this.state.hour : 17.35, at.x, y, at.z, this.air); this.world.weathering.update(this.air, this.time, this.sky.night); PEOPLE_TIME.value = this.time; this.world.birds.update(this.time, at.x, at.z, this.sky.night, Math.max(this.air.rain, this.air.dust)); this.pipeline.heat = shimmer(this.playing ? this.state.hour : 17.35, this.air); this.world.setNight(this.sky.night); this.world.focus(at.x, at.z);
-    const said = this.audio.update(dt, { around: this.playing ? this.soundscape.read(dt) : null, inCar: this.inCar && !paused, speed: this.ride.speed, throttle: this.throttle(), slip: this.ride.slip, siren: this.police.stars > 0 && !this.police.pursuit.searching && !paused, time: this.time });
+    const said = this.audio.update(dt, { around: this.playing ? this.soundscape.read(dt) : null, inCar: this.inCar && !paused, speed: this.ride.speed, throttle: this.throttle(), slip: this.ride.slip, siren: this.police.stars > 0 && !this.police.pursuit.searching && !paused, time: this.time, voice: this.ride.body.voice });
     if (said) this.hud.toast(this.audio.radio?.current?.name ?? '', said);
     this.present(step);
     this.pipeline.render(dt); this.phone.afterRender(this.renderer.domElement); this.input.endFrame();
@@ -237,14 +255,14 @@ export class Game {
     if (this.menu.open) return;
     if (this.phone.shooting) { if (i.hit('KeyP')) this.phone.aim(false); else if (i.hit('KeyE') || i.hit('Mouse0')) this.phone.shoot(); return; }
     if (i.hit('KeyP') && !this.brawl.active) { this.phone.view.show(); return; }
-    if (i.hit('KeyF') && !this.race && !this.jobs.shootout) this.driving.toggle();
+    if (i.hit('KeyF') && !this.player.down && !this.race && !this.jobs.shootout) this.driving.toggle();
     if (i.hit('KeyH')) this.honk();
     if (i.hit('KeyR') && this.inCar) { this.hud.toast(this.audio.radio?.turn()?.name ?? 'الراديو مسكّر'); }
     if (i.hit('KeyT') && !this.inCar) { const p = this.world.graph.snap(this.player.x, this.player.z); if (p.distance < 80) this.car.state = { x: p.x, z: p.z, heading: p.heading, vx: 0, vz: 0, steer: 0 }; else this.hud.toast('بعيد عن الشارع', 'قرّب من الشارع أول'); }
     if (i.hit('KeyE') && !this.inCar && !this.brawl.active && !this.jobs.shootout) void this.activities.spots()[0]?.run();
   }
   private honk() {
-    const { x, z } = this.player; this.audio.horn();
+    const { x, z } = this.player; this.audio.horn(this.inCar ? HORN_PITCH / this.ride.body.half : 1);
     if (this.people.startle(x, z, HORN_HEARD) && Math.random() < 0.5) this.hud.toast('واحد في الشارع', HORN_REPLIES[Math.floor(Math.random() * HORN_REPLIES.length)]);
     if (this.goats.nearest(x, z) < HORN_HEARD) setTimeout(() => this.audio.bleat(), 700);
   }
@@ -260,9 +278,10 @@ export class Game {
     const i = this.input, side = i.axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']);
     this.driving.settle(dt);
     if (this.inCar) { this.driving.simulate(dt, this.throttle(), side); return; }
-    if (this.jobs.shootout) return;
+    if (this.jobs.shootout || this.player.down) return;
     this.player.move(dt, side, this.throttle(), this.chase.yaw, i.down('ShiftLeft', 'ShiftRight'), i.down('Space'));
-    for (const c of [...this.driving.standing, ...this.traffic.drivers.map((d) => d.car)]) for (const o of [1.2, 0, -1.2]) this.player.pushFrom(c.state.x + Math.sin(c.state.heading) * o, c.state.z + Math.cos(c.state.heading) * o, 1.25);
+    if (this.player.speed > 0.5) { const { x, z, heading, speed } = this.player, vx = Math.sin(heading) * speed, vz = Math.cos(heading) * speed; this.driving.props.nudge(x, z, vx, vz); this.driving.props.disturb(x, z, 0.1, vx, vz); }
+    for (const c of [...this.driving.standing, ...this.traffic.drivers.map((d) => d.car)]) for (const o of c.footprint) this.player.pushFrom(o.x, o.z, o.r + 0.27);
   }
 
   /** Slow-moving systems: clock, police, missions, collectibles, autosave. */
@@ -273,7 +292,7 @@ export class Game {
     const stars = this.police.stars, vehicle = this.inCar ? this.ride : null;
     const event = this.police.update(dt, this.sky.night, this.time, { x: this.player.x, z: this.player.z, speed: vehicle ? vehicle.speed : this.player.speed, vehicle }, vehicle?.state);
     if (event) this.phone.film(event === 'busted' ? 'busted' : 'escape');
-    if (event === 'busted') this.onBusted(stars);
+    if (event === 'busted') { void this.onBusted(stars); return; }
     if (event === 'escaped') { this.update((s) => { const next = addStat(s, 'escapes'); return stars > 3 ? addUnique(next, 'visited', 'escape-4') : next; }); this.hud.toast('ضيّعتهم!', stars > 3 ? 'أربع نجوم وطلعت منها. لا تعيدها.' : 'اختفيت بين النخيل', 'win'); }
     this.brawl.update(dt);
     if (this.waypoint && dist(this.waypoint.x, this.waypoint.z, this.player.x, this.player.z) < ARRIVED) { this.hud.toast('وصلت', this.waypoint.name); this.waypoint = null; }
@@ -303,7 +322,7 @@ export class Game {
     const targets = this.playing ? this.targets() : [], r = this.runner, step = r.step, delivery = this.activities.delivery;
     this.effects.update(dt, this.time, targets.map((t) => ({ x: t.x, y: this.world.field.at(t.x, t.z), z: t.z, color: r.mission || delivery || this.jobs.busy ? '#ff4f8b' : '#ffb469' })));
     if (!this.playing) return;
-    const spot = this.inCar || this.dialog.open || this.brawl.active || this.jobs.shootout ? undefined : this.activities.spots()[0], nearCar = this.inCar || this.jobs.shootout ? null : this.driving.nearest();
+    const spot = this.inCar || this.pleading.active || this.dialog.open || this.brawl.active || this.jobs.shootout ? undefined : this.activities.spots()[0], nearCar = this.inCar || this.pleading.active || this.jobs.shootout ? null : this.driving.nearest();
     const objective = delivery ? `وصّل الكرك: ${delivery.name}` : this.jobs.objective ?? (step && 'text' in step ? step.text + (step.type === 'tour' ? ` (باقي ${arabicNumber(r.remaining.length)})` : '') : null);
     this.hud.render({
       state: this.state, sky: SKY_NAMES[this.skyNow], stars: this.police.stars, kmh: this.inCar ? this.ride.kmh : null, objective, subtitle: null, timeLeft: delivery?.left ?? this.jobs.left ?? r.timeLeft, drift: this.drift.current, hidden: this.police.pursuit.searching ? this.police.pursuit.cooled : null, fight: this.brawl.bout ? { name: this.brawl.bout.name, you: this.brawl.bout.fight.playerHealth, foe: this.brawl.bout.fight.foeHealth } : null,

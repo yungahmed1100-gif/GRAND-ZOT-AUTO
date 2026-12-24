@@ -87,7 +87,7 @@ async function play({ id, maxSeconds }) {
     else if (s?.type === 'earn') { const d = g.activities.delivery, k = g.world.places.karak; if (d) driveTo(d.x, d.z); else if (dist(k[0] - g.player.x, k[1] - g.player.z) < 12) g.activities.startDelivery(); else driveTo(...k); }
     else if (s?.type === 'drift') { const v = g.car.speed; if (v < 13 && !(g.car.slip > 0.2 && v > 7)) press('KeyW'); else press('KeyW', 'KeyA', 'Space'); if (v < 0.7 && (stuck += DT) > 2) { const p = g.world.graph.snap(-160, -78); g.car.state = { ...p, vx: 0, vz: 0, steer: 0 }; stuck = 0; } }
     else if (s?.type === 'chase') { const goals = ['castle', 'fuel', 'mountain', 'home'].map((p) => g.world.places[p]); if (dist(goals[chaseGoal % 4][0] - g.player.x, goals[chaseGoal % 4][1] - g.player.z) < 40) chaseGoal++; driveTo(...goals[chaseGoal % 4], false); }
-    const damage = g.runner.damage; g.frame(DT); clock += DT; if (g.runner.damage > damage + 1) log(`hit ${Math.round(g.runner.damage - damage)}%`);
+    const damage = g.runner.damage; g.frame(DT); clock += DT; if (g.runner.damage > damage + 1) log(`hit ${Math.round(g.runner.damage - damage)}% ${[...g.traffic.drivers.map((d) => ['traffic', d.car]), ...g.police.active.map((c) => ['police', c]), ...g.driving.standing.filter((c) => c !== g.ride).map((c) => ['standing', c])].filter(([, c]) => Math.hypot(c.state.x - g.ride.state.x, c.state.z - g.ride.state.z) < 9).map(([n, c]) => `${n} ${c.kind} ${c.speed.toFixed(0)}m/s`).join(' ') || 'wall'} own ${g.ride.speed.toFixed(0)}`);
     if (i % 200 === 0) await new Promise((r) => setTimeout(r));
   }
   if (!outcome) { note(); outcome = 'gave up'; }

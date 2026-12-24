@@ -6,12 +6,14 @@ import type { RoadGraph } from '../world/roadGraph';
 import { Car } from './car';
 import { hasLineOfSight, MAX_STARS, Pursuit, type PursuitEvent, type Suspect } from './pursuit';
 
-/** Two stars must stay slower than the un-upgraded Cerato (33 m/s), or the drift mission cannot be won. */
+/** Two stars must stay slower than the un-upgraded Echo (33 m/s), or the drift mission cannot be won. */
 const BASE_SPEED = 19, SPEED_PER_STAR = 2.5, SEARCH_SPEED = 13, PATROL_SPEED = 9;
 const DIRECT_RANGE = 45, TOO_FAR = 420, LOOK_EVERY = 0.2, EYE = 1.4, STUCK_TIME = 4;
 const BLOCK_STARS = 4, BLOCK_CARS = 2, BLOCK_NEAR = 110, BLOCK_FAR = 210, BLOCK_PAUSE = 18, BLOCK_GAP = 2.7;
 interface Unit { car: Car; route: Vec2[]; think: number; stuck: number; goal: Vec2 | null }
 
+/** How much room a patrol leaves an innocent driver, in metres. */
+const POLITE = 16;
 /** Traffic police: they chase, search and fine, never fight. One car is always on patrol. */
 export class Police {
   readonly group = new THREE.Group();
@@ -68,7 +70,7 @@ export class Police {
     const at = u.car.state, chasing = this.stars > 0 && !this.pursuit.searching, goal = this.goalOf(u, s), d = dist(at.x, at.z, ...goal);
     if ((u.think -= dt) <= 0) { u.think = 1.2 + i * 0.3; u.route = chasing && d < DIRECT_RANGE ? [] : this.graph.route([at.x, at.z], goal).slice(1); }
     while (u.route.length && dist(at.x, at.z, ...u.route[0]) < 9) u.route.shift();
-    const [gx, gz] = u.route[0] ?? goal, turn = wrapAngle(Math.atan2(gx - at.x, gz - at.z) - at.heading), arriving = chasing && d < 9 && s.speed < 4;
+    const [gx, gz] = u.route[0] ?? goal, turn = wrapAngle(Math.atan2(gx - at.x, gz - at.z) - at.heading), dx = s.x - at.x, dz = s.z - at.z, close = Math.hypot(dx, dz) < POLITE && Math.sin(at.heading) * dx + Math.cos(at.heading) * dz > 0, arriving = (chasing && d < 9 && s.speed < 4) || (!this.stars && close); // on patrol they give way
     const pace = chasing ? BASE_SPEED + this.stars * SPEED_PER_STAR : this.stars ? SEARCH_SPEED : PATROL_SPEED;
     const cruise = arriving ? 0 : pace * clamp(1.05 - Math.abs(turn) * 0.75, 0.25, 1), v = u.car.speed + (cruise - u.car.speed) * damp(arriving ? 5 : 1.3, dt);
     u.car.drive({ throttle: arriving ? (u.car.speed > 0.5 ? -1 : 0) : u.car.speed < v ? 1 : -0.5, steer: clamp(turn * 1.8, -1, 1), handbrake: false }, { power: 8.5, topSpeed: Math.max(5, cruise), grip: 9, brake: 14 }, dt);

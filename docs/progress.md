@@ -23,7 +23,7 @@ So accuracy and real street objects come first, right after the frame rate.
 - Bait Al Redidah was rebuilt to its true plan, with the gate facing south. The mission stop beside it did not move.
 - Roadside boards carry invented jokes. No real shop names, people, plates or phone numbers from Street View are used.
 - Damage weakens the car only slightly, and the homies patch it up before each mission, so a wreck can never block the story.
-- Missions with passengers accept only the Cerato.
+- Missions with passengers accept only the Echo.
 - The workshop moved 2.6 m forward: its back wall stood on the road and trapped cars.
 - Rain is promised once, on day 2 at 16:00, and is rare after that. Wet roads take away 16% of the grip, so rain waits until a mission is over.
 - The karak crowd thins out around sunset, with no message about it.
@@ -35,3 +35,12 @@ So accuracy and real street objects come first, right after the frame rate.
 - `drift-night` is won by the bot in about half its attempts (14 of 27; before the police rebuild 14 of 47).
 - The shops view is at about 2.97M of 3.2M triangles, and karak has needed up to 893 of 900 draw calls: new geometry there must be light.
 - 10 of 979 parked cars still cannot reach a road, all of them far from the story.
+
+## 24 December 2026, afternoon
+
+- Main car is now a grey 2001 Echo lookalike, called الإيكو. Red cars in old saves turn grey; other colours stay.
+- Two muscle cars, two motorcycles, a water tanker and a tipper: parked in town, rare in traffic. One muscle car can be won from مازن.
+- Two jobs: karak by motorcycle, water by tanker.
+- Real physics (Rapier) for objects, lamp posts, bumpers, bonnets and falls.
+- Arrests: Haidozo apologises, cries, salutes or faints to lower the fine.
+- Patrols without a reason to chase now give way, because they used to ram the groom.

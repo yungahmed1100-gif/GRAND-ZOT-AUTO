@@ -74,6 +74,8 @@ export class Phone {
     if (effect === 'job') { if (g.runner.mission || g.jobs.busy) g.hud.toast('مشغول', 'خلّص اللي في يدك أول'); else g.activities.startDelivery(); }
     if (effect === 'mission') { if (g.runner.mission) g.hud.toast('أنت فيها الحين', 'تابع الخط على الخريطة'); else g.guideTo({ x: g.missionSpot[0], z: g.missionSpot[1], name: 'مهمة' }); }
     if (effect === 'taxi') g.jobs.startTaxi();
+    if (effect === 'haulKarak') g.jobs.startHaul('karak');
+    if (effect === 'haulWater') g.jobs.startHaul('water');
     if (effect === 'photo') { const place = nextPhoto(g.state)?.place; if (place) this.guide(place); }
     if (effect === 'tow') this.tow();
   }
@@ -81,11 +83,11 @@ export class Phone {
     const { g } = this, p = g.world.graph.snap(g.player.x, g.player.z);
     if (g.inCar && !g.driving.borrowed) { g.hud.toast('طناح مستغرب', 'أنت راكبها يا حيدوزو'); return; }
     if (p.distance > CALL_RANGE) { g.hud.toast('بعيد عن الشارع', 'قرّب من الشارع وطناح بيوصلها'); return; }
-    g.car.state = { x: p.x + Math.sin(p.heading) * PARKED_AHEAD, z: p.z + Math.cos(p.heading) * PARKED_AHEAD, heading: p.heading, vx: 0, vz: 0, steer: 0 }; g.hud.toast('وصلت الزيراتو', 'والمقعد مرجوع لورا للآخر', 'win');
+    g.car.state = { x: p.x + Math.sin(p.heading) * PARKED_AHEAD, z: p.z + Math.cos(p.heading) * PARKED_AHEAD, heading: p.heading, vx: 0, vz: 0, steer: 0 }; g.hud.toast('وصلت الإيكو', 'والمقعد مرجوع لورا للآخر', 'win');
   }
   private tow() {
     const { g } = this, cost = 4; if (g.car.damage + g.car.dirt < 1) { g.hud.toast('ما فيها شي', 'الأسطى زعل، كان يبغى الشغل'); return; }
     if (g.state.money < cost) { g.hud.toast('رصيدك ما يكفي', 'الأسطى ما يقبل الدفع بالوعود', 'bad'); return; }
-    g.car.repair(); g.update((s) => applyReward(s, { money: -cost })); g.hud.toast('تصلحت الزيراتو', 'أربعة ريال، ريال منهم مشوار', 'win');
+    g.car.repair(); g.update((s) => applyReward(s, { money: -cost })); g.hud.toast('تصلحت الإيكو', 'أربعة ريال، ريال منهم مشوار', 'win');
   }
 }

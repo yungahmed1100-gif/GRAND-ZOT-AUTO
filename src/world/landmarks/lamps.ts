@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { closestOnSegment, type Vec2 } from '../../core/math';
 import type { CollisionWorld } from '../collision';
 import type { HeightField } from '../heightField';
-import { swarm } from '../instances';
+import { swarm, type Loose } from '../instances';
 import { standard } from '../kit';
 import type { MapData } from '../mapData';
 import { inGateway } from '../plots';
@@ -25,6 +25,8 @@ const ASIDE = [0, 3.6, -3.6, 5.4, -5.4] as const;
 export const poleSpot = (map: MapData, x: number, z: number, dx: number, dz: number, free: (x: number, z: number) => boolean): Vec2 | undefined =>
   ASIDE.map((a): Vec2 => [x + dx * a, z + dz * a]).find(([a, b]) => free(a, b) && !map.plots.some((p) => inGateway(p, a, b)));
 
+/** Metres per second at which an ordinary car brings a lamp post down. */
+const LAMP_FALLS = 11;
 const POOL = 7.5, POOL_AHEAD = 2.4, POOL_LIFT = 0.17, POOL_GLOW = 0.62;
 /** The light a lamp throws on the ground: a soft disc laid along the slope, so the scene needs no extra lights. */
 function pools(lights: readonly THREE.Matrix4[], field: HeightField) {
@@ -42,7 +44,7 @@ function pools(lights: readonly THREE.Matrix4[], field: HeightField) {
 
 /** Street lamps along the main road and one side of every side street. */
 export function streetLamps(map: MapData, field: HeightField, world: CollisionWorld) {
-  const lights: THREE.Matrix4[] = [], q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+  const solids: ReturnType<CollisionWorld['addCircle']>[] = [], lights: THREE.Matrix4[] = [], q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
   for (const r of map.roads) {
     if (r.k !== 'primary') continue;
     let left = 10;
@@ -54,7 +56,7 @@ export function streetLamps(map: MapData, field: HeightField, world: CollisionWo
         const [x, z] = spot;
         q.setFromAxisAngle(up, Math.atan2(-dz, dx));
         lights.push(new THREE.Matrix4().compose(new THREE.Vector3(x, field.at(x, z), z), q, one));
-        world.addCircle(x, z, 0.2);
+        solids.push(world.addCircle(x, z, 0.2));
       }
       left -= len;
     }
@@ -69,7 +71,7 @@ export function streetLamps(map: MapData, field: HeightField, world: CollisionWo
         const spot = poleSpot(map, ax + dx * left - dz * 1.9, az + dz * left + dx * 1.9, dx, dz, (x, z) => !world.resolve(x, z, 0.4).hit);
         if (!spot) continue;
         const [x, z] = spot;
-        lights.push(new THREE.Matrix4().compose(new THREE.Vector3(x, field.at(x, z), z), q.setFromAxisAngle(up, Math.atan2(dz, -dx)), one)); world.addCircle(x, z, 0.2);
+        lights.push(new THREE.Matrix4().compose(new THREE.Vector3(x, field.at(x, z), z), q.setFromAxisAngle(up, Math.atan2(dz, -dx)), one)); solids.push(world.addCircle(x, z, 0.2));
       }
       left -= len;
     }
@@ -77,6 +79,7 @@ export function streetLamps(map: MapData, field: HeightField, world: CollisionWo
   const group = new THREE.Group();
   const steel = standard('#9a9da0', { metalness: 0.5, roughness: 0.5 }), lamp = new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#ffd08a', emissiveIntensity: 0 });
   const shape = lampGeometry(), posts = swarm(shape.pole, steel, lights, 420, { cell: 160, shadow: true }), lenses = swarm(shape.lens, lamp, lights, 900, { cell: 320 }); const discs = pools(lights, field); group.add(posts.group, lenses.group, discs.group);
-  return { group, setNight(n: number) { lamp.emissiveIntensity = n * 6; discs.setNight(n); }, update: (x: number, z: number) => { posts.update(x, z); lenses.update(x, z); discs.update(x, z); } };
+  const loose: Loose[] = lights.map((place, i) => ({ x: place.elements[12], z: place.elements[14], r: 0.25, geometry: shape.pole, material: steel, place, shape: 'pole', mass: 110, firm: LAMP_FALLS, solid: solids[i], hide() { posts.hide(i); lenses.hide(i); discs.hide(i); } }));
+  return { group, loose, setNight(n: number) { lamp.emissiveIntensity = n * 6; discs.setNight(n); }, update: (x: number, z: number) => { posts.update(x, z); lenses.update(x, z); discs.update(x, z); } };
 }
 

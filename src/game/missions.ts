@@ -25,7 +25,7 @@ export interface Mission { id: string; title: string; from: SpeakerId; brief: st
 
 export const MISSIONS: Mission[] = [
   { id: 'wake-up', title: 'قوم يا حيدوزو!', from: 'tannah', brief: 'المحاضرة الساعة ٨ والدكتور صارم ما يرحم.', startHour: 7.5, reward: { money: 3, gpa: 0.1, rep: 3 }, steps: [
-    { type: 'say', lines: [['tannah', 'حيدوزو! قوم قوم! الساعة سبع ونص والمحاضرة ثمان!'], ['haidozo', 'خمس دقايق بس...'], ['tannah', 'الدكتور صارم قال اللي يتأخر اليوم يحرمه. اركب الزيراتو وروح!']] },
+    { type: 'say', lines: [['tannah', 'حيدوزو! قوم قوم! الساعة سبع ونص والمحاضرة ثمان!'], ['haidozo', 'خمس دقايق بس...'], ['tannah', 'الدكتور صارم قال اللي يتأخر اليوم يحرمه. اركب الإيكو وروح!']] },
     { type: 'goto', place: 'lecture', text: 'وصّل عمرك القاعة قبل ما يبدا الدكتور', limit: 130, needsCar: true },
     { type: 'say', lines: [['prof', 'حيدوزو؟ واصل قبل الوقت؟ حد يصوّر هذي اللحظة.'], ['haidozo', 'أنا دوم منضبط يا دكتور.'], ['prof', 'الحضور مالك يقول كلام ثاني. اجلس.']] }] },
   { id: 'karak-run', title: 'كرك الشباب', from: 'abboud', brief: 'عبود الدب جوعان، وهذا خطر على الكل.', startHour: 16.4, reward: { money: 5, rep: 5 }, steps: [
@@ -64,19 +64,19 @@ export const MISSIONS: Mission[] = [
     { type: 'goto', place: 'council', text: 'وصّل العريس المجلس العام بدون ما تخرب الكشخة', limit: 210, needsCar: true, careful: 'الكشخة' },
     { type: 'say', lines: [['arees', 'شايف؟ كلهم يطالعوني.'], ['haidozo', 'لأنك لابس خنجر على جنب يا عريس.']] }] },
   { id: 'fridge', title: 'ثلاجة عبود', from: 'abboud', brief: 'ثلاجة السكن استقالت. عبود ما أكل من ساعة.', startHour: 10, reward: { money: 12, rep: 8 }, steps: [
-    { type: 'say', lines: [['abboud', 'الثلاجة ماتت. وقفت دقيقة صمت، وبعدها أكلت كل اللي فيها قبل ما يخرب.'], ['haidozo', 'الزيراتو ما تشيل ثلاجة.'], ['abboud', 'جارنا عنده بيكب. قال خذوه، بس رجّعوه وفيه بترول. يعني خذوه بس.']] },
+    { type: 'say', lines: [['abboud', 'الثلاجة ماتت. وقفت دقيقة صمت، وبعدها أكلت كل اللي فيها قبل ما يخرب.'], ['haidozo', 'الإيكو ما تشيل ثلاجة.'], ['abboud', 'جارنا عنده بيكب. قال خذوه، بس رجّعوه وفيه بترول. يعني خذوه بس.']] },
     { type: 'borrow', kind: 'pickup', text: 'استلف بيكب الجيران' },
     { type: 'goto', place: 'fuel', text: 'روح المحطة، الأسطى عنده ثلاجة مستعملة', needsCar: true },
     { type: 'say', lines: [['mechanic', 'ثلاجة ممتازة. تبرّد، وتدفّي بعد، حسب مزاجها.'], ['haidozo', 'والصوت هذا؟'], ['mechanic', 'هذا صوتها وهي تفكر. سوق على مهلك، بابها يفتح وحده.']] },
     { type: 'goto', place: 'home', text: 'وصّل الثلاجة السكن وهي قطعة وحدة', limit: 200, needsCar: true, careful: 'الثلاجة' },
     { type: 'say', lines: [['abboud', 'حطوها جنب فراشي.'], ['haidozo', 'المطبخ يا عبود.'], ['abboud', 'خلاص، انقلوا فراشي المطبخ.']] }] },
   { id: 'drift-night', title: 'ليلة التفحيط', from: 'tannah', brief: 'طناح مراهن عليك. ما سألك.', startHour: 21, reward: { money: 15, rep: 10 }, steps: [
-    { type: 'say', lines: [['tannah', 'حيدوزو، قلت حال الشباب إن الزيراتو تفحط أحسن عن الكل.'], ['haidozo', 'الزيراتو؟ هذي تتعب من المطب!'], ['tannah', 'راهنت بعشاء عبود. يعني حياتنا في خطر.']] },
+    { type: 'say', lines: [['tannah', 'حيدوزو، قلت حال الشباب إن الإيكو تفحط أحسن عن الكل.'], ['haidozo', 'الإيكو؟ هذي تتعب من المطب!'], ['tannah', 'راهنت بعشاء عبود. يعني حياتنا في خطر.']] },
     { type: 'drift', points: 1500, text: 'اجمع ١٥٠٠ نقطة تفحيط (مسافة + لف)' },
     { type: 'chase', stars: 2, text: 'الشرطة شافتك! اهرب منهم' },
     { type: 'say', lines: [['tannah', 'هههههه! شفت وجه الشرطي؟'], ['haidozo', 'شفت مستقبلي يروح. آخر مرة يا طناح.']] }] },
   { id: 'turbo', title: 'مازن تيربو', from: 'tannah', brief: 'طناح راهن مرة ثانية. وهذي المرة على الكنبة.', startHour: 20, reward: { money: 20, rep: 10 }, steps: [
-    { type: 'say', lines: [['tannah', 'أعرف إني قلت آخر مرة...'], ['haidozo', 'طناح.'], ['tannah', 'مازن تيربو قال الزيراتو تصلح حوش دجاج. راهنته على كنبة السكن!'], ['haidozo', 'عبود راقد على الكنبة!'], ['tannah', 'إيه، هو ضمن الرهان.']] },
+    { type: 'say', lines: [['tannah', 'أعرف إني قلت آخر مرة...'], ['haidozo', 'طناح.'], ['tannah', 'مازن تيربو قال الإيكو تصلح حوش دجاج. راهنته على كنبة السكن!'], ['haidozo', 'عبود راقد على الكنبة!'], ['tannah', 'إيه، هو ضمن الرهان.']] },
     { type: 'goto', place: 'fuel', text: 'مازن تيربو ينتظرك عند المحطة', needsCar: true },
     { type: 'say', lines: [['racer', 'هذي هي؟ حسبتها أكبر. أو أجدد. أو سيارة.'], ['haidozo', 'أنت حاط ملصق نار على سيارة أبوك.'], ['racer', 'الملصق يزيد عشرين حصان! أول واحد يوصل الحصن.']] },
     { type: 'race', places: ['karak', 'castle'], pace: 15, text: 'اسبق مازن: مرّ على كرك ٧٧ وبعده الحصن' },

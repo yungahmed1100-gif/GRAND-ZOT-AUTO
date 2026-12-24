@@ -11,7 +11,7 @@ export interface GameState {
   version: 1; money: number; gpa: number; attendance: number; rep: number; day: number; hour: number; /** An index into MISSIONS, valid for this `story`. */ mission: number; story?: number;
   upgrades: Record<UpgradeId, number>; rims: string; paint: string; stats: Stats;
   visited: string[]; cafes: string[]; dallahs: number[]; achievements: string[]; attended: string[]; talkedTo: string[];
-  posts: Post[]; followers: number; ledger: Entry[]; /** Owed to Abu Farah. */ debt: number; /** Bought for the hostel. */ hostel: string[];
+  posts: Post[]; followers: number; ledger: Entry[]; /** Owed to Abu Farah. */ debt: number; /** Bought for the hostel. */ hostel: string[]; /** Kinds of car won for good. */ garage: string[];
 }
 export const MAX_LEVEL = 3;
 export const UPGRADE_COST = [12, 28, 55] as const;
@@ -19,9 +19,9 @@ const SAVE_KEY = 'grand-zot-auto';
 
 export const newGame = (): GameState => ({
   version: 1, money: 5, gpa: 2, attendance: 80, rep: 10, day: 1, hour: 7.4, mission: 0, story: STORY,
-  upgrades: { engine: 0, tyres: 0, brakes: 0 }, rims: '#8f9499', paint: '#b5121f',
+  upgrades: { engine: 0, tyres: 0, brakes: 0 }, rims: '#8f9499', paint: OWN_PAINT,
   stats: { driven: 0, topKmh: 0, bestDrift: 0, deliveries: 0, onTime: 0, late: 0, numbers: 0, roasts: 0, fines: 0, escapes: 0, borrowed: 0, props: 0, fights: 0, photos: 0, fares: 0, shootouts: 0, bestJump: 0 },
-  visited: [], cafes: [], dallahs: [], achievements: [], attended: [], talkedTo: [], posts: [], followers: 37, ledger: [], debt: 0, hostel: [],
+  visited: [], cafes: [], dallahs: [], achievements: [], attended: [], talkedTo: [], posts: [], followers: 37, ledger: [], debt: 0, hostel: [], garage: [],
 });
 
 export interface Reward { money?: number; gpa?: number; rep?: number; attendance?: number }
@@ -31,9 +31,13 @@ export const applyReward = (s: GameState, r: Reward): GameState => ({
 });
 export const addStat = (s: GameState, key: keyof Stats, by = 1): GameState => ({ ...s, stats: { ...s.stats, [key]: s.stats[key] + by } });
 export const bestStat = (s: GameState, key: keyof Stats, value: number): GameState => (value > s.stats[key] ? { ...s, stats: { ...s.stats, [key]: value } } : s);
-export const addUnique = <K extends 'visited' | 'cafes' | 'attended' | 'talkedTo' | 'achievements' | 'hostel'>(s: GameState, key: K, id: string): GameState => (s[key].includes(id) ? s : { ...s, [key]: [...s[key], id] });
+export const addUnique = <K extends 'visited' | 'cafes' | 'attended' | 'talkedTo' | 'achievements' | 'hostel' | 'garage'>(s: GameState, key: K, id: string): GameState => (s[key].includes(id) ? s : { ...s, [key]: [...s[key], id] });
 
-/** The Cerato starts tired and gets quicker with every workshop visit. */
+/** The colour of his first car, in saves from before the Echo. */
+const RED_ONCE = '#b5121f';
+/** The grey the Echo left the factory in, more or less. */
+export const OWN_PAINT = '#6a6f74';
+/** The Echo starts tired and gets quicker with every workshop visit. */
 export const carSpec = (u: GameState['upgrades']): CarSpec => ({ power: 5.4 + u.engine * 1.7, topSpeed: 33 + u.engine * 6.5, grip: 5.6 + u.tyres * 1.3, brake: 10 + u.brakes * 3.2 });
 
 export function buyUpgrade(s: GameState, id: UpgradeId): GameState | null {
@@ -62,6 +66,6 @@ export function recordMoney(before: GameState, after: GameState): GameState {
 export function load(): GameState | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY), s = raw ? (JSON.parse(raw) as Partial<GameState>) : null, base = newGame();
-    return s?.version === 1 ? { ...base, ...s, mission: resumeAt(s.mission ?? 0, s.story), story: STORY, stats: { ...base.stats, ...s.stats }, upgrades: { ...base.upgrades, ...s.upgrades } } : null;
+    return s?.version === 1 ? { ...base, ...s, paint: s.paint && s.paint !== RED_ONCE ? s.paint : OWN_PAINT, mission: resumeAt(s.mission ?? 0, s.story), story: STORY, stats: { ...base.stats, ...s.stats }, upgrades: { ...base.upgrades, ...s.upgrades } } : null;
   } catch (e) { console.warn('Saved game was unreadable; starting fresh', e); return null; }
 }

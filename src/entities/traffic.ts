@@ -5,29 +5,39 @@ import type { HeightField } from '../world/heightField';
 import type { RoadGraph } from '../world/roadGraph';
 import { Car } from './car';
 import type { VehicleKind } from './carModel';
+import { BODIES, isBike, isTruck, type Obstacle } from './vehicleKinds';
+import { Character, type Look } from './character';
 
-const COUNT = 16, LANE = 1.75, SPAWN_MIN = 130, SPAWN_MAX = 380, DESPAWN = 460, SEEN = 280;
+const LANE = 1.75, SPAWN_MIN = 130, SPAWN_MAX = 380, DESPAWN = 460, SEEN = 280;
 const COLORS = ['#f4f4f2', '#e9e9e6', '#c7c9cb', '#2a2d31', '#6e7276', '#d8cfb8', '#27466b', '#f7f7f5'];
 /** What drives around Birkat Al Mouz: mostly saloons, plenty of SUVs, the odd pickup and van. */
-const KINDS: readonly VehicleKind[] = ['saloon', 'suv', 'pickup', 'saloon', 'suv', 'van', 'saloon', 'pickup'];
-interface Driver { car: Car; from: number; to: number; speed: number; cruise: number }
-export interface Obstacle { x: number; z: number; r: number }
+const KINDS: readonly VehicleKind[] = ['saloon', 'suv', 'pickup', 'saloon', 'suv', 'van', 'echo', 'pickup'];
+/** Rarer things on the road, after the ordinary cars. */
+const RARE: readonly { kind: VehicleKind; color: string }[] = [{ kind: 'bike', color: '#b3202a' }, { kind: 'tanker', color: '#2f6f9f' }, { kind: 'muscle', color: '#3d4a2c' }, { kind: 'tipper', color: '#c98a1c' }, { kind: 'bike', color: '#e0b020' }];
+const ROLLING = { power: 0, topSpeed: 20, grip: 4, brake: 9 }, ORDINARY = 14, HALF_CAR = 2.3, STUNNED = 1.6;
+const RIDER: Look = { face: 'slim', headgear: 'helmet', outfit: 'kurta', robe: '#4a5a52', accent: '#d8d4c8', skin: '#a9714f' };
+interface Driver { car: Car; from: number; to: number; speed: number; cruise: number; /** Seconds of rolling free after a crash. */ stunned: number; rider?: Character }
 
 /** Ambient traffic that follows the real road graph, driving on the right. */
 export class Traffic {
   readonly group = new THREE.Group();
   readonly drivers: Driver[] = [];
   constructor(private readonly graph: RoadGraph, private readonly field: HeightField, private readonly world: CollisionWorld) {
-    for (let i = 0; i < COUNT; i++) {
-      const car = new Car({ color: COLORS[i % COLORS.length], kind: KINDS[(i * 3) % KINDS.length] }, 1e4, 1e4, 0, field, world);
-      this.drivers.push({ car, from: -1, to: -1, speed: 0, cruise: 8 + Math.random() * 6 });
-      this.group.add(car.model.root);
+    const styles = [...Array.from({ length: ORDINARY }, (_, i) => ({ color: COLORS[i % COLORS.length], kind: KINDS[(i * 3) % KINDS.length] })), ...RARE];
+    for (const style of styles) {
+      const d: Driver = { car: this.build(style), from: -1, to: -1, speed: 0, stunned: 0, cruise: isTruck(style.kind) ? 7 + Math.random() * 2 : 8 + Math.random() * 6 };
+      if (isBike(style.kind)) this.mount(d); this.drivers.push(d);
     }
   }
+  private build(style: { color: string; kind: VehicleKind }): Car { const car = new Car(style, 1e4, 1e4, 0, this.field, this.world); this.group.add(car.model.root); return car; }
+  /** Puts somebody on a motorcycle; in a car nobody can tell. */
+  private mount(d: Driver) { d.rider ??= new Character(RIDER); d.rider.pose = 'ride'; d.car.model.seat().add(d.rider.root); }
+  /** After a crash the car rolls free for a moment, then its driver collects himself. */
+  stun(car: Car): void { const d = this.drivers.find((o) => o.car === car); if (d) d.stunned = STUNNED; }
   /** Hands a car over to the player and puts a new one on the road somewhere else. */
   release(car: Car): void {
     const d = this.drivers.find((o) => o.car === car); if (!d) return;
-    d.car = new Car({ color: COLORS[Math.floor(Math.random() * COLORS.length)], kind: car.kind }, 1e4, 1e4, 0, this.field, this.world); d.from = -1; this.group.add(d.car.model.root);
+    d.car = this.build({ color: COLORS[Math.floor(Math.random() * COLORS.length)], kind: car.kind }); d.from = -1; d.stunned = 0; if (d.rider) this.mount(d);
   }
   private respawn(d: Driver, x: number, z: number) {
     for (let attempt = 0; attempt < 30; attempt++) {
@@ -46,20 +56,22 @@ export class Traffic {
     d.from = d.to; d.to = next;
   }
   update(dt: number, night: number, focus: { x: number; z: number }, obstacles: readonly Obstacle[]) {
+    const taken = this.drivers.map((d) => d.car.footprint);
     for (const d of this.drivers) {
       const s = d.car.state;
       if (d.from < 0 || dist(s.x, s.z, focus.x, focus.z) > DESPAWN) { this.respawn(d, focus.x, focus.z); if (d.from < 0) continue; }
+      if (d.stunned > 0) { d.stunned -= dt; if (dt) d.car.drive({ throttle: 0, steer: 0, handbrake: true }, ROLLING, dt); d.speed = 0; d.car.place(dt, night, { braking: true }); continue; }
       const a = this.graph.nodes[d.from], b = this.graph.nodes[d.to], len = dist(a.x, a.z, b.x, b.z) || 1, dx = (b.x - a.x) / len, dz = (b.z - a.z) / len;
       const t = (s.x - a.x) * dx + (s.z - a.z) * dz;
       if (t > len - 2.5) { this.advance(d); continue; }
       const look = Math.min(len, t + 7), tx = a.x + dx * look - dz * LANE, tz = a.z + dz * look + dx * LANE;
       const turn = wrapAngle(Math.atan2(tx - s.x, tz - s.z) - s.heading), sin = Math.sin(s.heading), cos = Math.cos(s.heading);
-      const blocked = [...obstacles, ...this.drivers.filter((o) => o !== d).map((o) => ({ x: o.car.state.x, z: o.car.state.z, r: 1.2 }))].some((o) => { const ox = o.x - s.x, oz = o.z - s.z, ahead = ox * sin + oz * cos; return ahead > 0.5 && ahead < 5 + d.speed * 1.1 && Math.abs(ox * cos - oz * sin) < 1.2 + o.r; });
+      const extra = BODIES[d.car.kind].half - HALF_CAR, blocked = [...obstacles, ...taken.filter((_, k) => this.drivers[k] !== d).flat()].some((o) => { const ox = o.x - s.x, oz = o.z - s.z, ahead = ox * sin + oz * cos; return ahead > 0.5 && ahead < 5 + extra + d.speed * 1.1 && Math.abs(ox * cos - oz * sin) < 1.4 + o.r * 0.85; });
       d.speed += ((blocked ? 0 : d.cruise * clamp(1 - Math.abs(turn) * 1.1, 0.25, 1)) - d.speed) * damp(blocked ? 5 : 1.2, dt);
       const heading = s.heading + turn * damp(4, dt) * Math.min(1, d.speed / 3), vx = Math.sin(heading) * d.speed, vz = Math.cos(heading) * d.speed;
       d.car.state = { x: s.x + vx * dt, z: s.z + vz * dt, heading, vx, vz, steer: clamp(turn, -0.5, 0.5) };
       d.car.model.root.visible = dist(d.car.state.x, d.car.state.z, focus.x, focus.z) < SEEN;
-      d.car.place(dt, night, { braking: blocked });
+      d.car.place(dt, night, { braking: blocked }); if (d.rider && d.car.model.root.visible) d.rider.animate(0, dt);
     }
   }
 }

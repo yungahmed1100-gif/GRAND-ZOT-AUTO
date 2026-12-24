@@ -34,3 +34,35 @@ export function poseFighter(root: THREE.Object3D, figure: THREE.Object3D, pose: 
   }
   return GUARD.lean + (target.lean - GUARD.lean) * k;
 }
+
+type Limb = readonly [bones: readonly [string, string, string], upper: Dir, lower: Dir];
+/** Hands on the bars, knees around the tank, feet on the pegs. */
+const RIDER: readonly Limb[] = ([[1, 'L'], [-1, 'R']] as const).flatMap(([s, side]): Limb[] => [
+  [['UpperArm', 'Forearm', 'Hand'].map((b) => `Bip01_${side}_${b}`) as unknown as Limb[0], [s * 0.35, -0.62, 0.75], [s * 0.02, -0.12, 1]],
+  [['Thigh', 'Calf', 'Foot'].map((b) => `Bip01_${side}_${b}`) as unknown as Limb[0], [s * 0.34, -0.3, 0.88], [s * -0.06, -0.95, -0.32]],
+]);
+export function poseRider(root: THREE.Object3D, figure: THREE.Object3D): void {
+  root.updateWorldMatrix(true, true); const facing = root.getWorldQuaternion(new THREE.Quaternion());
+  for (const [names, upper, lower] of RIDER) {
+    const bones = names.map((n) => figure.getObjectByName(n)); if (bones.some((b) => !b)) return;
+    aim(bones[0]!, bones[1]!, WANTED.set(...upper).normalize().applyQuaternion(facing)); aim(bones[1]!, bones[2]!, WANTED.set(...lower).normalize().applyQuaternion(facing));
+  }
+}
+
+/** Asking for forgiveness, in four degrees. */
+export interface Plea { act: 'beg' | 'cry' | 'mercy' | 'salute'; time: number }
+const PLEAS: Record<Plea['act'], { left: Arms['left']; right: Arms['right']; bow: number; bob: number; pace: number }> = {
+  beg: { left: [[0.12, -0.8, 0.5], [-0.42, 0.62, 0.62]], right: [[-0.12, -0.8, 0.5], [0.42, 0.62, 0.62]], bow: 0.38, bob: 0.2, pace: 5 },
+  cry: { left: [[0.2, -0.72, 0.6], [-0.34, 0.9, 0.1]], right: [[-0.2, -0.72, 0.6], [0.34, 0.9, 0.1]], bow: 0.5, bob: 0.05, pace: 17 },
+  mercy: { left: [[0.7, 0.35, 0.4], [0.1, 0.95, 0.25]], right: [[-0.7, 0.35, 0.4], [-0.1, 0.95, 0.25]], bow: -0.12, bob: 0.1, pace: 7 },
+  salute: { left: [[0.85, 0.12, 0.35], [-0.72, 0.62, 0.05]], right: [[-0.1, -1, 0], [-0.03, -1, 0.05]], bow: -0.06, bob: 0.015, pace: 24 },
+};
+/** Bends the back, shakes, and arranges the hands, on top of the standing motion. */
+export function posePlea(root: THREE.Object3D, figure: THREE.Object3D, { act, time }: Plea): void {
+  const p = PLEAS[act], bow = p.bow + Math.sin(time * p.pace) * p.bob; root.updateWorldMatrix(true, true); const facing = root.getWorldQuaternion(new THREE.Quaternion());
+  const spine = figure.getObjectByName('Bip01_Spine1'), neck = figure.getObjectByName('Bip01_Neck'); if (spine && neck) aim(spine, neck, WANTED.set(0, Math.cos(bow), Math.sin(bow)).applyQuaternion(facing));
+  for (const [side, [upper, fore]] of [['L', p.left], ['R', p.right]] as const) {
+    const bones = ['UpperArm', 'Forearm', 'Hand'].map((b) => figure.getObjectByName(`Bip01_${side}_${b}`)); if (bones.some((b) => !b)) return;
+    aim(bones[0]!, bones[1]!, WANTED.set(...upper).normalize().applyQuaternion(facing)); aim(bones[1]!, bones[2]!, WANTED.set(...fore).normalize().applyQuaternion(facing));
+  }
+}

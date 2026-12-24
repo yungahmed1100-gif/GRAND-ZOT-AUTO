@@ -6,14 +6,14 @@ import { standard } from '../kit';
 import type { Plot } from '../mapData';
 import { DOOR_GATE, footprint } from '../plots';
 import { pavementMaterial, surface } from '../surfaces';
-import { parkedCar } from '../../entities/carModel';
+import { parkedCar, type VehicleKind } from '../../entities/carModel';
 import { BoxBuilder, Squares, ranged } from './builder';
 import { GATE_COLORS, buildCompound, wallKind, type Gates } from './compounds';
 import { FacadeBuilder } from './facade';
 import { INTERIORS, balusterGeometry, binGeometry, carGate, columnGeometry, coolerGeometry, dishGeometry, doorGeometry, gateGeometry, shopGlass, shopInterior, tankGeometry } from './parts';
 import { buildShops, signAtlas, type ShopFronts } from './shops';
 import { ACACIA, SIDR, leafMaterial, treeGeometry } from './trees';
-import { PARKED_KINDS, type ParkedKind, PARKED_PAINT, emptyYard, furnishForecourt, furnishYard, type Strip } from './yards';
+import { PARKED_KINDS, PARKED_PAINT, emptyYard, furnishForecourt, furnishYard, type Strip } from './yards';
 import { DOOR_COLORS, buildVilla, type Parts } from './villas';
 
 /** Ground squares, and how far away each layer of detail stays visible. */
@@ -22,7 +22,7 @@ const SQUARE = 200, SEEN = { facade: 1500, trim: 520, walls: 760, paving: 320, c
 export interface Town extends Omit<Swarm, 'hide'> { parked: ParkedCar[]; loose: Loose[]; setNight(amount: number): void }
 
 /** A parked car that can be driven away. `take` removes it from its bay and opens the yard gate. */
-export interface ParkedCar { kind: ParkedKind; x: number; z: number; yaw: number; color: string; take(): void }
+export interface ParkedCar { kind: VehicleKind; x: number; z: number; yaw: number; color: string; take(): void }
 
 /** Every walled house and shop row in Birkat Al Mouz. */
 export function createTown(plots: readonly Plot[], field: HeightField, world: CollisionWorld, facadeMaterial: THREE.Material): Town {

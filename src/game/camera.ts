@@ -17,13 +17,13 @@ export class ChaseCamera {
   snap(x: number, z: number, heading: number) { this.yaw = heading; this.pitch = 0.16; this.focus.set(x, this.field.at(x, z) + 1.5, z); }
   /** A knock that dies away within half a second. */
   shake(amount: number) { this.jolt = Math.min(0.5, Math.max(this.jolt, amount)); }
-  update(dt: number, o: { x: number; z: number; heading: number; speed: number; inCar: boolean; lookX: number; lookY: number; zoom: number }) {
+  update(dt: number, o: { x: number; z: number; heading: number; speed: number; inCar: boolean; seat?: readonly [back: number, up: number]; lookX: number; lookY: number; zoom: number }) {
     if (o.lookX || o.lookY) { this.yaw -= o.lookX * SENSITIVITY; this.pitch = clamp(this.pitch + o.lookY * SENSITIVITY, -0.25, 1.2); this.idle = 0; } else this.idle += dt;
     this.wanted = clamp(this.wanted + o.zoom * 0.12, 0.6, 2.2);
     if (o.inCar && this.idle > RECENTRE_DELAY && o.speed > 2) { this.yaw += wrapAngle(o.heading - this.yaw) * damp(2.6, dt); this.pitch += (0.17 - this.pitch) * damp(1.5, dt); }
-    const goal = (o.inCar ? 6.3 + o.speed * 0.045 : 4.1) * this.wanted;
+    const [back, up] = o.seat ?? [6.3, 1.25], goal = (o.inCar ? back + o.speed * 0.045 : 4.1) * this.wanted;
     this.distance += (goal - this.distance) * damp(5, dt);
-    const ground = this.field.at(o.x, o.z), target = new THREE.Vector3(o.x, ground + (o.inCar ? 1.25 : 1.55), o.z);
+    const ground = this.field.at(o.x, o.z), target = new THREE.Vector3(o.x, ground + (o.inCar ? up : 1.55), o.z);
     this.focus.lerp(target, o.inCar ? 1 : damp(18, dt)); this.focus.x = o.x; this.focus.z = o.z;
     const cp = Math.cos(this.pitch), dir = new THREE.Vector3(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
     let d = this.distance;

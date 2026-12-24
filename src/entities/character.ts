@@ -1,18 +1,20 @@
 import * as THREE from 'three';
 import type { FighterPose } from '../game/fight';
-import { poseFighter } from './fightPose';
+import { poseFighter, posePlea, poseRider , type Plea } from './fightPose';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { models } from '../core/assets';
 import { damp } from '../core/math';
+import type { Physics } from '../physics/engine';
+import { Ragdoll } from '../physics/ragdoll';
 import { headwear } from './headwear';
 import { SimpleFigure } from './simpleFigure';
 
 export type Face = 'haidozo' | 'young' | 'stern' | 'slim' | 'calm' | 'old';
-export interface Look { headgear: 'kumma' | 'massar' | 'hijab' | 'cap'; robe: string; accent: string; skin: string; face?: Face; outfit?: 'dishdasha' | 'kurta' | 'abaya' | 'tunic'; width?: number; height?: number; beard?: 'none' | 'short' | 'full' | 'grey'; glasses?: boolean }
+export interface Look { headgear: 'kumma' | 'massar' | 'hijab' | 'cap' | 'helmet'; robe: string; accent: string; skin: string; face?: Face; outfit?: 'dishdasha' | 'kurta' | 'abaya' | 'tunic'; width?: number; height?: number; beard?: 'none' | 'short' | 'full' | 'grey'; glasses?: boolean }
 export const HAIDOZO: Look = { face: 'haidozo', headgear: 'kumma', robe: '#f7f6f2', accent: '#8c1c2f', skin: '#b98260', beard: 'short' };
 
 /** Ground speed in m/s at which each captured clip was walked; playback is scaled so feet do not slide. */
-const WALK_SPEED = 1.4, RUN_SPEED = 3.1, BIG = 1.35, FADE = 9;
+const WALK_SPEED = 1.4, RUN_SPEED = 3.1, BIG = 1.35, FADE = 9, RISE = 0.9;
 /** The skin colour the scans already have, so `Look.skin` can shift them lighter or darker. */
 const SCAN_SKIN = new THREE.Color('#a8714f'), PALE_SCANS: Partial<Record<Face, number>> = { old: 0.5 };
 /** Room for any pose, so nobody is culled while still in view. */
@@ -61,13 +63,21 @@ function tinted(source: THREE.MeshStandardMaterial, key: string, skin: THREE.Col
 export class Character {
   readonly root = new THREE.Group();
   /** Set while someone speaks or sits; walking always wins over both. */
-  pose: 'stand' | 'talk' | 'sit' = 'stand';
+  pose: 'stand' | 'talk' | 'sit' | 'ride' = 'stand';
   /** Set during a fist fight. */
   fighting?: FighterPose;
+  /** Set while he begs an officer. */
+  pleading?: Plea;
   private readonly simple?: SimpleFigure;
   private readonly mixer?: THREE.AnimationMixer;
   private readonly actions: Partial<Record<Clip, THREE.AnimationAction>> = {};
   private readonly body?: THREE.Object3D;
+  private helmet?: THREE.Object3D;
+  private hat?: THREE.Object3D;
+  private limp?: Ragdoll;
+  /** The pose he lay in, blended away as he gets up. */
+  private lay: { bone: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[] = [];
+  private rising = 0;
 
   constructor(look: Look) {
     const woman = look.headgear === 'hijab', source = models[woman ? 'people-f' : 'people-m'];
@@ -92,7 +102,7 @@ export class Character {
     figure.updateMatrixWorld(true);
     if (look.headgear !== 'hijab') {
       const hat = headwear(look.headgear, look.accent, look.glasses ?? false), bone = figure.getObjectByName('Bip01_Head');
-      figure.add(hat); bone?.attach(hat);
+      figure.add(hat); bone?.attach(hat); this.hat = hat;
     }
     if (width <= BIG) figure.scale.set(0.35 + width * 0.65, 1, 0.35 + width * 0.65);
     this.root.scale.setScalar(look.height ?? 1);
@@ -101,9 +111,35 @@ export class Character {
     this.mixer.setTime(Math.random() * 8);
   }
 
+  /** Sits on a motorcycle, with a helmet over the kumma, or in a seat. */
+  ride(motorcycle: boolean) {
+    this.pose = motorcycle ? 'ride' : 'sit';
+    if (motorcycle && !this.helmet && this.body) { const bone = this.body.getObjectByName('Bip01_Head'), hat = this.hat; if (bone && hat) { this.helmet = headwear('helmet', '#f0ede4', false); hat.parent?.add(this.helmet); this.helmet.position.copy(hat.position); this.helmet.quaternion.copy(hat.quaternion); this.helmet.scale.copy(hat.scale); } }
+    if (this.helmet) this.helmet.visible = motorcycle;
+    if (this.hat && this.helmet) this.hat.visible = !motorcycle;
+  }
+
+  /** Lets go of every muscle. Returns false when there is no physics engine or no skeleton. */
+  collapse(physics: Physics | null, v: THREE.Vector3, tumble = 3): boolean {
+    if (!physics || !this.body || this.limp) return false;
+    this.limp = Ragdoll.start(physics, this.body, v, tumble) ?? undefined;
+    // The bounds are those of a standing man; lying down he would be culled as if he were not there.
+    if (this.limp) this.body.traverse((o) => { o.frustumCulled = false; }); return Boolean(this.limp);
+  }
+  /** Where the hips lie, and how fast they still move, while he is limp. */
+  get fallen(): { x: number; y: number; z: number; speed: number } | null { return this.limp ? { ...this.limp.at, speed: this.limp.speed } : null; }
+  /** Pulls himself together from wherever he lies. */
+  rise(at: { x: number; y: number; z: number }): void {
+    if (!this.limp || !this.body) return;
+    this.root.position.set(at.x, at.y, at.z); this.root.updateMatrixWorld(true); this.limp.apply();
+    this.lay = []; this.body.traverse((bone) => { if (bone.name.startsWith('Bip01')) this.lay.push({ bone, q: bone.quaternion.clone(), p: bone.position.clone() }); });
+    this.limp.end(); this.limp = undefined; this.body.traverse((o) => { o.frustumCulled = true; }); this.rising = RISE;
+  }
+
   animate(speed: number, dt: number, airborne = false) {
+    if (this.limp) { this.limp.apply(); return; }
     if (this.simple) { this.simple.animate(speed, dt, airborne); return; }
-    const run = this.actions.run ? THREE.MathUtils.smoothstep(speed, 1.9, 3.2) : 0, move = Math.min(1, speed / 0.6), rest: Clip = this.pose === 'talk' && this.actions.talk ? 'talk' : this.pose === 'sit' && this.actions.sit ? 'sit' : 'idle';
+    const run = this.actions.run ? THREE.MathUtils.smoothstep(speed, 1.9, 3.2) : 0, move = Math.min(1, speed / 0.6), rest: Clip = this.pose === 'talk' && this.actions.talk ? 'talk' : (this.pose === 'sit' || this.pose === 'ride') && this.actions.sit ? 'sit' : 'idle';
     const target: Partial<Record<Clip, number>> = { walk: move * (1 - run), run: move * run, [rest]: 1 - move }, k = damp(FADE, dt);
     for (const [name, a] of Object.entries(this.actions) as [Clip, THREE.AnimationAction][]) a.weight += ((target[name] ?? 0) - a.weight) * k;
     // Walk and run share one step rhythm, so blending between them never crosses the legs.
@@ -113,6 +149,9 @@ export class Character {
     this.mixer?.update(dt);
     if (!this.body) return;
     this.body.rotation.x = airborne ? 0.08 : 0;
+    if (this.pose === 'ride') poseRider(this.root, this.body);
+    if (this.rising > 0) { this.rising -= dt; const k = THREE.MathUtils.smoothstep(this.rising / RISE, 0, 1); for (const { bone, q, p } of this.lay) { bone.quaternion.slerp(q, k); if (bone.name === 'Bip01_Pelvis') bone.position.lerp(p, k); } if (this.rising <= 0) this.lay = []; }
+    if (this.pleading) posePlea(this.root, this.body, this.pleading);
     if (this.fighting) this.body.rotation.x = poseFighter(this.root, this.body, this.fighting);
   }
 }

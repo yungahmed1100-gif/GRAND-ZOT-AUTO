@@ -5,14 +5,14 @@ import { CHATTER, HOMIES, NAMES, type HomieId } from './cast';
 import type { Game } from './game';
 import { MISSIONS } from './missions';
 import { CRUSHES, dealLines, REACTIONS, ROUNDS, scoreLine, SUCCESS_SCORE, type Crush } from './rizz';
-import { addStat, addUnique, applyReward, buyUpgrade, carSpec, lectureStatus, MAX_LEVEL, UPGRADE_COST, type UpgradeId } from './state';
+import { addStat, addUnique, applyReward, buyUpgrade, carSpec, lectureStatus, MAX_LEVEL, OWN_PAINT, UPGRADE_COST, type UpgradeId } from './state';
 import { arabicNumber } from '../ui/dom';
 
 export interface Spot { x: number; z: number; r: number; label: string; run: () => void | Promise<void> }
 const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
 const CAFES: { id: string; name: string; x: number; z: number }[] = [{ id: 'chapter', name: 'Chapter Tea', x: -253, z: -318 }, { id: 'sabah', name: 'بيت الصباح', x: -221, z: -1331 }, { id: 'kawa', name: 'كاوا كاوا', x: -943, z: -1161 }, { id: 'coffee-time', name: 'Coffee Time', x: -1050, z: -461 }];
 const RIMS = [['فضي لامع', '#e3e6e9'], ['أسود', '#1b1c1f'], ['ذهبي', '#d8a53a'], ['أحمر', '#c4202f']] as const;
-const PAINTS = [['أحمر الزيراتو', '#b5121f'], ['أبيض لؤلؤ', '#eceae4'], ['أسود ليل', '#17181b'], ['أزرق فلج', '#1c5f8a'], ['أخضر نخيل', '#2f5d3a'], ['ذهبي رمل', '#b58a4a']] as const, PAINT_COST = 5, DELIVERY_SPEED = 10.5, DELIVERY_SLACK = 22, KARAK_PRICE = 0.2, REPAIR_COST = 3;
+const PAINTS = [['رمادي الإيكو', OWN_PAINT], ['أحمر طماط', '#b5141f'], ['أبيض لؤلؤ', '#eceae4'], ['أسود ليل', '#17181b'], ['أزرق فلج', '#1c5f8a'], ['أخضر نخيل', '#2f5d3a'], ['ذهبي رمل', '#b58a4a']] as const, PAINT_COST = 5, DELIVERY_SPEED = 10.5, DELIVERY_SLACK = 22, KARAK_PRICE = 0.2, REPAIR_COST = 3;
 
 /** Everything Haidozo can do on foot by pressing E. */
 export class Activities {
@@ -28,7 +28,7 @@ export class Activities {
     const rowdy = g.brawl.challenger(); if (rowdy) add(rowdy.npc.x, rowdy.npc.z, 3, `${rowdy.rowdy.name} يطالعك بنظرة`, () => g.brawl.provoke(rowdy.rowdy, rowdy.npc));
     for (const c of CRUSHES) { const n = g.people.npcs.get(c.id)!; add(n.x, n.z, 2.4, `كلّم ${c.name}`, () => this.flirt(c)); }
     const karak = g.people.npcs.get('karak')!, mech = g.people.npcs.get('mechanic')!, prof = g.people.npcs.get('prof')!;
-    add(karak.x, karak.z, 3.2, 'كرك ٧٧: اطلب أو اشتغل', () => this.karak()); add(mech.x, mech.z, 4, 'الورشة: طوّر الزيراتو', () => this.workshop()); add(prof.x, prof.z, 3.5, 'ادخل المحاضرة', () => this.lecture());
+    add(karak.x, karak.z, 3.2, 'كرك ٧٧: اطلب أو اشتغل', () => this.karak()); add(mech.x, mech.z, 4, 'الورشة: طوّر الإيكو', () => this.workshop()); add(prof.x, prof.z, 3.5, 'ادخل المحاضرة', () => this.lecture());
     const racer = g.people.npcs.get('racer')!, { keeper } = g.jobs; if (!g.runner.mission && !g.race) { add(racer.x, racer.z, 3.2, 'مازن تيربو: سباق', () => g.jobs.challenge()); add(keeper.x, keeper.z, 13, 'ضربات جزاء ضد الخباز', () => g.jobs.startShootout()); }
     for (const c of CAFES) { const p = w.graph.snap(c.x, c.z); add(p.x, p.z, 11, `اشرب شي في ${c.name}`, () => this.drink(c.id, c.name)); }
     add(...w.home.spawn, 2.3, 'ارقد للصبح واحفظ', () => this.sleep());
@@ -79,7 +79,7 @@ export class Activities {
     for (;;) {
       const names: Record<UpgradeId, string> = { engine: 'المكينة', tyres: 'التواير', brakes: 'البريكات' }, ids: UpgradeId[] = ['engine', 'tyres', 'brakes'], s = g.state;
       const items = ids.map((id) => { const l = s.upgrades[id]; return { label: `${names[id]} (${arabicNumber(l)}/${arabicNumber(MAX_LEVEL)})`, note: l >= MAX_LEVEL ? 'كامل' : `${arabicNumber(UPGRADE_COST[l])} ر.ع`, disabled: l >= MAX_LEVEL || s.money < UPGRADE_COST[l] }; });
-      const i = await g.dialog.choose('ورشة الأسطورة', `الزيراتو؟ نخليها تطير. السرعة القصوى الحين تقريبًا ${arabicNumber(Math.round(carSpec(s.upgrades).topSpeed * 3.6))} كم/س.`, [...items, { label: 'رنجات جديدة', note: '٨ ر.ع', disabled: s.money < 8 }, { label: 'سمكرة وغسيل', note: g.ride.damage + g.ride.dirt < 1 ? 'نظيفة' : `${arabicNumber(REPAIR_COST)} ر.ع`, disabled: s.money < REPAIR_COST || g.ride.damage + g.ride.dirt * 100 < 1 }, { label: 'صبغ السيارة', note: g.police.stars ? `${arabicNumber(PAINT_COST)} ر.ع · وبدون أسئلة` : `${arabicNumber(PAINT_COST)} ر.ع`, disabled: s.money < PAINT_COST }]);
+      const i = await g.dialog.choose('ورشة الأسطورة', `الإيكو؟ نخليها تطير. السرعة القصوى الحين تقريبًا ${arabicNumber(Math.round(carSpec(s.upgrades).topSpeed * 3.6))} كم/س.`, [...items, { label: 'رنجات جديدة', note: '٨ ر.ع', disabled: s.money < 8 }, { label: 'سمكرة وغسيل', note: g.ride.damage + g.ride.dirt < 1 ? 'نظيفة' : `${arabicNumber(REPAIR_COST)} ر.ع`, disabled: s.money < REPAIR_COST || g.ride.damage + g.ride.dirt * 100 < 1 }, { label: 'صبغ السيارة', note: g.police.stars ? `${arabicNumber(PAINT_COST)} ر.ع · وبدون أسئلة` : `${arabicNumber(PAINT_COST)} ر.ع`, disabled: s.money < PAINT_COST }]);
       if (i < 0) return;
       if (i < 3) { const next = buyUpgrade(s, ids[i]); if (next) { g.update(() => next); g.audio.fanfare(); g.hud.toast('تم التركيب', names[ids[i]], 'win'); } continue; }
       if (i === 4) { g.ride.repair(); g.update((st) => applyReward(st, { money: -REPAIR_COST })); g.audio.fanfare(); g.hud.toast('رجعت مثل الجديدة', 'لا تفرح، ثاني لفة وتنصدم', 'win'); continue; }

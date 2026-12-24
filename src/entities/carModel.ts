@@ -2,20 +2,25 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { models } from '../core/assets';
 import { canvasTexture } from '../world/textures';
+import { isBike, isTruck, type VehicleKind } from './vehicleKinds';
 import { SimpleCar, contactShadow, plateTexture } from './simpleCar';
 
-export type VehicleKind = 'saloon' | 'suv' | 'pickup' | 'van';
-export interface CarStyle { color: string; plate?: string; police?: boolean; rims?: string; kind?: VehicleKind }
-export interface CarUpdate { speed: number; steer: number; dt: number; braking?: boolean; night: number; roll?: number; pitch?: number; siren?: boolean; time?: number; lightsOn?: boolean; /** Strength of the light on the road, when it differs from the lamps. */ beams?: number }
+export type { VehicleKind };
+export interface CarStyle { color: string; plate?: string; police?: boolean; rims?: string; kind?: VehicleKind; /** Seen from up close: full wheels, and glass that shows the driver. */ close?: boolean }
+export interface CarUpdate { speed: number; steer: number; dt: number; braking?: boolean; night: number; roll?: number; pitch?: number; /** Metres the body sits above its rest on the springs. */ heave?: number; siren?: boolean; time?: number; lightsOn?: boolean; /** Strength of the light on the road, when it differs from the lamps. */ beams?: number }
 export interface Vehicle {
   readonly root: THREE.Group;
   setRims(color: string): void;
   setPaint(color: string): void;
   /** Where a visible driver is attached. */
   seat(): THREE.Object3D;
+  /** Whether anybody on the seat can be seen. */
+  readonly showsDriver?: boolean;
   update(o: CarUpdate): void;
   /** Pushes the bodywork in around a point in the car's own frame. */
   dent?(x: number, y: number, z: number, depth: number): void;
+  /** Lets a panel go after a hard hit and returns it, or null when it is already gone. */
+  shed?(panel: Panel): THREE.Mesh | null;
   repair?(): void;
   setDirt?(amount: number): void;
   /** Leaves out plates, door signs and wheel trim, which nobody can make out from far away. */
@@ -23,14 +28,22 @@ export interface Vehicle {
   /** The two headlight beams of the player's car, which move to whatever he drives. */
   readonly lights?: THREE.Group;
 }
+export type Panel = 'front' | 'rear' | 'bonnet';
 const DENTS = 6;
 
 /** Wheel positions and plate mounts, matching tools/assets/build-cars.py. */
-const LAYOUT: Record<VehicleKind, { axles: readonly [number, number]; radius: number; track: number; front: readonly [y: number, z: number]; rear: readonly [y: number, z: number]; length: number }> = {
+const LAYOUT: Record<VehicleKind, { axles: readonly number[]; radius: number; track: number; front?: readonly [y: number, z: number]; rear: readonly [y: number, z: number]; length: number; /** Driver's hips: across, up, along. */ seat?: readonly [number, number, number] }> = {
   saloon: { axles: [1.36, -1.34], radius: 0.33, track: 0.79, front: [0.47, 2.3], rear: [0.67, -2.296], length: 5.2 },
+  echo: { axles: [1.22, -1.15], radius: 0.29, track: 0.71, front: [0.47, 2.1], rear: [0.79, -2.098], length: 4.76, seat: [0.34, 0, 0.06] },
   suv: { axles: [1.45, -1.4], radius: 0.39, track: 0.81, front: [0.63, 2.42], rear: [0.78, -2.47], length: 5.6 },
   pickup: { axles: [1.55, -1.5], radius: 0.39, track: 0.81, front: [0.65, 2.47], rear: [0.78, -2.62], length: 5.8 },
   van: { axles: [1.5, -1.45], radius: 0.34, track: 0.82, front: [0.59, 2.52], rear: [0.78, -2.62], length: 5.8 },
+  muscle: { axles: [1.55, -1.42], radius: 0.36, track: 0.82, front: [0.36, 2.52], rear: [0.6, -2.52], length: 5.6, seat: [0.38, -0.07, -0.02] },
+  fastback: { axles: [1.46, -1.3], radius: 0.35, track: 0.82, front: [0.38, 2.42], rear: [0.6, -2.4], length: 5.4, seat: [0.38, -0.1, -0.02] },
+  bike: { axles: [0.68, -0.62], radius: 0.3, track: 0, rear: [0.62, -0.998], length: 2, seat: [0, 0.34, -0.2] },
+  sportbike: { axles: [0.74, -0.7], radius: 0.31, track: 0, rear: [0.78, -0.998], length: 2, seat: [0, 0.38, -0.28] },
+  tanker: { axles: [3.15, -2, -3.15], radius: 0.5, track: 1.04, front: [0.5, 4.3], rear: [0.88, -4.36], length: 9.4, seat: [0.6, 1.08, 2.85] },
+  tipper: { axles: [3.15, -2, -3.15], radius: 0.5, track: 1.04, front: [0.5, 4.3], rear: [0.88, -4.36], length: 9.4, seat: [0.6, 1.08, 2.85] },
 };
 type Layer = 'paint' | 'glass' | 'head' | 'tail' | 'rim' | 'matte' | 'shiny';
 const LAYER_OF: Record<string, Layer> = { paint: 'paint', glass: 'glass', drl: 'head', tailbar: 'tail', rim: 'rim', chrome: 'shiny', disc: 'shiny', lamp: 'shiny', tail: 'shiny' };
@@ -60,6 +73,17 @@ function partsOf(names: readonly string[]): Parts | null {
   return parts;
 }
 
+const BEAM = new THREE.MeshStandardMaterial({ color: '#6d7072', metalness: 0.7, roughness: 0.5 }), PIT = new THREE.MeshStandardMaterial({ color: '#0d0e0f', roughness: 0.9 }), COVER = new THREE.MeshStandardMaterial({ color: '#7d1a17', roughness: 0.5 });
+/** The part of the bodywork the shader hides for a lost panel, as a shape of its own. */
+function cutPanel(source: THREE.BufferGeometry, panel: Panel, cut: THREE.Vector3): THREE.BufferGeometry | null {
+  const flatOne = source.index ? source.toNonIndexed() : source, p = flatOne.getAttribute('position'), n = flatOne.getAttribute('normal'), pos: number[] = [], nor: number[] = [];
+  for (let i = 0; i < p.count; i += 3) {
+    const mid = (get: (k: number) => number) => (get(i) + get(i + 1) + get(i + 2)) / 3, x = mid((k) => p.getX(k)), y = mid((k) => p.getY(k)), z = mid((k) => p.getZ(k));
+    const taken = panel === 'bonnet' ? z > cut.z && z < cut.x + 0.1 && Math.abs(x) < 0.74 && y > 0.55 && mid((k) => n.getY(k)) > 0.55 : y < cut.y && (panel === 'front' ? z > cut.x : z < -cut.x);
+    if (taken) for (let k = i; k < i + 3; k++) { pos.push(p.getX(k), p.getY(k), p.getZ(k)); nor.push(n.getX(k), n.getY(k), n.getZ(k)); }
+  }
+  return pos.length ? new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)) : null;
+}
 const doorSign = () => canvasTexture(256, 96, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.font = '700 72px "IBM Plex Sans Arabic", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('شرطة', w / 2, h / 2); }, false);
 
 class CarModel implements Vehicle {
@@ -75,26 +99,30 @@ class CarModel implements Vehicle {
   private readonly beams: THREE.SpotLight[] = [];
   readonly lights = new THREE.Group();
   private readonly wear = { uDents: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 1, 0)) }, uDirt: { value: 0 } };
+  private readonly lost = { uLost: { value: new THREE.Vector3() }, uCut: { value: new THREE.Vector3() } };
+  private readonly innards = new THREE.Group();
   private nextDent = 0;
   private readonly fine: THREE.Object3D[] = [];
   private far = false;
   private readonly radius: number;
+  readonly showsDriver: boolean;
 
   constructor(style: CarStyle, body: Parts, wheel: Parts, own: boolean) {
     const kind = style.kind ?? 'saloon', layout = LAYOUT[kind];
-    this.radius = layout.radius;
+    this.radius = layout.radius; this.showsDriver = own || style.close || isBike(kind);
     this.paint = new THREE.MeshPhysicalMaterial({ color: style.color, metalness: 0.25, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05 });
-    this.shapeBody(style.police ?? false);
+    const half = layout.length / 2 - 0.3; this.lost.uCut.value.set(half - 0.42, 0.53, layout.axles[0] - 0.28); this.shapeBody(style.police ?? false);
     this.rim = new THREE.MeshStandardMaterial({ color: style.rims ?? '#c3c6ca', metalness: 0.9, roughness: 0.27 });
-    const materials: Record<Layer, THREE.Material> = { paint: this.paint, glass: own ? clearGlass : tintedGlass, head: this.head, tail: this.tail, rim: this.rim, matte, shiny };
+    const materials: Record<Layer, THREE.Material> = { paint: this.paint, glass: own || style.close ? clearGlass : tintedGlass, head: this.head, tail: this.tail, rim: this.rim, matte, shiny };
     const dress = (parts: Parts, to: THREE.Object3D) => { for (const [layer, g] of Object.entries(parts) as [Layer, THREE.BufferGeometry][]) { const m = new THREE.Mesh(g, materials[layer]); m.castShadow = layer === 'paint' || layer === 'matte' || layer === 'glass'; m.receiveShadow = layer !== 'glass'; to.add(m); } };
     dress(body, this.shell); this.root.add(this.shell);
-    const plate = new THREE.MeshStandardMaterial({ map: plateTexture(style.plate ?? `${1000 + Math.floor(Math.random() * 8999)} ب`), roughness: 0.5 }), sheet = new THREE.PlaneGeometry(0.5, 0.115);
-    for (const [[y, z], turn] of [[layout.front, 0], [layout.rear, Math.PI]] as const) { const m = new THREE.Mesh(sheet, plate); m.position.set(0, y, z); m.rotation.y = turn; this.shell.add(m); }
-    layout.axles.forEach((z, i) => { for (const side of [1, -1]) {
+    const plate = new THREE.MeshStandardMaterial({ map: plateTexture(style.plate ?? `${1000 + Math.floor(Math.random() * 8999)} ب`), roughness: 0.5 }), sheet = isBike(kind) ? new THREE.PlaneGeometry(0.2, 0.13) : new THREE.PlaneGeometry(0.5, 0.115), sides = layout.track ? [1, -1] : [1];
+    for (const [at, turn] of [[layout.front, 0], [layout.rear, Math.PI]] as const) { if (!at) continue; const [y, z] = at, m = new THREE.Mesh(sheet, plate); m.position.set(0, y, z); m.rotation.y = turn; this.shell.add(m); }
+    layout.axles.forEach((z, i) => { for (const side of sides) {
       const steer = new THREE.Group(), spin = new THREE.Group(), mount = new THREE.Group();
       steer.position.set(side * layout.track, layout.radius, z); mount.rotation.y = side > 0 ? 0 : Math.PI;
-      dress(wheel, mount); spin.add(mount); steer.add(spin); this.root.add(steer); this.wheels.push({ steer, spin, front: i === 0 });
+      dress(wheel, mount); spin.add(mount); steer.add(spin); (layout.track ? this.root : this.shell).add(steer); // a motorcycle leans with its wheels
+      this.wheels.push({ steer, spin, front: i === 0 });
     } });
     if (style.police) this.addPoliceKit();
     this.root.traverse((o) => { if (o instanceof THREE.Mesh && (o.material === plate || o.material === this.rim || o.geometry instanceof THREE.PlaneGeometry)) this.fine.push(o); });
@@ -105,22 +133,23 @@ class CarModel implements Vehicle {
     }
     if (own) this.root.add(this.lights);
     // Left-hand drive: with the nose along +z, the driver's side is +x.
-    this.cabin.position.set(0.37, -0.02, 0.1); this.cabin.scale.setScalar(0.92); this.cabin.rotation.x = -0.08; this.shell.add(this.cabin); this.root.add(this.shell);
-    const shade = new THREE.Mesh(new THREE.PlaneGeometry(2.6, layout.length + 0.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactShadow(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -30 }));
+    this.cabin.position.set(...(layout.seat ?? [0.37, -0.02, 0.1])); this.cabin.scale.setScalar(isBike(kind) || isTruck(kind) ? 1 : 0.92); this.cabin.rotation.x = kind === 'sportbike' ? 0.34 : kind === 'bike' ? 0.14 : -0.08; this.shell.add(this.cabin); this.root.add(this.shell);
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(isBike(kind) ? 1.1 : isTruck(kind) ? 3.5 : 2.6, layout.length + 0.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactShadow(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -30 }));
     shade.position.y = 0.03; this.root.add(shade); this.fine.push(shade);
   }
 
   /** Dents, dust and, on police cars, a blue band along the doors: all done in the shader so they follow the bodywork. */
   private shapeBody(police: boolean) {
     this.paint.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.wear);
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vBody; uniform vec4 uDents[${DENTS}];`)
+      Object.assign(shader.uniforms, this.wear, this.lost);
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vBody; varying float vFlat; uniform vec4 uDents[${DENTS}]; uniform vec3 uCut;`)
         .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
           float crush = 0.0; for (int i = 0; i < ${DENTS}; i++) { vec3 d = position - uDents[i].xyz; crush += uDents[i].w * exp(-dot(d, d) * 4.0); }
           objectNormal = normalize(objectNormal + vec3(sin(position.y * 31.0 + position.z * 17.0), sin(position.x * 23.0), cos(position.x * 27.0 + position.y * 19.0)) * min(crush, 0.3) * 2.2);`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-          vBody = position; for (int i = 0; i < ${DENTS}; i++) { vec3 d = position - uDents[i].xyz; float k = uDents[i].w * exp(-dot(d, d) * 4.0); transformed.xz -= normalize(uDents[i].xz * vec2(1.0, 0.45)) * k * (1.0 + 0.3 * sin(position.x * 19.0 + position.y * 23.0)); }`);
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody; uniform float uDirt;')
+          vBody = position; vFlat = normal.y; for (int i = 0; i < ${DENTS}; i++) { vec3 d = position - uDents[i].xyz; float k = uDents[i].w * exp(-dot(d, d) * 4.0); transformed.xz -= normalize(uDents[i].xz * vec2(1.0, 0.45)) * k * mix(0.28, 1.0, smoothstep(uCut.x - 0.95, uCut.x - 0.2, abs(position.z))) * (1.0 + 0.3 * sin(position.x * 19.0 + position.y * 23.0)); }`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody; varying float vFlat; uniform float uDirt; uniform vec3 uLost, uCut;')
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif ( ( uLost.x > 0.5 && vBody.z > uCut.x && vBody.y < uCut.y ) || ( uLost.y > 0.5 && vBody.z < - uCut.x && vBody.y < uCut.y ) || ( uLost.z > 0.5 && vBody.z > uCut.z && vBody.z < uCut.x + 0.1 && vFlat > 0.55 && abs( vBody.x ) < 0.74 && vBody.y > 0.55 ) ) discard;')
         .replace('#include <color_fragment>', '#include <color_fragment>'+(police?'\nfloat edge = 0.004; float band = smoothstep( 0.5 - edge, 0.5 + edge, vBody.y ) * ( 1.0 - smoothstep( 0.72 - edge, 0.72 + edge, vBody.y ) ) * step( 0.7, abs( vBody.x ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.012, 0.07, 0.3 ), band );':'')+'\nfloat grime = uDirt * (0.25 + 0.75 * smoothstep(1.25, 0.25, vBody.y)) * (0.75 + 0.25 * sin(vBody.z * 9.0 + sin(vBody.y * 14.0) * 2.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.31, 0.2), grime);')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, grime);')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= 1.0 - grime;');
@@ -136,7 +165,22 @@ class CarModel implements Vehicle {
 
   simplify(far: boolean) { if (far === this.far) return; this.far = far; for (const o of this.fine) o.visible = !far; }
   dent(x: number, y: number, z: number, depth: number) { this.wear.uDents.value[this.nextDent++ % DENTS].set(x, y, z, depth); }
-  repair() { for (const d of this.wear.uDents.value) d.w = 0; this.wear.uDirt.value = 0; }
+  shed(panel: Panel): THREE.Mesh | null {
+    const lost = this.lost.uLost.value, axis = panel === 'front' ? 'x' : panel === 'rear' ? 'y' : 'z', paint = this.shell.children.find((o): o is THREE.Mesh => o instanceof THREE.Mesh && o.material === this.paint); if (lost[axis] || !paint) return null;
+    const geometry = cutPanel(paint.geometry, panel, this.lost.uCut.value); if (!geometry) return null;
+    lost[axis] = 1; this.showInnards(panel);
+    const color = this.paint.color, piece = new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({ color, metalness: 0.25, roughness: 0.42, clearcoat: 0.8, side: THREE.DoubleSide }));
+    this.root.updateWorldMatrix(true, true); geometry.computeBoundingBox(); const middle = geometry.boundingBox!.getCenter(new THREE.Vector3()); geometry.translate(-middle.x, -middle.y, -middle.z);
+    this.shell.matrixWorld.decompose(piece.position, piece.quaternion, piece.scale); piece.position.copy(this.shell.localToWorld(middle)); return piece;
+  }
+  /** What a missing panel shows: a steel beam behind a bumper, an engine under the bonnet. */
+  private showInnards(panel: Panel) {
+    const cut = this.lost.uCut.value, box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; this.innards.add(o); };
+    if (!this.innards.parent) this.shell.add(this.innards);
+    if (panel !== 'bonnet') { const s = panel === 'front' ? 1 : -1; box(1.45, 0.13, 0.08, 0, 0.42, s * (cut.x + 0.12), BEAM); box(1.5, 0.4, 0.05, 0, 0.36, s * (cut.x - 0.02), PIT); return; }
+    const z = (cut.x + cut.z) / 2, l = cut.x - cut.z; box(1.46, 0.04, l, 0, 0.5, z, PIT); box(0.52, 0.24, 0.56, 0, 0.62, z, BEAM); box(0.3, 0.16, 0.24, 0.5, 0.6, z + 0.2, PIT); box(0.62, 0.05, 0.3, 0, 0.76, z, COVER);
+  }
+  repair() { this.lost.uLost.value.set(0, 0, 0); this.innards.clear(); for (const d of this.wear.uDents.value) d.w = 0; this.wear.uDirt.value = 0; }
   setDirt(amount: number) { this.wear.uDirt.value = amount; }
   seat() { return this.cabin; }
   setRims(color: string) { this.rim.color.set(color); }
@@ -144,7 +188,7 @@ class CarModel implements Vehicle {
 
   update(o: CarUpdate) {
     for (const w of this.wheels) { w.spin.rotation.x += (o.speed * o.dt) / this.radius; if (w.front) w.steer.rotation.y = o.steer; }
-    this.shell.rotation.z = o.roll ?? 0; this.shell.rotation.x = o.pitch ?? 0;
+    this.shell.rotation.z = o.roll ?? 0; this.shell.rotation.x = o.pitch ?? 0; this.shell.position.y = o.heave ?? 0;
     this.tail.emissiveIntensity = o.braking ? 5 : 0.35 + o.night * 1.6;
     const lit = o.lightsOn === false ? 0 : o.night;
     this.head.emissiveIntensity = 0.3 + lit * 6;
@@ -155,22 +199,28 @@ class CarModel implements Vehicle {
 
 /** Colours a parked car's lights, glass and rims get, because it is drawn with a single material. */
 const STILL: Partial<Record<Layer, string>> = { glass: '#10161a', head: '#c9d0d4', tail: '#6d0d11', rim: '#8d9194' };
+const flat = (parts: Parts): THREE.BufferGeometry[] => (Object.entries(parts) as [Layer, THREE.BufferGeometry][]).filter(([layer]) => layer !== 'paint').map(([layer, source]) => {
+  const g = source.index ? source.toNonIndexed() : source.clone(), tone = STILL[layer];
+  if (tone) { const c = new THREE.Color(tone), colors = g.getAttribute('color'); for (let i = 0; i < colors.count; i++) colors.setXYZ(i, c.r, c.g, c.b); }
+  return g;
+});
+const farWheels = new Map<VehicleKind, Parts>();
+/** The light wheel as one shape: sixteen cars in traffic have a lot of wheels. */
+function farWheel(kind: VehicleKind): Parts | null {
+  const known = farWheels.get(kind), parts = known ? null : partsOf([`${kind}-wheel-lite`]); if (known || !parts) return known ?? null;
+  const one: Parts = { matte: mergeGeometries(flat(parts)) }; farWheels.set(kind, one); return one;
+}
 /** A driverless car as two shapes, its paint and everything else, so whole streets of them can be drawn as copies. */
 export function parkedCar(kind: VehicleKind): { paint: THREE.BufferGeometry; rest: THREE.BufferGeometry } | null {
   const body = partsOf([`${kind}-body`, `${kind}-fittings`]), wheel = partsOf([`${kind}-wheel-lite`]), layout = LAYOUT[kind];
   if (!body?.paint || !wheel) return null;
-  const still = (parts: Parts, place?: THREE.Matrix4) => (Object.entries(parts) as [Layer, THREE.BufferGeometry][]).filter(([layer]) => layer !== 'paint').map(([layer, source]) => {
-    const g = source.index ? source.toNonIndexed() : source.clone(), tone = STILL[layer];
-    if (tone) { const c = new THREE.Color(tone), colors = g.getAttribute('color'); for (let i = 0; i < colors.count; i++) colors.setXYZ(i, c.r, c.g, c.b); }
-    return place ? g.applyMatrix4(place) : g;
-  });
-  const wheels = layout.axles.flatMap((z) => [1, -1].flatMap((side) => still(wheel, new THREE.Matrix4().makeRotationY(side > 0 ? 0 : Math.PI).setPosition(side * layout.track, layout.radius, z))));
+  const wheels = layout.axles.flatMap((z) => (layout.track ? [1, -1] : [1]).flatMap((side) => flat(wheel).map((g) => g.applyMatrix4(new THREE.Matrix4().makeRotationY(side > 0 ? 0 : Math.PI).setPosition(side * layout.track, layout.radius, z)))));
   const paint = body.paint.clone(); paint.deleteAttribute('color');
-  return { paint, rest: mergeGeometries([...still(body), ...wheels]) };
+  return { paint, rest: mergeGeometries([...flat(body), ...wheels]) };
 }
 
 /** `own` marks the player's car: real headlight beams, and clear glass that shows the driver. */
 export function createVehicle(style: CarStyle, own = false): Vehicle {
-  const kind = style.kind ?? 'saloon', body = partsOf([`${kind}-body`, `${kind}-fittings`]), wheel = partsOf([own ? `${kind}-wheel` : `${kind}-wheel-lite`]);
+  const kind = style.kind ?? 'saloon', body = partsOf([`${kind}-body`, `${kind}-fittings`]), wheel = own || style.close ? partsOf([`${kind}-wheel`]) : farWheel(kind);
   return body?.paint && wheel ? new CarModel(style, body, wheel, own) : new SimpleCar(style, own);
 }

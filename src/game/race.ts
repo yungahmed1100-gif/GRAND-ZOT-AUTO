@@ -1,5 +1,6 @@
 import { clamp, damp, dist, wrapAngle, type Vec2 } from '../core/math';
 import { Car } from '../entities/car';
+import type { CarStyle } from '../entities/carModel';
 import type { Game } from './game';
 
 const LANE = 1.75, REACHED = 15, FINISHED = 9, HEAD_START = 1.6, NEAR = 55, SIDE_BY_SIDE = 3.6;
@@ -19,12 +20,12 @@ export class Race {
   private at = 1;
   private wait = HEAD_START;
   private speed = 0;
-  constructor(private readonly g: Game, private readonly gates: readonly Vec2[], private readonly pace: number) {
+  constructor(private readonly g: Game, private readonly gates: readonly Vec2[], private readonly pace: number, style: CarStyle) {
     const { graph, field, collision } = g.world, line = graph.snap(g.player.x, g.player.z), start: Vec2 = [line.x, line.z];
     [start, ...gates].forEach((p, i, all) => { if (i) this.path.push(...graph.route(all[i - 1], p)); });
     const first = this.path[1] ?? gates[0], heading = Math.atan2(first[0] - start[0], first[1] - start[1]);
     g.ride.state = { x: start[0], z: start[1], heading, vx: 0, vz: 0, steer: 0 }; g.chase.snap(...start, heading);
-    this.car = new Car({ color: '#e2a615', kind: 'saloon' }, start[0] + Math.cos(heading) * SIDE_BY_SIDE, start[1] - Math.sin(heading) * SIDE_BY_SIDE, heading, field, collision);
+    this.car = new Car(style, start[0] + Math.cos(heading) * SIDE_BY_SIDE, start[1] - Math.sin(heading) * SIDE_BY_SIDE, heading, field, collision);
     g.addToScene(this.car.model.root);
   }
   get target(): Vec2 { return this.gates[Math.min(this.next, this.gates.length - 1)]; }

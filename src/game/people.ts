@@ -7,7 +7,7 @@ import { CRUSHES } from './rizz';
 import { HAUNTS, whereabouts, type Haunt, type Role } from './routines';
 
 export interface Npc { /** Taken over by a fight. */ busy?: boolean; walking?: number; role?: Role; /** Where this person is now; null is at home. */ haunt?: Haunt | null; /** Running after something. */ chase?: { x: number; z: number; speed: number }; /** Seconds left of staring at a noise. */ startled?: number; id: string; body: Character; x: number; z: number; heading: number; rest: number; wander?: { x: number; z: number; radius: number; tx: number; tz: number; wait: number }; dodge?: { dx: number; dz: number; left: number } }
-export interface Mover { x: number; z: number; vx: number; vz: number }
+export interface Mover { x: number; z: number; vx: number; vz: number; /** Metres longer and wider on each side than a car. */ long?: number; wide?: number }
 const DODGE_SPEED = 5.2, DODGE_TIME = 0.55, LOOK_AHEAD = 1.3, CLEARANCE = 1.75, STRANGERS = 4;
 /** Who the crowd is made of; the first 18 study at the university. */
 const ROLES: readonly (readonly [Role, number])[] = [['student', 11], ['player', 7], ['regular', 6], ['elder', 2]];
@@ -81,10 +81,10 @@ export class People {
     for (const c of cars) {
       const v = Math.hypot(c.vx, c.vz); if (v < 2.5) continue;
       const dx = n.x - c.x, dz = n.z - c.z, ux = c.vx / v, uz = c.vz / v, ahead = dx * ux + dz * uz, across = dx * uz - dz * ux;
-      if (ahead < -2.5 || ahead > 3 + v * LOOK_AHEAD || Math.abs(across) > CLEARANCE) continue;
+      if (ahead < -2.5 - (c.long ?? 0) || ahead > 3 + (c.long ?? 0) + v * LOOK_AHEAD || Math.abs(across) > CLEARANCE + (c.wide ?? 0)) continue;
       if (!n.dodge) this.jumped++;
       const side = across >= 0 ? 1 : -1; n.dodge = { dx: uz * side, dz: -ux * side, left: DODGE_TIME };
-      if (ahead < 3.2) { const push = CLEARANCE - Math.abs(across); n.x += uz * side * push; n.z -= ux * side * push; }
+      if (ahead < 3.2 + (c.long ?? 0)) { const push = CLEARANCE + (c.wide ?? 0) - Math.abs(across); n.x += uz * side * push; n.z -= ux * side * push; }
     }
     const d = n.dodge; if (!d) return false;
     const c = this.world.collision.resolve(n.x + d.dx * DODGE_SPEED * dt, n.z + d.dz * DODGE_SPEED * dt, 0.35); n.x = c.x; n.z = c.z; n.heading = Math.atan2(d.dx, d.dz);

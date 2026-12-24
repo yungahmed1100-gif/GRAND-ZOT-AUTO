@@ -34,7 +34,7 @@ export function createLandmarks(map: MapData, field: HeightField, world: Collisi
   const lamps = streetLamps(map, field, world), power = powerLines(map, field, world), clutter = streetClutter(map, field, world), names = placeSigns(map, field, world, graph), water = falaj(map, field), hedges = campusHedges(map, field, world);
   const readable = ranged(names.children.map((object) => ({ object, x: object.position.x, z: object.position.z, range: SIGN_RANGE })));
   group.add(lamps.group, power.group, clutter.group, names, water.group, hedges.group);
-  return { group, sites, loose: clutter.loose,
+  return { group, sites, loose: [...clutter.loose, ...lamps.loose], parked: clutter.parked,
     update(x: number, z: number) { lamps.update(x, z); power.update(x, z); clutter.update(x, z); hedges.update(x, z); readable(x, z); water.flow(performance.now() / 1000); },
     setNight(n: number) { lamps.setNight(n); sites.karak.setNight(n); sites.fuel.setNight(n); } };
 }

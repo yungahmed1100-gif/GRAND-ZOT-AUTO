@@ -26,7 +26,10 @@ export class Player {
     if (this.field.contains(c.x, c.z, 25)) { this.x = c.x; this.z = c.z; }
   }
   pushFrom(x: number, z: number, r: number) { const dx = this.x - x, dz = this.z - z, d = Math.hypot(dx, dz) || 1; if (d < r) { this.x = x + (dx / d) * r; this.z = z + (dz / d) * r; } }
+  /** Lying on the ground after a fall. */
+  get down(): boolean { return this.body.fallen !== null; }
   place(dt: number) {
+    const lying = this.body.fallen; if (lying) { this.x = lying.x; this.z = lying.z; this.speed = 0; this.body.animate(0, dt); return; }
     this.body.root.position.set(this.x, this.field.at(this.x, this.z) + this.lift + 0.02, this.z); this.body.root.rotation.y = this.heading;
     this.body.animate(this.speed, dt, this.lift > 0.05);
   }

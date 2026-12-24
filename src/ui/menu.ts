@@ -10,7 +10,7 @@ const keyList = (title: string, keys: string[][]) => el('section', '', el('h3', 
 export function titleScreen(hasSave: boolean) {
   return new Promise<{ fresh: boolean; close: () => void }>((resolve) => {
     const start = el('button', 'primary', hasSave ? 'كمّل اللعب' : 'ابدا اللعب'), fresh = el('button', 'secondary', 'لعبة جديدة');
-    const root = el('main', 'title-screen', el('div', 'title-block', el('p', 'kicker', 'بركة الموز · سلطنة عُمان'), el('h1', '', el('span', '', 'جراند'), el('span', 'big', 'زوط'), el('span', '', 'أوتو')), el('p', 'tagline', 'حيدوزو، زيراتو حمراء، ومعدل يحتاج دعاء.'), el('div', 'actions', start, hasSave && fresh)), el('footer', '', 'لعبة معجبين غير رسمية · الخريطة © مساهمو OpenStreetMap'));
+    const root = el('main', 'title-screen', el('div', 'title-block', el('p', 'kicker', 'بركة الموز · سلطنة عُمان'), el('h1', '', el('span', '', 'جراند'), el('span', 'big', 'زوط'), el('span', '', 'أوتو')), el('p', 'tagline', 'حيدوزو، إيكو رمادية، ومعدل يحتاج دعاء.'), el('div', 'actions', start, hasSave && fresh)), el('footer', '', 'لعبة معجبين غير رسمية · الخريطة © مساهمو OpenStreetMap'));
     const go = (isFresh: boolean) => resolve({ fresh: isFresh, close: () => { root.classList.add('leaving'); setTimeout(() => root.remove(), 700); } });
     start.addEventListener('click', () => go(!hasSave)); fresh.addEventListener('click', () => go(true));
     document.getElementById('ui')!.append(root); start.focus();

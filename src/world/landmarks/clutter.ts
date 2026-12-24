@@ -8,6 +8,8 @@ import { sign } from '../kit';
 import type { MapData } from '../mapData';
 import { gateSpots, toWorld } from '../plots';
 import { keptOpen, onRoad } from './lamps';
+import { parkedCar } from '../../entities/carModel';
+import type { ParkedCar } from '../town';
 
 type Part = readonly [THREE.BufferGeometry, string];
 /** Merges coloured parts into one geometry, so every kind of object shares one material. */
@@ -48,7 +50,8 @@ const barrier: Part[] = [...Array.from({ length: 6 }, (_, i): Part => [b(0.33, 0
 const bench: Part[] = [...[0, 0.14, 0.28].map((z): Part => [b(1.7, 0.05, 0.11, 0, 0.43, z - 0.1), '#6f4a2e']), ...[0.62, 0.78].map((y): Part => [b(1.7, 0.11, 0.05, 0, y, -0.24), '#6f4a2e']), ...[-0.7, 0.7].flatMap((x): Part[] => [[b(0.06, 0.45, 0.4, x), '#25282a'], [b(0.06, 0.5, 0.05, x, 0.42, -0.24), '#25282a']])];
 const cooler: Part[] = [[b(1.1, 1.5, 0.75), '#d8dad8'], [b(0.9, 0.35, 0.1, 0, 0.75, 0.4), '#4b5256'], ...[-0.25, 0, 0.25].map((x): Part => [b(0.06, 0.09, 0.12, x, 0.98, 0.44), '#b9bdbd']), [b(1.2, 0.08, 0.9, 0, 1.5), '#2a6b8a'], [b(1.2, 0.1, 0.5, 0, 0.1, 0.55), '#a9a59b']];
 
-interface Kind { parts: readonly Part[]; every: number; from: number; r: number; range: number; solid?: readonly [number, number]; turn?: number; main?: boolean; /** Flies away when a car hits it, so it never blocks. */ loose?: number }
+interface Kind { parts: readonly Part[]; every: number; from: number; r: number; range: number; solid?: readonly [number, number]; turn?: number; main?: boolean; /** Flies away when a car hits it, so it never blocks. */ loose?: number; /** A real motorcycle that can be borrowed. */ rideable?: boolean }
+const BIKE_PAINT = ['#b3202a', '#e0b020', '#2d6a4f', '#1f3e63'] as const;
 /** `from` is metres from the kerb line and `r` the free room it needs. `turn` 0 faces the street. */
 const KINDS: readonly Kind[] = [
   { parts: [...skip(-0.8), ...skip(0.8)], every: 120, from: 2.05, r: 0.75, range: 170, solid: [3, 1.1] },
@@ -56,7 +59,7 @@ const KINDS: readonly Kind[] = [
   { parts: coveredCar(), every: 330, from: 1.95, r: 1, range: 190, solid: [4.7, 1.9], turn: Math.PI / 2 },
   { parts: sofa, every: 400, from: 2.4, r: 0.6, range: 120, loose: 0.9 },
   { parts: rubble(), every: 340, from: 2.3, r: 0.9, range: 130, solid: [2.4, 1.6] },
-  { parts: motorbike, every: 260, from: 1.7, r: 0.5, range: 110, solid: [1.9, 0.6], turn: Math.PI / 2 },
+  { parts: motorbike, rideable: true, every: 260, from: 1.7, r: 0.5, range: 110, solid: [1.9, 0.6], turn: Math.PI / 2 },
   { parts: gas, every: 420, from: 2.6, r: 0.45, range: 100, solid: [1.5, 0.5] },
   { parts: cones, every: 300, from: 1.5, r: 0.5, range: 110, loose: 0.7 },
   { parts: barrier, every: 520, from: 1.9, r: 0.6, range: 150, loose: 0.9 },
@@ -68,8 +71,8 @@ const GATE_CLEAR = 4.2;
 const BOARDS = ['خفف السرعة، العنز ما تشوف يمين ولا يسار', 'تأجير كراسي أفراح: الكراسي ترجع والمعازيم براحتهم', 'تعليم سياقة: مدربنا نجح من المرة الرابعة', 'دلال وقهوة، والسكر على حسابك', 'نغسل السيارة ونخلي لك الغبار اللي داخل'] as const;
 
 /** Skips, old sofas, covered cars and the rest of what stands on real pavements here. */
-export function streetClutter(map: MapData, field: HeightField, world: CollisionWorld): { group: THREE.Group; loose: Loose[]; update(x: number, z: number): void } {
-  const rnd = createRng(2024), places = KINDS.map((): THREE.Matrix4[] => []), group = new THREE.Group(), up = new THREE.Vector3(0, 1, 0), gates = map.plots.map((p) => toWorld(p, gateSpots(p).carX, p.d / 2));
+export function streetClutter(map: MapData, field: HeightField, world: CollisionWorld): { group: THREE.Group; loose: Loose[]; parked: ParkedCar[]; update(x: number, z: number): void } {
+  const rnd = createRng(2024), places = KINDS.map((): THREE.Matrix4[] => []), bikes: { x: number; z: number; yaw: number; solid: ReturnType<CollisionWorld['addBox']> }[] = [], bike = parkedCar('bike'), group = new THREE.Group(), up = new THREE.Vector3(0, 1, 0), gates = map.plots.map((p) => toWorld(p, gateSpots(p).carX, p.d / 2));
   for (const k of map.kerbs) KINDS.forEach((kind, n) => {
     if (kind.main && !k.main) return;
     let left = rnd() * kind.every;
@@ -80,17 +83,24 @@ export function streetClutter(map: MapData, field: HeightField, world: Collision
         if (keptOpen(x, z) || [-side, 0, side].some((o) => world.resolve(x + dx * o, z + dz * o, kind.r).hit || onRoad(map, x + dx * o, z + dz * o, 0.8)) || gates.some(([a, c]) => Math.hypot(a - x, c - z) < GATE_CLEAR)) continue;
         const faces = yaw - Math.PI / 2 + Math.PI / 2, turn = faces + (kind.turn ?? 0), [gx, gz] = field.slope(x, z), lie = new THREE.Quaternion().setFromUnitVectors(up, new THREE.Vector3(-gx, 1, -gz).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(up, turn));
         places[n].push(new THREE.Matrix4().compose(new THREE.Vector3(x, field.at(x, z) + 0.08, z), lie, new THREE.Vector3(1, 1, 1)));
-        if (kind.solid) { const [w, d] = kind.turn ? [kind.solid[1], kind.solid[0]] : kind.solid; world.addBox(x, z, w, d, turn, field.at(x, z) + 1.6); }
+        if (kind.solid) { const [w, d] = kind.turn ? [kind.solid[1], kind.solid[0]] : kind.solid; const solid = world.addBox(x, z, w, d, turn, field.at(x, z) + 1.6); if (kind.rideable) bikes.push({ x, z, yaw: turn, solid }); }
       }
       left -= len;
     }
   });
   const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.08 }), loose: Loose[] = [];
-  const swarms: Swarm[] = KINDS.map((kind, n) => {
+  const swarms: Swarm[] = KINDS.flatMap((kind, n) => {
+    if (kind.rideable && bike) return [];
     const geometry = painted(kind.parts), s = swarm(geometry, paint, places[n], kind.range, { cell: 80, shadow: true });
     if (kind.loose) places[n].forEach((place, i) => loose.push({ x: place.elements[12], z: place.elements[14], r: kind.loose!, geometry, material: paint, place, hide: () => s.hide(i) }));
-    return s;
+    return [s];
   });
+  const parked: ParkedCar[] = [], at = places[KINDS.findIndex((k) => k.rideable)];
+  if (bike) {
+    const tints = BIKE_PAINT.map((c) => new THREE.Color(c)), look = { cell: 80, shadow: true };
+    const drawn = [swarm(bike.paint, new THREE.MeshPhysicalMaterial({ metalness: 0.2, roughness: 0.4, clearcoat: 1 }), at, 110, { ...look, color: (i) => tints[i % tints.length] }), swarm(bike.rest, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.3 }), at, 110, look)]; swarms.push(...drawn);
+    bikes.forEach((o, i) => parked.push({ kind: 'bike', x: o.x, z: o.z, yaw: o.yaw, color: BIKE_PAINT[i % BIKE_PAINT.length], take: () => { for (const d of drawn) d.hide(i); world.remove(o.solid); } }));
+  }
   for (const s of swarms) group.add(s.group);
 
   const boards: { object: THREE.Object3D; x: number; z: number }[] = [], steel = new THREE.MeshStandardMaterial({ color: '#75797b', metalness: 0.5, roughness: 0.5 });
@@ -102,5 +112,5 @@ export function streetClutter(map: MapData, field: HeightField, world: Collision
     g.add(sign(BOARDS[i++], 6.4, 2.6, ['#0e5a52', '#7a2a1c', '#1f3e63', '#5b3a1f', '#23262b'][i % 5], '#fff3d8', 0, 4.6, 0)); for (const o of [-2.2, 2.2]) g.add(new THREE.Mesh(tube(0.11, 3.6, o, -0.2), steel));
     world.addBox(x, z, 5, 0.4, g.rotation.y); group.add(g); boards.push({ object: g, x, z });
   }
-  return { group, loose, update(x, z) { for (const s of swarms) s.update(x, z); for (const o of boards) o.object.visible = Math.hypot(o.x - x, o.z - z) < 300; } };
+  return { group, loose, parked, update(x, z) { for (const s of swarms) s.update(x, z); for (const o of boards) o.object.visible = Math.hypot(o.x - x, o.z - z) < 300; } };
 }

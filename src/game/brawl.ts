@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { damp, dist, wrapAngle } from '../core/math';
 import type { Look } from '../entities/character';
 import { HOMIES, NAMES, type HomieId } from './cast';
@@ -10,7 +11,7 @@ export interface Rowdy { id: string; name: string; look: Look; near: readonly [n
 /** Grown men who are looking for trouble. Nobody else can be fought. */
 export const ROWDIES: readonly Rowdy[] = [
   { id: 'rowdy-karak', name: 'سعيد زنبرك', near: [-985, -1157], look: { face: 'stern', headgear: 'massar', robe: '#8fa3b0', accent: '#2f4858', skin: '#9c6847', width: 1.25, beard: 'full' }, style: { health: 70, pace: 1.7, power: 9, skill: 0.15 }, pay: 3,
-    taunt: 'هيه أبو زيراتو! موقفي هذا. من يوم كان رمل وهو موقفي.', reply: 'اسمك مكتوب عليه؟ ما أشوف إلا علكة لاصقة.', gaveUp: 'خلاص خلاص! خذ الموقف، وخذ العلكة بعد.', won: 'قلت لك موقفي. يلا، سلّم على الشباب.' },
+    taunt: 'هيه أبو إيكو! موقفي هذا. من يوم كان رمل وهو موقفي.', reply: 'اسمك مكتوب عليه؟ ما أشوف إلا علكة لاصقة.', gaveUp: 'خلاص خلاص! خذ الموقف، وخذ العلكة بعد.', won: 'قلت لك موقفي. يلا، سلّم على الشباب.' },
   { id: 'rowdy-fuel', name: 'حمود بنشر', near: [-687, -517], look: { face: 'calm', outfit: 'kurta', headgear: 'cap', robe: '#6b4a3a', accent: '#1d2b38', skin: '#8f5f43', width: 1.1, beard: 'short' }, style: { health: 90, pace: 1.4, power: 11, skill: 0.25 }, pay: 5,
     taunt: 'سيارتك تسرّب زيت على ظلي. من بيغسل ظلي الحين؟', reply: 'ظلك يحتاج سمكرة مثلك.', gaveUp: 'وقف! نظارتي طاحت... أنا ما ألبس نظارة، بس وقف!', won: 'روح غيّر زيت، وغيّر أسلوبك معه.' },
   { id: 'rowdy-campus', name: 'خلفان بروتين', near: [-300, 40], look: { face: 'young', outfit: 'kurta', headgear: 'cap', robe: '#a83232', accent: '#1b1c1f', skin: '#b98260', width: 1.45, height: 1.06 }, style: { health: 120, pace: 1.2, power: 13, skill: 0.35 }, pay: 8,
@@ -78,6 +79,8 @@ export class Brawl {
   private async end(won: boolean, bout: Bout) {
     const settle = () => { if (bout.rowdy) this.g.happened({ type: 'fight', rowdy: bout.rowdy.id, won }); };
     const { g } = this; if (bout.rowdy) g.phone.film(won ? 'fightWon' : 'fightLost');
+    const loser = won ? bout.npc.body : g.player.body, away = Math.atan2(bout.npc.x - g.player.x, bout.npc.z - g.player.z) + (won ? 0 : Math.PI); loser.fighting = undefined;
+    const lay = await g.tumbles.fall(loser, new THREE.Vector3(Math.sin(away) * 1.8, 1.1, Math.cos(away) * 1.8), 1.5); if (lay && won) Object.assign(bout.npc, { x: lay.x, z: lay.z });
     await g.dialog.line(bout.name, won ? bout.gaveUp : bout.won); this.finish();
     if (won) { g.audio.fanfare(); g.update((s) => { const next = addStat(applyReward(s, { money: bout.rowdy?.pay ?? 0, rep: bout.rowdy ? 3 : 1 }), 'fights'); return bout.rowdy ? addUnique(next, 'visited', `beat:${bout.rowdy.id}`) : next; }); g.hud.toast(bout.rowdy ? 'كسبت الهوشة' : 'كسبت التحدي', bout.rowdy ? 'والناس بدت تعرفك. السمعة +٣' : 'والعشا على الخسران', 'win'); settle(); return; }
     g.audio.fail(); if (bout.rowdy) g.update((s) => applyReward(s, { money: -Math.min(LOST_MONEY, s.money), rep: -1 })); g.hud.toast('انهزمت بشرف', bout.rowdy ? 'ودفعت ريال حق اللصقات' : 'الشباب ما بينسوها', 'bad'); settle();

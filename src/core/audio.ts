@@ -32,15 +32,15 @@ export class GameAudio {
     this.radio = new Radio(c, out); const outdoors = c.createGain(); outdoors.gain.value = OUTDOORS; outdoors.connect(out); this.ambience = new Ambience(c, outdoors);
     const sg = gain(out); this.siren = { osc: osc('triangle', sg), gain: sg };
   }
-  update(dt: number, o: { inCar: boolean; speed: number; throttle: number; slip: number; siren: boolean; time: number; around: Surroundings | null }): string | null {
+  update(dt: number, o: { inCar: boolean; speed: number; throttle: number; slip: number; siren: boolean; time: number; around: Surroundings | null; voice?: readonly [pitch: number, loudness: number] }): string | null {
     const c = this.ctx;
     if (!c) return null;
-    const t = c.currentTime, gear = Math.min(5, Math.floor(o.speed / 7.5)), rpm = 0.28 + ((o.speed - gear * 7.5) / 7.5) * 0.55 + gear * 0.035, f = 36 + rpm * 92;
-    this.engine.a.frequency.setTargetAtTime(f, t, 0.05); this.engine.b.frequency.setTargetAtTime(f / 2, t, 0.05); this.engine.filter.frequency.setTargetAtTime(260 + rpm * 700 + Math.abs(o.throttle) * 500, t, 0.08);
-    this.engine.gain.gain.setTargetAtTime(o.inCar ? 0.055 + Math.abs(o.throttle) * 0.06 : 0, t, 0.1);
+    const t = c.currentTime, gear = Math.min(5, Math.floor(o.speed / 7.5)), rpm = 0.28 + ((o.speed - gear * 7.5) / 7.5) * 0.55 + gear * 0.035, [pitch, loud] = o.voice ?? [1, 1], f = (36 + rpm * 92) * pitch;
+    this.engine.a.frequency.setTargetAtTime(f, t, 0.05); this.engine.b.frequency.setTargetAtTime(f / 2, t, 0.05); this.engine.filter.frequency.setTargetAtTime((260 + rpm * 700 + Math.abs(o.throttle) * 500) * (0.5 + pitch * 0.5), t, 0.08);
+    this.engine.gain.gain.setTargetAtTime(o.inCar ? (0.055 + Math.abs(o.throttle) * 0.06) * loud : 0, t, 0.1);
     this.skid.gain.setTargetAtTime(o.inCar && o.speed > 6 ? clamp((o.slip - 0.15) * 0.9, 0, 0.3) : 0, t, 0.05);
     this.siren.osc.frequency.setTargetAtTime(700 + Math.sin(o.time * 4) * 280, t, 0.03); this.siren.gain.gain.setTargetAtTime(o.siren ? 0.035 : 0, t, 0.1);
-    this.rumble.gain.gain.setTargetAtTime(o.inCar ? 0.05 + Math.abs(o.throttle) * 0.12 : 0, t, 0.12); this.rumble.noise.frequency.setTargetAtTime(110 + rpm * 260, t, 0.08);
+    this.rumble.gain.gain.setTargetAtTime(o.inCar ? (0.05 + Math.abs(o.throttle) * 0.12) * loud : 0, t, 0.12); this.rumble.noise.frequency.setTargetAtTime(110 + rpm * 260, t, 0.08);
     if (o.around) this.ambience?.update(dt, o.around, o.time);
     return this.radio?.update(dt, o.inCar) ?? null;
   }
@@ -53,7 +53,7 @@ export class GameAudio {
     g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(0.0001, t + length);
     o.connect(g).connect(this.master); o.start(t); o.stop(t + length);
   }
-  horn() { this.tone(415, 0.35, 0.16, 'square'); this.tone(330, 0.35, 0.16, 'square'); }
+  horn(pitch = 1) { for (const f of [415, 330]) this.tone(f * pitch, pitch < 1 ? 0.6 : 0.35, 0.16, 'square'); }
   bleat() { for (let i = 0; i < 5; i++) setTimeout(() => this.tone(430 - i * 14 + (i % 2) * 36, 0.09, 0.09, 'sawtooth', 360), i * 75); }
   thud(force: number) { this.tone(110, 0.2, clamp(force / 22, 0.05, 0.6), 'square', 35); }
   door() { this.tone(120, 0.15, 0.2, 'square', 60); setTimeout(() => this.tone(90, 0.12, 0.3, 'triangle', 45), 90); }
@@ -64,5 +64,7 @@ export class GameAudio {
   shutter() { this.tone(1900, 0.03, 0.2, 'square', 700); setTimeout(() => this.tone(1200, 0.04, 0.16, 'square', 400), 70); }
   blip() { this.tone(740, 0.07, 0.1, 'triangle'); }
   fanfare() { [0, 4, 7, 12].forEach((n, i) => setTimeout(() => this.pluck(293.7 * 2 ** (n / 12), 0.55), i * 110)); }
+  /** Somebody crying, badly. */
+  sob() { for (const [i, f] of [520, 470, 500, 430].entries()) setTimeout(() => this.tone(f, 0.26, 0.09, 'triangle', f * 0.62), i * 330); }
   fail() { this.tone(220, 0.7, 0.25, 'sawtooth', 70); }
 }
