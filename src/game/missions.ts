@@ -136,7 +136,7 @@ const SECOND_STORY = ['wake-up', 'karak-run', 'stranded', 'parking', 'jaddo-tour
 export const STORY = 3;
 /** Finds the same mission again for a save from an older story. A finished story stays finished. */
 export function resumeAt(index: number, story: number | undefined): number {
-  if (story === STORY) return index;
+  if (story === STORY) return Math.min(index, MISSIONS.length);
   const id = (story === 2 ? SECOND_STORY : FIRST_STORY)[index], at = MISSIONS.findIndex((m) => m.id === id);
   return at < 0 ? MISSIONS.length : at;
 }

@@ -60,6 +60,7 @@ export class Phone {
 
   private async call(c: Contact) {
     const { g } = this, answers = c.answers; g.audio.ring();
+    if (await g.stories.offer(c.id)) return;
     if (c.effect === 'loan' && g.state.debt) { await this.repay(); return; }
     await g.dialog.line(NAMES[c.id], answers[Math.floor(Math.random() * answers.length)]); this.apply(c.effect);
   }

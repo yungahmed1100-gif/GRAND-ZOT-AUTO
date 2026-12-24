@@ -1,5 +1,7 @@
 import type { GameState } from './state';
 import { MISSIONS } from './missions';
+import { finished, TALES } from './tales';
+import { TOWNSWOMEN } from './townswomen';
 
 export type Category = 'الجامعة' | 'السواقة' | 'الاستكشاف' | 'السوالف' | 'الترقيم';
 export interface Achievement { id: string; category: Category; title: string; hint: string; goal: number; progress(s: GameState): number }
@@ -36,6 +38,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   make('dallah-all', 'الاستكشاف', 'صاحب الدلال', 'حصّل كل الدلال الـ ١٢', DALLAH_COUNT, (s) => s.dallahs.length),
   make('homies', 'السوالف', 'أهل السكن', 'سولف مع كل الشباب', 5, (s) => s.talkedTo.length),
   make('cafes', 'السوالف', 'خبير كرك', 'جرّب ٤ مقاهي مختلفة', 4, (s) => s.cafes.length),
+  make('tale-1', 'السوالف', 'أذن صاغية', 'كمّل قصة وحدة من قصص الناس', 1, (s) => finished(s).length),
+  make('tale-all', 'السوالف', 'أرشيف البلاد', 'كمّل قصص الكل', TALES.length, (s) => finished(s).length),
+  make('townswomen', 'السوالف', 'ولد أصول', 'سولف مع الطبيبة والوراقة والمعلمة والمهندسة', TOWNSWOMEN.length, (s) => s.visited.filter((v) => v.startsWith('visit:')).length),
   make('courier', 'السوالف', 'توصيل سريع', 'وصّل ١٠ طلبات', 10, (s) => s.stats.deliveries),
   make('rich', 'السوالف', 'شيخ السكن', 'اجمع ١٠٠ ريال', 100, (s) => s.money),
   make('fame', 'السوالف', 'معروف في البلاد', 'وصّل السمعة ٧٥', 75, (s) => s.rep),

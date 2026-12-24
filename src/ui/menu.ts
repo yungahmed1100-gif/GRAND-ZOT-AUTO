@@ -1,4 +1,6 @@
 import { ACHIEVEMENTS, type Category } from '../game/achievements';
+import { NAMES } from '../game/cast';
+import { endingOf, nextChapter, progressOf, TALES } from '../game/tales';
 import type { GameState } from '../game/state';
 import { MISSIONS } from '../game/missions';
 import type { Settings } from '../core/settings';
@@ -43,7 +45,7 @@ export class PauseMenu {
   constructor(private readonly map: HTMLCanvasElement, settings: SettingsAccess, onClose: () => void, onReset: () => void) {
     this.settings = settings;
     this.root.hidden = true;
-    this.tabs = ['الخريطة', 'الإنجازات', 'التحكم', 'الإعدادات'].map((label, i) => { const b = el('button', '', label); b.addEventListener('click', () => this.select(i)); return b; });
+    this.tabs = ['الخريطة', 'القصص', 'الإنجازات', 'التحكم', 'الإعدادات'].map((label, i) => { const b = el('button', '', label); b.addEventListener('click', () => this.select(i)); return b; });
     const resume = el('button', 'primary', 'ارجع اللعبة'), reset = el('button', 'secondary', 'ارجع للسكن');
     resume.addEventListener('click', onClose); reset.addEventListener('click', onReset);
     this.root.append(el('header', '', el('h2', '', 'استراحة كرك'), el('nav', '', ...this.tabs), reset, resume), this.body);
@@ -53,7 +55,16 @@ export class PauseMenu {
   hide() { this.root.hidden = true; }
   private select(i: number) {
     this.tab = i; this.tabs.forEach((t, k) => t.setAttribute('aria-current', String(k === i)));
-    this.body.replaceChildren([() => this.map, () => this.achievements(), () => el('div', 'control-lists', keyList('الكيبورد', CONTROLS), keyList('يد التحكم', PAD)), () => settingsPanel(this.settings.read, this.settings.change)][this.tab]());
+    this.body.replaceChildren([() => this.map, () => this.tales(), () => this.achievements(), () => el('div', 'control-lists', keyList('الكيبورد', CONTROLS), keyList('يد التحكم', PAD)), () => settingsPanel(this.settings.read, this.settings.change)][this.tab]());
+  }
+  /** How far he is in everybody's story, and how the finished ones ended. */
+  private tales() {
+    const s = this.state, done = TALES.filter((t) => progressOf(s, t.id).part >= t.chapters.length).length;
+    return el('div', 'achievements', el('p', 'total', `${arabicNumber(done)} من ${arabicNumber(TALES.length)} قصص خلصت`), el('ul', '', ...TALES.map((t) => {
+      const { part, choices } = progressOf(s, t.id), over = part >= t.chapters.length, next = nextChapter(s, t), end = over ? endingOf(t, choices) : undefined, fill = el('i'); fill.style.transform = `scaleX(${part / t.chapters.length})`;
+      const note = over ? `${end?.title ?? 'خلصت'}. ${end?.text ?? ''}` : next ? `الجزء الجاي: ${next.title}. روح له أو شوف الرسايل.` : part ? 'يفكر في الباقي. خلّه ساعات ويرجع لك.' : 'ما يعرفك زين بعد. كمّل مهماتك.';
+      return el('li', over ? 'done' : '', el('strong', '', over || part || next ? `${NAMES[t.who]}: ${t.title}` : NAMES[t.who]), el('span', '', note), el('div', 'bar', fill));
+    })));
   }
   private achievements() {
     const groups = new Map<Category, HTMLElement[]>();

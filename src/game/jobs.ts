@@ -16,7 +16,7 @@ export interface Target { x: number; z: number; name: string }
 export interface Track { id: string; name: string; places: PlaceId[]; pace: number; prize: number; /** Winning it wins the rival's car, once every other race is won. */ key?: true }
 /** Mazen's races all start from the fuel station. */
 export const TRACKS: readonly Track[] = [
-  { id: 'campus', name: 'المحطة إلى الجامعة', places: ['gate', 'lecture'], pace: 15, prize: 6 },
+  { id: 'campus', name: 'المحطة إلى الجامعة', places: ['gate', 'lecture'], pace: 13.6, prize: 6 },
   { id: 'old', name: 'المحطة إلى الحصن', places: ['karak', 'castle'], pace: 16, prize: 9 },
   { id: 'jebel', name: 'المحطة إلى طريق الجبل', places: ['bus', 'mountain'], pace: 17.5, prize: 13 },
   { id: 'key', name: 'سباق المفتاح', places: ['karak', 'castle', 'bus'], pace: 18.5, prize: 5, key: true },

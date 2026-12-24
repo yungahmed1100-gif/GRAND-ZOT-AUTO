@@ -141,7 +141,7 @@ export class Activities {
 
   /** A woman at work: treats him, sells him something, or asks a question once a day. */
   private async visit(t: Townswoman): Promise<void> {
-    const { g } = this, day = g.state.day;
+    const { g } = this, day = g.state.day; g.update((s) => addUnique(s, 'visited', `visit:${t.id}`));
     if (t.id === DOCTOR && g.player.sore) {
       const i = await g.dialog.choose(t.name, TREATMENT.opens, TREATMENT.answers.map(({ label }) => ({ label }))); if (i < 0) return;
       await g.dialog.line(t.name, TREATMENT.answers[i].back); g.player.sore = 0; g.audio.fanfare(); g.hud.toast(t.name, TREATMENT.done, 'win'); return;

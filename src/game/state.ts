@@ -1,3 +1,4 @@
+import { mend, type Shapes } from './mend';
 import type { CarSpec } from '../entities/carPhysics';
 import { clamp } from '../core/math';
 import type { TaleId, TaleProgress } from './tales';
@@ -17,6 +18,7 @@ export interface GameState {
 export const MAX_LEVEL = 3;
 export const UPGRADE_COST = [12, 28, 55] as const;
 const SAVE_KEY = 'grand-zot-auto';
+const SHAPES: Shapes = { dallahs: 0, posts: { id: 0, moment: '', caption: '', likes: 0, comments: [], day: 0, hour: 0 }, ledger: { amount: 0, day: 0, hour: 0 }, tales: { part: 0, choices: [], at: 0 } };
 
 export const newGame = (): GameState => ({
   version: 1, money: 5, gpa: 2, attendance: 80, rep: 10, day: 1, hour: 7.4, mission: 0, story: STORY,
@@ -66,7 +68,8 @@ export function recordMoney(before: GameState, after: GameState): GameState {
 }
 export function load(): GameState | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY), s = raw ? (JSON.parse(raw) as Partial<GameState>) : null, base = newGame();
-    return s?.version === 1 ? { ...base, ...s, paint: s.paint && s.paint !== RED_ONCE ? s.paint : OWN_PAINT, mission: resumeAt(s.mission ?? 0, s.story), story: STORY, stats: { ...base.stats, ...s.stats }, upgrades: { ...base.upgrades, ...s.upgrades } } : null;
+    const raw = localStorage.getItem(SAVE_KEY), was = raw ? (JSON.parse(raw) as Partial<GameState> | null) : null; if (was?.version !== 1) return null;
+    const s = mend(newGame(), was, SHAPES), top = applyReward({ ...s, day: Math.max(1, Math.floor(s.day)), hour: clamp(s.hour, 0, 23.99) }, {}); // the reward of nothing also brings every score back inside its limits
+    return { ...top, paint: s.paint !== RED_ONCE ? s.paint : OWN_PAINT, mission: resumeAt(Math.max(0, Math.floor(s.mission)), was.story), story: STORY };
   } catch (e) { console.warn('Saved game was unreadable; starting fresh', e); return null; }
 }

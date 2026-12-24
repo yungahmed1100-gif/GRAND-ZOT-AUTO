@@ -11,7 +11,8 @@
     "test": "vitest run",
     "map": "node tools/build-map.mjs",
     "smoke": "node tools/smoke.mjs",
-    "playthrough": "node tools/playthrough.mjs"
+    "playthrough": "node tools/playthrough.mjs",
+    "monkey": "node tools/monkey.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
+import { newlyEarned } from '../src/game/achievements';
 import { NAMES } from '../src/game/cast';
 import { MissionRunner, type World } from '../src/game/missionRunner';
 import { MISSIONS, type Mission } from '../src/game/missions';
@@ -42,5 +43,13 @@ describe('personal stories', () => {
   test('passengers get in only once he reaches them', () => {
     const w: World = { x: 0, z: 0, inCar: true, speed: 0, money: 0, stars: 0, at: () => [0, 0] }, r = new MissionRunner({ onStep: vi.fn(), onComplete: vi.fn(), onFail: vi.fn(), onVisit: vi.fn() });
     r.start({ id: 't', title: '', from: 'prof', brief: '', reward: {}, passengers: ['tannah'], pickup: 'fuel', steps: [{ type: 'goto', place: 'fuel', text: '' }, { type: 'goto', place: 'home', text: '' }] }); expect(r.awaiting).toBe(true); r.update(0.1, w); expect(r.awaiting).toBe(false);
+  });
+});
+
+describe('stories in the achievements', () => {
+  test('finishing every story earns both story achievements, and a new game earns none', () => {
+    const tales = Object.fromEntries(TALES.map((t) => [t.id, { part: t.chapters.length, choices: [], at: 0 }]));
+    expect(newlyEarned({ ...newGame(), tales }).map((a) => a.id)).toEqual(expect.arrayContaining(['tale-1', 'tale-all']));
+    expect(newlyEarned(newGame())).toEqual([]);
   });
 });

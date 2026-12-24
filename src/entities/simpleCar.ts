@@ -28,7 +28,12 @@ const ROOF = loft([[0.17, 0.6, 1.375, 1.405, 0.02], [-0.1, 0.61, 1.4, 1.435, 0.0
 const TYRE = new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, 0.22, 28).rotateZ(Math.PI / 2);
 const RIM = new THREE.CylinderGeometry(0.225, 0.225, 0.226, 24).rotateZ(Math.PI / 2), SPOKE = new THREE.BoxGeometry(0.236, 0.42, 0.05), ARCH = new THREE.CylinderGeometry(0.4, 0.4, 0.08, 28).rotateZ(Math.PI / 2);
 
-export const plateTexture = (text: string) => canvasTexture(256, 64, (g, w, h) => {
+const PLATES = 40, plates = new Map<string, THREE.CanvasTexture>();
+/** A number plate; without a text, one of a small shared set, so that new cars never add textures. */
+export function plateTexture(text = `${(1000 + Math.floor(Math.random() * PLATES) * 223).toString().replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)])} ب`): THREE.CanvasTexture {
+  const known = plates.get(text) ?? paintPlate(text); plates.set(text, known); return known;
+}
+const paintPlate = (text: string) => canvasTexture(256, 64, (g, w, h) => {
   g.fillStyle = '#f2c230'; g.fillRect(0, 0, w, h); g.strokeStyle = '#1b1b1b'; g.lineWidth = 5; g.strokeRect(3, 3, w - 6, h - 6);
   g.fillStyle = '#111'; g.font = 'bold 40px "IBM Plex Sans Arabic", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 3);
 }, false);
@@ -66,7 +71,7 @@ export class SimpleCar implements Vehicle {
       block(0.12, 0.05, 0.1, chrome, s * 0.5, 0.33, -2.2);
     }
     block(0.86, 0.035, 0.05, this.tail, 0, 0.84, -2.262); block(1.2, 0.16, 0.08, black, 0, 0.38, -2.2);
-    const plate = new THREE.MeshStandardMaterial({ map: plateTexture(style.plate ?? `${1000 + Math.floor(Math.random() * 8999)} ب`), roughness: 0.5 });
+    const plate = new THREE.MeshStandardMaterial({ map: plateTexture(style.plate), roughness: 0.5 });
     block(0.5, 0.12, 0.02, plate, 0, 0.47, 2.27); block(0.5, 0.12, 0.02, plate, 0, 0.62, -2.265).rotation.y = Math.PI;
     for (const [x, z] of WHEELS) {
       const steer = new THREE.Group(), spin = new THREE.Group(), side = Math.sign(x);

@@ -116,7 +116,7 @@ class CarModel implements Vehicle {
     const materials: Record<Layer, THREE.Material> = { paint: this.paint, glass: own || style.close ? clearGlass : tintedGlass, head: this.head, tail: this.tail, rim: this.rim, matte, shiny };
     const dress = (parts: Parts, to: THREE.Object3D) => { for (const [layer, g] of Object.entries(parts) as [Layer, THREE.BufferGeometry][]) { const m = new THREE.Mesh(g, materials[layer]); m.castShadow = layer === 'paint' || layer === 'matte' || layer === 'glass'; m.receiveShadow = layer !== 'glass'; to.add(m); } };
     dress(body, this.shell); this.root.add(this.shell);
-    const plate = new THREE.MeshStandardMaterial({ map: plateTexture(style.plate ?? `${1000 + Math.floor(Math.random() * 8999)} ب`), roughness: 0.5 }), sheet = isBike(kind) ? new THREE.PlaneGeometry(0.2, 0.13) : new THREE.PlaneGeometry(0.5, 0.115), sides = layout.track ? [1, -1] : [1];
+    const plate = new THREE.MeshStandardMaterial({ map: plateTexture(style.plate), roughness: 0.5 }), sheet = isBike(kind) ? new THREE.PlaneGeometry(0.2, 0.13) : new THREE.PlaneGeometry(0.5, 0.115), sides = layout.track ? [1, -1] : [1];
     for (const [at, turn] of [[layout.front, 0], [layout.rear, Math.PI]] as const) { if (!at) continue; const [y, z] = at, m = new THREE.Mesh(sheet, plate); m.position.set(0, y, z); m.rotation.y = turn; this.shell.add(m); }
     layout.axles.forEach((z, i) => { for (const side of sides) {
       const steer = new THREE.Group(), spin = new THREE.Group(), mount = new THREE.Group();
