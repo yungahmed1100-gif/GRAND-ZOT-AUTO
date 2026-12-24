@@ -35,5 +35,5 @@ export function createLandmarks(map: MapData, field: HeightField, world: Collisi
   group.add(lamps.group, power.group, clutter.group, names, water.group);
   return { group, sites, loose: clutter.loose,
     update(x: number, z: number) { lamps.update(x, z); power.update(x, z); clutter.update(x, z); readable(x, z); water.flow(performance.now() / 1000); },
-    setNight(n: number) { lamps.lamp.emissiveIntensity = n * 6; sites.karak.setNight(n); sites.fuel.setNight(n); } };
+    setNight(n: number) { lamps.setNight(n); sites.karak.setNight(n); sites.fuel.setNight(n); } };
 }

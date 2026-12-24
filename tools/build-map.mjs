@@ -49,6 +49,7 @@ const far = buildGrid(FAR);
 // ---- features ----
 const osm = JSON.parse(readFileSync(new URL('../data/raw/osm.json', import.meta.url))).elements;
 const roads = [], buildings = [], orchards = [...tracedOrchards], blocked = [tracedPitch], falaj = [], pitches = [tracedPitch], ruins = [], places = [];
+const wadi = [];
 const centre = (p) => p.reduce(([a, b], [x, z]) => [a + x / p.length, b + z / p.length], [0, 0]);
 const inside = ([x, z], poly) => {
   let c = false;
@@ -69,6 +70,13 @@ for (const e of osm) {
     let run = [];
     const flush = () => { if (run.length > 1) roads.push({ k: t.highway, w, n: name, d: DRIVABLE.has(t.highway) ? 1 : 0, p: run }); run = []; };
     for (const p of pts) inNear(p, 5) ? run.push(p) : flush();
+    flush();
+    continue;
+  }
+  if (t.waterway === 'river') {
+    let run = [];
+    const flush = () => { if (run.length > 1) wadi.push(run); run = []; };
+    for (const p of pts) inNear(p, 40) ? run.push(p) : flush();
     flush();
     continue;
   }
@@ -247,7 +255,7 @@ const out = {
   roads: roads.map((r) => ({ ...r, p: roundPoly(r.p) })), buildings: buildings.map((b) => ({ k: b.k, h: round(b.h), p: roundPoly(b.p), i: b.i })),
   plots: plots.map((p) => ({ ...p, x: fine(p.x), z: fine(p.z), a: Math.round(p.a * 1e4) / 1e4, w: fine(p.w), d: fine(p.d), s: Math.round(p.s * 1e4) / 1e4, b: Object.fromEntries(Object.entries(p.b).map(([k, v]) => [k, fine(v)])) })),
   kerbs: kerbs.map((k) => ({ ...k, p: roundPoly(k.p) })),
-  palms, falaj: falaj.map(roundPoly), pitches: pitches.map(roundPoly), ruins: ruins.map(roundPoly), places,
+  palms, falaj: falaj.map(roundPoly), wadi: wadi.map(roundPoly), pitches: pitches.map(roundPoly), ruins: ruins.map(roundPoly), places,
 };
 writeFileSync(new URL('../public/map.json', import.meta.url), JSON.stringify(out));
 console.log({ roads: roads.length, buildings: buildings.length, plots: plots.length, wrapped, shops: plots.filter((p) => p.t === 'shop').length, kerbs: kerbs.length, palms: palms.length, minH: Math.min(...near).toFixed(0), maxH: Math.max(...near).toFixed(0), farMax: Math.max(...far).toFixed(0), house: heightAt(near, 0, 0).toFixed(1) });

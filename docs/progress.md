@@ -12,7 +12,7 @@ So accuracy and real street objects come first, right after the frame rate.
 | 3. Drive anything | done: borrow parked or traffic cars, own handling per kind, sand, tyre marks, dents, dirt, repair at the workshop, 609 loose objects, bystanders jump clear |
 | 4. Five stars and fists | done: patrols that must see you, search area on the radar, roadblocks at four stars, hiding, changing car, repainting; fist fights with three troublemakers and sparring with four homies |
 | 5. Phone | done: map and GPS, calls that do something, messages with jobs, camera, bank, a feed that films what you do |
-| 6. Living town and weather | |
+| 6. Living town and weather | done: daily routines, evening football, goats, reactions to horns and crashes, clear/cloud/dust/rain, wet roads, the real wadi runs, lamp light on the ground |
 | 7. Sound and controller | |
 | 8. More missions and side jobs | |
 | 9. Looks | |
@@ -24,6 +24,8 @@ So accuracy and real street objects come first, right after the frame rate.
 - Damage weakens the car only slightly, and the homies patch it up before each mission, so a wreck can never block the story.
 - Missions with passengers accept only the Cerato.
 - The workshop moved 2.6 m forward: its back wall stood on the road and trapped cars.
+- Rain is promised once, on day 2 at 16:00, and is rare after that. Wet roads take away 16% of the grip, so rain waits until a mission is over.
+- The karak crowd thins out around sunset, with no message about it.
 - Grandpa (جدو) never fights. Losing a street fight costs one riyal.
 
 ## Known problems

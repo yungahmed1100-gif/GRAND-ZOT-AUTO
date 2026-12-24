@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../core/math';
-import { SkyDome, installHaze } from './atmosphere';
+import { CALM, type Air } from '../game/weather';
+import { CLEAR_COVER, CLEAR_DENSITY, SkyDome, installHaze } from './atmosphere';
 
 const SHADOW_SPAN = 75, SHADOW_MAP = 4096, SUN_DISTANCE = 300, PROBE_STEP_HOURS = 0.4;
 interface Mood { height: number; zenith: string; horizon: string; glow: string; cloud: string; sun: string; power: number; fill: number; exposure: number; haze: number }
@@ -13,6 +14,9 @@ const MOODS: Mood[] = [
   { height: 0.7, zenith: '#3a74b5', horizon: '#c3d0d8', glow: '#fff0d8', cloud: '#f4f6f8', sun: '#fff1de', power: 4.6, fill: 1.2, exposure: 0.84, haze: 0.00015 },
 ];
 const COLORS = MOODS.map((m) => ({ zenith: new THREE.Color(m.zenith), horizon: new THREE.Color(m.horizon), glow: new THREE.Color(m.glow), cloud: new THREE.Color(m.cloud), sun: new THREE.Color(m.sun) }));
+/** Colour of dust in the air and how thick each kind of weather makes the haze, per metre. */
+const DUST = new THREE.Color('#d2a873'), DUST_HAZE = 0.0034, RAIN_HAZE = 0.0016, CLOUD_HAZE = 0.0002, PROBE_STEP_AIR = 0.14;
+const grey = (c: THREE.Color, amount: number, dim: number) => { const l = (c.r * 0.3 + c.g * 0.6 + c.b * 0.1) * dim; return c.lerp(new THREE.Color(l * 0.96, l, l * 1.04), amount); };
 const EARTH = new THREE.Color('#8f7355');
 
 /** Sun, moon, sky dome, haze and reflections, driven by the in-game hour. */
@@ -25,6 +29,7 @@ export class SkySystem {
   private readonly pmrem: THREE.PMREMGenerator;
   private readonly fog = new THREE.Fog('#fff', 0.0002, 420);
   private envHour = -9;
+  private envAir = 0;
   private env?: THREE.WebGLRenderTarget;
 
   constructor(private readonly scene: THREE.Scene, private readonly renderer: THREE.WebGLRenderer) {
@@ -40,7 +45,7 @@ export class SkySystem {
     scene.add(this.sun, this.sun.target, this.hemi, this.dome.mesh, this.stars);
   }
 
-  update(hour: number, x: number, y: number, z: number) {
+  update(hour: number, x: number, y: number, z: number, air: Air = CALM) {
     const angle = ((hour - 6) / 12) * Math.PI, height = Math.sin(angle), isDay = height > -0.02;
     const dir = new THREE.Vector3(Math.cos(angle), Math.max(height, -0.12), 0.42).normalize();
     this.night = clamp(0.5 - height * 4, 0, 1);
@@ -48,19 +53,28 @@ export class SkySystem {
     const t = clamp((height - MOODS[below].height) / (MOODS[above].height - MOODS[below].height), 0, 1), a = MOODS[below], b = MOODS[above], ca = COLORS[below], cb = COLORS[above], u = this.dome.uniforms;
     u.uSun.value.copy(dir);
     u.uZenith.value.lerpColors(ca.zenith, cb.zenith, t); u.uHorizon.value.lerpColors(ca.horizon, cb.horizon, t); u.uGlow.value.lerpColors(ca.glow, cb.glow, t); u.uCloud.value.lerpColors(ca.cloud, cb.cloud, t);
-    this.fog.color.copy(u.uHorizon.value); this.fog.near = lerp(a.haze, b.haze, t);
+    this.weigh(air);
+    this.fog.color.copy(u.uHorizon.value); this.fog.near = lerp(a.haze, b.haze, t) + air.dust * DUST_HAZE + air.rain * RAIN_HAZE + air.cloud * CLOUD_HAZE;
     // Sun and moon share one light; it fades out around the switch so shadows never jump.
     this.sun.color.lerpColors(ca.sun, cb.sun, t);
-    this.sun.intensity = lerp(a.power, b.power, t) * clamp(Math.abs(height + 0.02) * 25, 0, 1);
+    this.sun.intensity = lerp(a.power, b.power, t) * clamp(Math.abs(height + 0.02) * 25, 0, 1) * (1 - air.cloud * (0.82 - this.night * 0.45)) * (1 - air.dust * 0.55);
     const light = isDay ? dir : new THREE.Vector3(-0.4, 0.8, 0.35).normalize(), texel = (SHADOW_SPAN * 2) / SHADOW_MAP * 32, snap = (v: number) => Math.round(v / texel) * texel;
     this.sun.target.position.set(snap(x), y, snap(z));
     this.sun.position.copy(this.sun.target.position).addScaledVector(light.y < 0.08 ? light.clone().setY(0.08).normalize() : light, SUN_DISTANCE);
     this.hemi.intensity = lerp(a.fill, b.fill, t) * 0.5;
     this.hemi.color.copy(u.uZenith.value).lerp(u.uHorizon.value, 0.8); this.hemi.groundColor.copy(EARTH).multiplyScalar(0.7);
     this.renderer.toneMappingExposure = lerp(a.exposure, b.exposure, t);
-    (this.stars.material as THREE.PointsMaterial).opacity = this.night;
+    (this.stars.material as THREE.PointsMaterial).opacity = this.night * (1 - Math.max(air.cloud, air.dust));
     this.stars.visible = this.night > 0.05; this.stars.position.set(x, 0, z);
-    if (Math.abs(hour - this.envHour) > PROBE_STEP_HOURS) this.refreshEnvironment(hour, lerp(a.fill, b.fill, t));
+    const heavy = air.cloud + air.dust * 2;
+    if (Math.abs(hour - this.envHour) > PROBE_STEP_HOURS || Math.abs(heavy - this.envAir) > PROBE_STEP_AIR) { this.envAir = heavy; this.refreshEnvironment(hour, lerp(a.fill, b.fill, t)); }
+  }
+  /** Tints the sky for clouds and dust. */
+  private weigh(air: Air) {
+    const u = this.dome.uniforms, zenith = u.uZenith.value, horizon = u.uHorizon.value;
+    if (air.cloud) { grey(zenith, air.cloud * 0.9, 1.5); grey(horizon, air.cloud * 0.9, 0.8); grey(u.uCloud.value, air.cloud * 0.9, 0.7); u.uGlow.value.multiplyScalar(1 - air.cloud * 0.95); }
+    if (air.dust) { const lit = horizon.r * 0.3 + horizon.g * 0.6 + horizon.b * 0.1, sand = DUST.clone().multiplyScalar(lit * 1.5); horizon.lerp(sand, air.dust * 0.85); zenith.lerp(sand, air.dust * 0.7); u.uCloud.value.lerp(sand, air.dust); u.uGlow.value.multiplyScalar(1 - air.dust * 0.7); }
+    u.uCover.value = lerp(CLEAR_COVER, 1.05, air.cloud); u.uDense.value = lerp(CLEAR_DENSITY, 0.92, air.cloud);
   }
 
   private refreshEnvironment(hour: number, fill: number) {

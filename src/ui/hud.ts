@@ -3,7 +3,7 @@ import { formatHour } from '../game/state';
 import { MAX_STARS } from '../entities/pursuit';
 import { arabicNumber, el, setText } from './dom';
 
-export interface HudFrame { state: GameState; stars: number; kmh: number | null; prompt: string | null; objective: string | null; timeLeft: number | null; meter: { label: string; value: number } | null; drift: number; subtitle: string | null; /** Police have lost sight of him; 1 means they give up. */ hidden: number | null; fight: { name: string; you: number; foe: number } | null }
+export interface HudFrame { state: GameState; /** Weather in one word. */ sky: string; stars: number; kmh: number | null; prompt: string | null; objective: string | null; timeLeft: number | null; meter: { label: string; value: number } | null; drift: number; subtitle: string | null; /** Police have lost sight of him; 1 means they give up. */ hidden: number | null; fight: { name: string; you: number; foe: number } | null }
 const toArabicDigits = (s: string) => s.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
 
 export class Hud {
@@ -25,7 +25,7 @@ export class Hud {
   }
   render(f: HudFrame) {
     const s = f.state;
-    setText(this.money, `${arabicNumber(s.money, 3)} ر.ع`); setText(this.clock, `اليوم ${arabicNumber(s.day)} · ${toArabicDigits(formatHour(s.hour))}`);
+    setText(this.money, `${arabicNumber(s.money, 3)} ر.ع`); setText(this.clock, `اليوم ${arabicNumber(s.day)} · ${toArabicDigits(formatHour(s.hour))} · ${f.sky}`);
     setText(this.gpa, arabicNumber(s.gpa, 2)); setText(this.attendance, `${arabicNumber(s.attendance)}٪`); setText(this.rep, arabicNumber(s.rep));
     [...this.stars.children].forEach((c, i) => c.classList.toggle('on', i < f.stars)); this.stars.classList.toggle('hot', f.stars > 0 && f.hidden === null); this.stars.classList.toggle('lost', f.hidden !== null); this.stars.style.setProperty('--left', String(1 - (f.hidden ?? 0)));
     this.fight.hidden = !f.fight; if (f.fight) { setText(this.foeName, f.fight.name); this.youBar.style.transform = `scaleX(${Math.max(0, f.fight.you)})`; this.foeBar.style.transform = `scaleX(${Math.max(0, f.fight.foe)})`; }

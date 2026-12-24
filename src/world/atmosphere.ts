@@ -17,7 +17,7 @@ export function installHaze() {
 }
 
 const SKY_FRAGMENT = /* glsl */`
-  uniform vec3 uSun, uZenith, uHorizon, uGlow, uCloud; uniform float uDisc, uCover; varying vec3 vDir;
+  uniform vec3 uSun, uZenith, uHorizon, uGlow, uCloud; uniform float uDisc, uCover, uDense; varying vec3 vDir;
   float hash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
   float noise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( hash( i ), hash( i + vec2( 1, 0 ) ), f.x ), mix( hash( i + vec2( 0, 1 ) ), hash( i + 1.0 ), f.x ), f.y ); }
   float fbm( vec2 p ) { float v = 0.0, a = 0.5; for ( int i = 0; i < 5; i ++ ) { v += a * noise( p ); p = mat2( 1.6, 1.2, -1.2, 1.6 ) * p; a *= 0.5; } return v; }
@@ -29,14 +29,16 @@ const SKY_FRAGMENT = /* glsl */`
     vec2 p = d.xz / ( up + 0.12 );
     float wisps = fbm( p * vec2( 0.55, 1.5 ) + fbm( p * 1.4 ) * 0.7 );
     float cloud = smoothstep( 1.0 - uCover, 1.25 - uCover, wisps ) * smoothstep( 0.03, 0.22, up );
-    c = mix( c, uCloud + uGlow * pow( toSun, 6.0 ) * 0.35, cloud * 0.6 );
+    c = mix( c, uCloud + uGlow * pow( toSun, 6.0 ) * 0.35, cloud * uDense );
     c += uGlow * smoothstep( 0.99985, 0.99996, toSun ) * uDisc;
     gl_FragColor = vec4( c, 1.0 );
   }`;
 
+/** A few thin clouds: the sky on a clear day. */
+export const CLEAR_COVER = 0.48, CLEAR_DENSITY = 0.6;
 /** An art-directed sky whose horizon colour equals the haze colour, so distant hills melt into it. */
 export class SkyDome {
-  readonly uniforms = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uCloud: { value: new THREE.Color() }, uDisc: { value: 6 }, uCover: { value: 0.48 } };
+  readonly uniforms = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uCloud: { value: new THREE.Color() }, uDisc: { value: 6 }, uCover: { value: CLEAR_COVER }, uDense: { value: CLEAR_DENSITY } };
   readonly mesh: THREE.Mesh;
   /** The same sky without the sun disc, plus sunlit ground, for reflections. The sun itself is a light. */
   readonly probe = new THREE.Scene();

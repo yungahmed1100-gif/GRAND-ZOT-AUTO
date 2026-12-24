@@ -59,6 +59,10 @@ npm run map                                  # regenerate public/map.json from d
 
 **Phone.** `PhoneView` (`src/ui/phone.ts`) only draws the screen; `Phone` (`src/game/phone.ts`) makes calls, the camera and the feed act on the game. The words live in `contacts.ts` and `social.ts`. `phone.film(moment)` posts a clip, and its picture is read from the canvas right after a frame is drawn. The inbox is worked out from the save, never stored. An open phone pauses the game.
 
+**Weather.** `forecast(day, hour)` (`src/game/weather.ts`) decides the weather from the date alone, so nothing is saved; `stepAir` lets the air follow slowly, and the wadi comes last. It never rains during a mission (`holdRain`), or `karak-run` becomes a matter of luck. `SkySystem` tints sky and haze, `WETNESS` wets the ground and roads, and `Weathering` draws rain and the wadi. Try one with `game.skyOverride = 'rain'` in the console.
+
+**Town life.** `routines.ts` says where each kind of person is at each hour. `People.follow` moves them only while nobody can see. `Goats` ignore everything except a car in their way, and `Kickabout` runs the evening football.
+
 **State.** `GameState` is immutable and changes through `Game.update`, which is also where achievements are awarded; bypassing it skips them. It is saved to localStorage, so new fields need a default in `newGame()`.
 
 **Missions** are data in `missions.ts`, executed by `MissionRunner`, which knows nothing about rendering or UI. `say` and `quiz` steps wait for the UI to call `advance()`. The order of `MISSIONS` is the story order and the save stores an index into it. After changing missions, the map, car or police, run `npm run playthrough`.
@@ -66,7 +70,7 @@ npm run map                                  # regenerate public/map.json from d
 ## Performance rules that are easy to break
 
 - `npm run smoke` fails when a view needs more than 900 draw calls or 3.2 million triangles.
-- Never toggle a light's `visible` or add lights at runtime: a changed light count recompiles every shader. Set the intensity to 0 instead.
+- Never toggle a light's `visible` or add lights at runtime: a changed light count recompiles every shader. Set the intensity to 0 instead. Street lamps light the ground with additive discs.
 - Static props go through `bake()` (one mesh per material); repeated ones use `InstancedMesh`.
 - `src/world/surfaces.ts` and `atmosphere.ts` change three.js shaders by string replacement; check them after a three.js upgrade.
 - People and vehicles share materials and geometry. Clone a material only when its colour really differs.

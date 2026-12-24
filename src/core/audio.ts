@@ -53,6 +53,7 @@ export class GameAudio {
     o.connect(g).connect(this.master); o.start(t); o.stop(t + length);
   }
   horn() { this.tone(415, 0.35, 0.16, 'square'); this.tone(330, 0.35, 0.16, 'square'); }
+  bleat() { for (let i = 0; i < 5; i++) setTimeout(() => this.tone(430 - i * 14 + (i % 2) * 36, 0.09, 0.09, 'sawtooth', 360), i * 75); }
   thud(force: number) { this.tone(110, 0.2, clamp(force / 22, 0.05, 0.6), 'square', 35); }
   door() { this.tone(120, 0.15, 0.2, 'square', 60); setTimeout(() => this.tone(90, 0.12, 0.3, 'triangle', 45), 90); }
   clatter(speed: number) { const v = clamp(speed / 40, 0.12, 0.4); this.tone(260, 0.12, v, 'square', 90); setTimeout(() => this.tone(190, 0.16, v * 0.7, 'square', 60), 110); }

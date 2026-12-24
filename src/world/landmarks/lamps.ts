@@ -5,6 +5,7 @@ import type { HeightField } from '../heightField';
 import { swarm } from '../instances';
 import { standard } from '../kit';
 import type { MapData } from '../mapData';
+import { canvasTexture } from '../textures';
 import { lampGeometry } from '../town/streets';
 
 /** Ground in front of hand-made places that must stay open: x, z, radius. */
@@ -17,6 +18,21 @@ export const onRoad = (map: MapData, x: number, z: number, margin: number) => ma
   const [px, pz] = closestOnSegment(x, z, r.p[i - 1], a);
   return Math.hypot(px - x, pz - z) < r.w / 2 + margin;
 }));
+
+const POOL = 7.5, POOL_AHEAD = 2.4, POOL_LIFT = 0.17, POOL_GLOW = 0.62;
+/** The light a lamp throws on the ground: a soft disc laid along the slope, so the scene needs no extra lights. */
+function pools(lights: readonly THREE.Matrix4[], field: HeightField) {
+  const map = canvasTexture(128, 128, (g) => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, '#fff'); r.addColorStop(0.35, '#8a8a8a'); r.addColorStop(0.7, '#262626'); r.addColorStop(1, '#000'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
+  const glow = new THREE.MeshBasicMaterial({ map, color: '#ffb866', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -9, polygonOffsetUnits: -40 });
+  const places = lights.map((m) => {
+    const c = new THREE.Vector3(0, 0, POOL_AHEAD).applyMatrix4(m), h = (dx: number, dz: number) => field.at(c.x + dx, c.z + dz), r = POOL * 0.6;
+    const x = new THREE.Vector3(2 * r, h(r, 0) - h(-r, 0), 0).normalize(), z = new THREE.Vector3(0, h(0, r) - h(0, -r), 2 * r).normalize(), y = z.clone().cross(x).normalize();
+    return new THREE.Matrix4().makeBasis(x, y, z).setPosition(c.x, h(0, 0) + POOL_LIFT, c.z);
+  });
+  const discs = swarm(new THREE.CircleGeometry(POOL, 28).rotateX(-Math.PI / 2), glow, places, 260, { cell: 160 });
+  discs.group.children.forEach((c) => { c.renderOrder = 8; c.receiveShadow = false; });
+  return { ...discs, setNight(n: number) { glow.opacity = n * POOL_GLOW; discs.group.visible = n > 0.03; } };
+}
 
 /** Street lamps along the main road and one side of every side street. */
 export function streetLamps(map: MapData, field: HeightField, world: CollisionWorld) {
@@ -52,7 +68,7 @@ export function streetLamps(map: MapData, field: HeightField, world: CollisionWo
   });
   const group = new THREE.Group();
   const steel = standard('#9a9da0', { metalness: 0.5, roughness: 0.5 }), lamp = new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#ffd08a', emissiveIntensity: 0 });
-  const shape = lampGeometry(), posts = swarm(shape.pole, steel, lights, 420, { cell: 160, shadow: true }), lenses = swarm(shape.lens, lamp, lights, 900, { cell: 320 }); group.add(posts.group, lenses.group);
-  return { group, lamp, update: (x: number, z: number) => { posts.update(x, z); lenses.update(x, z); } };
+  const shape = lampGeometry(), posts = swarm(shape.pole, steel, lights, 420, { cell: 160, shadow: true }), lenses = swarm(shape.lens, lamp, lights, 900, { cell: 320 }); const discs = pools(lights, field); group.add(posts.group, lenses.group, discs.group);
+  return { group, setNight(n: number) { lamp.emissiveIntensity = n * 6; discs.setNight(n); }, update: (x: number, z: number) => { posts.update(x, z); lenses.update(x, z); discs.update(x, z); } };
 }
 

@@ -11,7 +11,7 @@ export interface Kerb { p: Vec2[]; main: 0 | 1; w: number }
 export interface Place { n: string; x: number; z: number; k: string }
 export interface MapData {
   near: HeightGrid; far: HeightGrid; roads: Road[]; buildings: Building[];
-  palms: Vec2[]; falaj: Vec2[][]; pitches: Vec2[][]; ruins: Vec2[][]; places: Place[]; plots: Plot[]; kerbs: Kerb[];
+  palms: Vec2[]; falaj: Vec2[][]; /** The dry river bed that runs after rain. */ wadi: Vec2[][]; pitches: Vec2[][]; ruins: Vec2[][]; places: Place[]; plots: Plot[]; kerbs: Kerb[];
 }
 
 export async function loadMap(): Promise<MapData> {

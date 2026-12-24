@@ -1,3 +1,4 @@
+import { wetGrip } from './weather';
 import { clamp, dist } from '../core/math';
 import { Car } from '../entities/car';
 import type { VehicleKind } from '../entities/carModel';
@@ -25,7 +26,7 @@ export const roadSpec = (spec: CarSpec, kind: VehicleKind, onTarmac: boolean, da
   return { ...spec, grip: spec.grip * ground, power: spec.power * (0.5 + 0.5 * ground) * health, topSpeed: spec.topSpeed * (0.45 + 0.55 * ground) * (0.5 + 0.5 * health) };
 };
 
-const REACH = 3.6, KEPT = 4, WITNESS = 26, SMOKING = 62, RAMMING = 9, CLIP_CRASH = 11, CLIP_DRIFT = 220, SKID_SLIP = 0.17, HIT_SPEED = 2.4, NOSE = [1.5, -1.2] as const;
+const REACH = 3.6, KEPT = 4, WITNESS = 26, SMOKING = 62, RAMMING = 9, WADING = 0.45, NOISY_CRASH = 5, CRASH_HEARD = 24, CLIP_CRASH = 11, CLIP_DRIFT = 220, SKID_SLIP = 0.17, HIT_SPEED = 2.4, NOSE = [1.5, -1.2] as const;
 const COMPLAINTS = ['السيارة عليها أقساط يا ظالم!', 'باقي لي أربع سنين وأخلص قسطها!', 'خذها، بس الهندبريك ما يمسك.', 'الأغراض اللي ورا حق الوالدة، لا تلعب فيهن!', 'بترولها خالص أصلًا. موفق.', 'ولد عمي في المرور، بتصل عليه الحين!', 'طيب خلني آخذ نظارتي!'] as const;
 const NEAR_MISSES = ['يا ساتر! شوف قدامك!', 'رخصتك من وين؟', 'كنت بموت وأنا ما تعشيت!', 'هذا شارع، ما بلايستيشن!'] as const;
 
@@ -103,10 +104,12 @@ export class Driving {
 
   simulate(dt: number, throttle: number, side: number): void {
     const { g } = this, own = !this.borrowed, car = this.ride, before = car.state, onTarmac = g.world.tarmac.has(before.x, before.z), handbrake = g.input.down('Space');
-    car.drive({ throttle, steer: -side, handbrake }, roadSpec(own ? carSpec(g.state.upgrades) : BORROWED[car.kind], car.kind, onTarmac, car.damage), dt);
+    const spec = roadSpec(own ? carSpec(g.state.upgrades) : BORROWED[car.kind], car.kind, onTarmac, car.damage), wading = g.world.weathering.floods(g.air, before.x, before.z), slow = wading ? WADING : 1;
+    car.drive({ throttle, steer: -side, handbrake }, { ...spec, grip: spec.grip * wetGrip(g.air), power: spec.power * slow, topSpeed: spec.topSpeed * slow }, dt);
+    if (wading && car.speed > 2) for (const s of [-1, 1]) g.effects.smoke(before.x + Math.cos(before.heading) * s, g.world.field.at(before.x, before.z), before.z - Math.sin(before.heading) * s, '#b9a68a');
     this.hitCars();
     const s = car.state; g.player.x = s.x; g.player.z = s.z;
-    if (car.impact > 2.5) { g.audio.thud(car.impact); g.runner.addImpact(car.impact); g.drift.crash(); g.chase.shake(car.impact * 0.03); if (car.impact > CLIP_CRASH) g.phone.film('crash'); }
+    if (car.impact > 2.5) { g.audio.thud(car.impact); g.runner.addImpact(car.impact); g.drift.crash(); g.chase.shake(car.impact * 0.03); if (car.impact > NOISY_CRASH) g.people.startle(s.x, s.z, CRASH_HEARD); if (car.impact > CLIP_CRASH) g.phone.film('crash'); }
     this.hitProps(); this.trail(dt, onTarmac, handbrake);
     const { gained, banked } = g.drift.update(car.slip, car.speed, dt);
     if (gained) g.runner.addDrift(gained);
