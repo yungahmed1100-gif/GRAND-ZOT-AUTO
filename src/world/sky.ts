@@ -79,7 +79,7 @@ export class SkySystem {
 
   private refreshEnvironment(hour: number, fill: number) {
     this.envHour = hour;
-    this.dome.setGround(EARTH.clone().multiply(this.sun.color).multiplyScalar(0.08 + this.sun.intensity * Math.max(0.15, this.dome.uniforms.uSun.value.y) * 0.36));
+    this.dome.setLight(EARTH.clone().multiply(this.sun.color).multiplyScalar(0.08 + this.sun.intensity * Math.max(0.15, this.dome.uniforms.uSun.value.y) * 0.36));
     const previous = this.env;
     this.env = this.pmrem.fromScene(this.dome.probe, 0, 0.1, 20);
     this.scene.environment = this.env.texture; this.scene.environmentIntensity = fill;

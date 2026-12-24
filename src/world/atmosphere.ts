@@ -37,9 +37,12 @@ const SKY_FRAGMENT = /* glsl */`
 /** A few thin clouds: the sky on a clear day. */
 export const CLEAR_COVER = 0.48, CLEAR_DENSITY = 0.6;
 /** An art-directed sky whose horizon colour equals the haze colour, so distant hills melt into it. */
+const PALE = 0.68;
 export class SkyDome {
   readonly uniforms = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uCloud: { value: new THREE.Color() }, uDisc: { value: 6 }, uCover: { value: CLEAR_COVER }, uDense: { value: CLEAR_DENSITY } };
   readonly mesh: THREE.Mesh;
+  /** Light that falls into shade. Eyes and cameras get used to its blue, so it is paler than the sky they see. */
+  private readonly fillZenith = { value: new THREE.Color() };
   /** The same sky without the sun disc, plus sunlit ground, for reflections. The sun itself is a light. */
   readonly probe = new THREE.Scene();
   private readonly earth = new THREE.MeshBasicMaterial({ side: THREE.BackSide });
@@ -50,9 +53,13 @@ export class SkyDome {
     const ball = new THREE.SphereGeometry(1, 32, 24);
     this.mesh = new THREE.Mesh(ball, material(this.uniforms));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = -10;
-    const dome = new THREE.Mesh(ball, material({ ...this.uniforms, uDisc: { value: 0 } }));
+    const dome = new THREE.Mesh(ball, material({ ...this.uniforms, uDisc: { value: 0 }, uZenith: this.fillZenith }));
     dome.frustumCulled = false;
     this.probe.add(dome, new THREE.Mesh(new THREE.SphereGeometry(5, 24, 12, 0, Math.PI * 2, Math.PI * 0.505, Math.PI * 0.495), this.earth));
   }
-  setGround(color: THREE.Color) { this.earth.color.copy(color); }
+  /** Call before the probe is drawn. */
+  setLight(ground: THREE.Color) {
+    const z = this.uniforms.uZenith.value, l = (z.r * 0.3 + z.g * 0.6 + z.b * 0.1) * 1.12;
+    this.earth.color.copy(ground); this.fillZenith.value.copy(z).lerp(new THREE.Color(l * 1.04, l, l * 0.95), PALE);
+  }
 }

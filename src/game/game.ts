@@ -3,7 +3,7 @@ import { GameAudio } from '../core/audio';
 import { Input } from '../core/input';
 import { dist, type Vec2 } from '../core/math';
 import { Car } from '../entities/car';
-import { Character, HAIDOZO } from '../entities/character';
+import { Character, HAIDOZO, PEOPLE_TIME } from '../entities/character';
 import { Police } from '../entities/police';
 import { DALLAHS } from './dallahs';
 import { RenderScale } from './renderScale';
@@ -34,7 +34,7 @@ import { Soundscape } from './soundscape';
 import { createHostel } from '../world/hostel';
 import { Jobs } from './jobs';
 import { Kickabout } from './kickabout';
-import { CALM, forecast, holdRain, SKY_NAMES, SKY_NEWS, stepAir, WADI_NEWS, type Air, type Sky } from './weather';
+import { CALM, shimmer, forecast, holdRain, SKY_NAMES, SKY_NEWS, stepAir, WADI_NEWS, type Air, type Sky } from './weather';
 import { Pipeline } from './pipeline';
 import { Player } from './player';
 import { addStat, addUnique, applyReward, bestStat, newGame, recordMoney, save, type GameState } from './state';
@@ -220,7 +220,7 @@ export class Game {
     if (!this.playing) { const a = this.time * 0.04; this.chase.yaw = this.world.home.facing + Math.PI + Math.sin(a) * 0.5; }
     this.chase.update(dt, { x: at.x, z: at.z, heading: this.inCar ? this.ride.state.heading : this.player.heading, speed: this.inCar ? this.ride.speed : this.player.speed, inCar: this.inCar || !this.playing, lookX: paused ? 0 : this.input.lookX, lookY: paused ? 0 : this.input.lookY, zoom: paused ? 0 : this.input.zoom });
     const y = this.world.field.at(at.x, at.z);
-    this.sky.update(this.playing ? this.state.hour : 17.35, at.x, y, at.z, this.air); this.world.weathering.update(this.air, this.time, this.sky.night); this.world.setNight(this.sky.night); this.world.focus(at.x, at.z);
+    this.sky.update(this.playing ? this.state.hour : 17.35, at.x, y, at.z, this.air); this.world.weathering.update(this.air, this.time, this.sky.night); PEOPLE_TIME.value = this.time; this.world.birds.update(this.time, at.x, at.z, this.sky.night, Math.max(this.air.rain, this.air.dust)); this.pipeline.heat = shimmer(this.playing ? this.state.hour : 17.35, this.air); this.world.setNight(this.sky.night); this.world.focus(at.x, at.z);
     const said = this.audio.update(dt, { around: this.playing ? this.soundscape.read(dt) : null, inCar: this.inCar && !paused, speed: this.ride.speed, throttle: this.throttle(), slip: this.ride.slip, siren: this.police.stars > 0 && !this.police.pursuit.searching && !paused, time: this.time });
     if (said) this.hud.toast(this.audio.radio?.current?.name ?? '', said);
     this.present(step);

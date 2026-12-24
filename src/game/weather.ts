@@ -21,6 +21,8 @@ export function forecast(day: number, hour: number): Sky {
   for (const [sky, odds] of ODDS) { roll -= odds; if (roll < 0) return sky; }
   return 'clear';
 }
+/** How much the air shimmers over the ground: around noon, on dry days. */
+export const shimmer = (hour: number, air: Air): number => Math.max(0, 1 - Math.abs(hour - 13) / 3.4) * (1 - Math.max(air.cloud, air.wet, air.rain));
 /** Rain waits behind the clouds while he is on a mission: slippery roads would decide it by luck. */
 export const holdRain = (sky: Sky, onMission: boolean): Sky => (sky === 'rain' && onMission ? 'cloud' : sky);
 const toward = (value: number, goal: number, rise: number, fall: number, dt: number) => (goal > value ? Math.min(goal, value + dt / rise) : Math.max(goal, value - dt / fall));

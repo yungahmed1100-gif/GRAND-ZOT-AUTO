@@ -56,8 +56,10 @@ export function terrainMaterial() {
         vec3 w = pow( abs( wn ), vec3( 5.0 ) ); w /= w.x + w.y + w.z;
         vec3 q = vW * 0.085, k = vW * 0.0137, rockA = texture2D( rC, q.zy ).rgb * w.x + texture2D( rC, q.xz ).rgb * w.y + texture2D( rC, q.xy ).rgb * w.z;
         vec3 rockB = texture2D( rC, k.zy ).rgb * w.x + texture2D( rC, k.xz ).rgb * w.y + texture2D( rC, k.xy ).rgb * w.z;
-        float strata = sNoise( vec2( vW.y * 0.16 + big * 5.0, big * 3.0 ) );
-        c = mix( c, mix( rockA, rockB, 0.4 + far * 0.35 ) * mix( vec3( 0.78, 0.7, 0.66 ), vec3( 1.12, 1.03, 0.95 ), strata ), rocky );
+        // Beds of limestone that dip gently to the south, with dark ledges between them.
+        float layer = vW.y * 0.16 + dot( p, vec2( 0.012, 0.031 ) ) + big * 2.2, strata = sNoise( vec2( layer, big * 3.0 ) ) * 0.6 + sNoise( vec2( layer * 4.3, 7.0 ) ) * 0.4;
+        float ledge = smoothstep( 0.62, 0.86, sNoise( vec2( layer * 2.1 + mid * 0.35, big * 1.5 ) ) ) * smoothstep( 0.35, 0.8, vBlend.y ) * smoothstep( 0.2, 0.65, sCloud( p * 0.013 + vW.y * 0.01 ) + mid * 0.25 );
+        c = mix( c, mix( rockA, rockB, 0.4 + far * 0.35 ) * mix( vec3( 0.78, 0.7, 0.66 ), vec3( 1.16, 1.05, 0.95 ), strata ) * ( 1.0 - ledge * 0.4 ), rocky );
         tN = mix( tN, sBump( rN, abs( wn.y ) > 0.7 ? q.xz : ( abs( wn.x ) > abs( wn.z ) ? q.zy : q.xy ), 1.4 ), rocky );
       }
       diffuseColor.rgb = c * ( 0.8 + big * 0.42 ) * mix( vec3( 1.14, 1.12, 1.08 ), vec3( 0.92, 0.86, 0.82 ), rocky ) * ( 1.0 - uWet * 0.4 );

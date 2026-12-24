@@ -20,20 +20,37 @@ const BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.3);
 const OPEN_BACK: Face[] = ['young', 'stern'];
 type Clip = 'idle' | 'walk' | 'run' | 'talk' | 'sit';
 
+/** Seconds, for blinking and for the breeze in the robes. Set once per frame. */
+export const PEOPLE_TIME = { value: 0 };
+/** Eyeball in the unposed scans: distance from the nose line, height, depth and radius. */
+const EYES = { man: new THREE.Vector4(0.0325, 1.686, 0.095, 0.0178), woman: new THREE.Vector4(0.03, 1.6125, 0.0295, 0.0157) };
+/** Loose cloth below the hips ripples; the lid closes over the eyeball from above every few seconds. */
+const MOVING_VERTEX = /* glsl */`
+  vRest = position; float beat = mod( uTime + uPhase, 3.4 + fract( uPhase ) * 2.0 ); vLid = smoothstep( 0.0, 0.07, beat ) * ( 1.0 - smoothstep( 0.1, 0.24, beat ) );
+  float loose = uLoose * smoothstep( 0.95, 0.3, position.y ) * smoothstep( 0.05, 0.13, position.y ), turn = atan( position.x, position.z ) * 5.0 + position.y * 5.0 - uTime * 2.6 + uPhase;
+  float gust = 0.6 + 0.4 * sin( uTime * 0.7 + uPhase );`;
+const LID = /* glsl */`
+  float lidded = step( distance( vec3( abs( vRest.x ), vRest.yz ), uEye.xyz ), uEye.w ) * step( uEye.y + uEye.w * ( 1.0 - 2.0 * vLid ), vRest.y ) * step( 0.02, vLid );
+  diffuseColor.rgb = mix( diffuseColor.rgb, uLid, lidded );`;
+
 const materials = new Map<string, THREE.MeshStandardMaterial>();
+interface Build { head: boolean; woman: boolean; robe: boolean; tone: string }
 /** Tints cloth and skin separately: cloth in the scans is almost grey, skin never is. */
-function tinted(source: THREE.MeshStandardMaterial, key: string, skin: THREE.Color, cloth: THREE.Color) {
+function tinted(source: THREE.MeshStandardMaterial, key: string, skin: THREE.Color, cloth: THREE.Color, build: Build) {
   const id = `${source.name}|${key}`;
   let m = materials.get(id);
   if (m) return m;
   m = source.clone();
   m.envMapIntensity = 0.9;
   if (source.name.includes('opacity')) { m.transparent = false; m.alphaTest = 0.4; m.side = THREE.DoubleSide; }
-  const uniforms = { uSkin: { value: skin }, uCloth: { value: cloth } };
+  const uniforms = { uSkin: { value: skin }, uCloth: { value: cloth }, uTime: PEOPLE_TIME, uPhase: { value: (materials.size * 1.618) % 6.28 }, uLoose: { value: build.robe ? 1 : 0 }, uEye: { value: build.head ? EYES[build.woman ? 'woman' : 'man'] : new THREE.Vector4() }, uLid: { value: new THREE.Color(build.tone).multiplyScalar(0.8) } };
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uSkin, uCloth;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat hi = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), lo = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ); diffuseColor.rgb *= mix( uCloth, uSkin, smoothstep( 0.2, 0.42, ( hi - lo ) / max( hi, 0.001 ) ) );');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uPhase, uLoose; varying vec3 vRest; varying float vLid;')
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${MOVING_VERTEX}\nobjectNormal = normalize( objectNormal + vec3( position.z, 0.0, - position.x ) / max( length( position.xz ), 0.05 ) * cos( turn ) * loose * gust * 0.3 );`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * sin( turn ) * loose * gust * 0.011;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uSkin, uCloth, uLid; uniform vec4 uEye; varying vec3 vRest; varying float vLid;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat hi = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), lo = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ); diffuseColor.rgb *= mix( uCloth, uSkin, smoothstep( 0.2, 0.42, ( hi - lo ) / max( hi, 0.001 ) ) );' + LID);
   };
   m.customProgramCacheKey = () => 'person';
   materials.set(id, m);
@@ -66,7 +83,7 @@ export class Character {
       if (!wanted.has(part)) { extra.push(o); return; }
       const material = o.material as THREE.MeshStandardMaterial, head = part.startsWith('head') || part === 'scalp', scarf = woman && !material.name.includes('body');
       const cloth = woman ? (outfit === 'tunic' ? (scarf ? new THREE.Color(look.accent).lerp(white, 0.35) : white) : white) : head ? white : new THREE.Color(look.robe);
-      o.material = tinted(material, `${head ? 'h' : 'b'}${look.skin}${woman ? look.accent : look.robe}${face}`, head ? faceSkin : skin, cloth);
+      o.material = tinted(material, `${head ? 'h' : 'b'}${look.skin}${woman ? look.accent : look.robe}${face}`, head ? faceSkin : skin, cloth, { head: head || (woman && material.name.includes('head')), woman, robe: !head && outfit !== 'kurta' && outfit !== 'tunic', tone: look.skin });
       o.castShadow = o.receiveShadow = true;
       o.boundingSphere = BOUNDS; // three.js would measure this once, in whatever pose came first
     });

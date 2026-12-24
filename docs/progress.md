@@ -15,7 +15,7 @@ So accuracy and real street objects come first, right after the frame rate.
 | 6. Living town and weather | done: daily routines, evening football, goats, reactions to horns and crashes, clear/cloud/dust/rain, wet roads, the real wadi runs, lamp light on the ground |
 | 7. Sound and controller | done: three original radio stations, layered engine and world sounds, controller with menus and hints. Levels were measured, nobody has listened yet |
 | 8. More missions and side jobs | done: 4 missions, taxi, races, penalties, photo contest, 5 jumps, hostel items; yard gates open for borrowed cars (605 of 979 parked cars had been trapped, now 35) |
-| 9. Looks | |
+| 9. Looks | done: neutral shade light instead of blue, rock beds and ledges, boulders in the wadi, a worn pitch, birds, heat shimmer around noon, blinking, robes that move in the breeze. Panel gaps and mirrors were already modelled |
 
 ## Choices made without asking
 
@@ -32,4 +32,5 @@ So accuracy and real street objects come first, right after the frame rate.
 ## Known problems
 
 - `drift-night` is won by the bot in about half its attempts (14 of 27; before the police rebuild 14 of 47).
-- The shops view is at 3.15M of 3.2M triangles: new geometry there must be light.
+- The shops view is at about 2.97M of 3.2M triangles, and karak has needed up to 893 of 900 draw calls: new geometry there must be light.
+- 35 of 979 parked cars (8 of them pickups) still cannot reach a road.

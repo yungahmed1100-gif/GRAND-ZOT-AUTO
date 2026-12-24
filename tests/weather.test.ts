@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HAUNTS, whereabouts } from '../src/game/routines';
-import { CALM, forecast, holdRain, stepAir, wetGrip, type Air, type Sky } from '../src/game/weather';
+import { CALM, forecast, holdRain, shimmer, stepAir, wetGrip, type Air, type Sky } from '../src/game/weather';
 import { pointInPolygon } from '../src/core/math';
 import { map } from './helpers';
 
@@ -19,4 +19,11 @@ describe('weather', () => {
 describe('routines', () => {
   it('fill the campus by day, the pitch in the evening and the karak shop at night', () => { expect(whereabouts('student', 10)).toBe('campus'); expect(whereabouts('player', 17)).toBe('pitch'); expect(whereabouts('player', 21)).toBe('karak'); expect(whereabouts('student', 2)).toBeNull(); });
   it('play football inside a real pitch', () => { const { at: [x, z], radius } = HAUNTS.pitch; expect(map.pitches.some((p) => [0, 1, 2, 3].every((k) => pointInPolygon(x + Math.cos(k * 1.571) * radius, z + Math.sin(k * 1.571) * radius, p)))).toBe(true); });
+});
+
+describe('heat', () => {
+  it('shimmers around noon on dry days only', () => {
+    expect(shimmer(13, CALM)).toBe(1); expect(shimmer(7, CALM)).toBe(0); expect(shimmer(20, CALM)).toBe(0);
+    expect(shimmer(13, { ...CALM, wet: 1 })).toBe(0); expect(shimmer(13, { ...CALM, cloud: 1 })).toBe(0);
+  });
 });

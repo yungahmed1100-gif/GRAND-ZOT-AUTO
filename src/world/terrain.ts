@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { pointInPolygon, type Vec2 } from '../core/math';
+import { dist, type Vec2 } from '../core/math';
 import type { HeightField } from './heightField';
 import type { HeightGrid, MapData, Road } from './mapData';
-import { roadMaterial, terrainMaterial } from './surfaces';
+import { roadMaterial, surface, terrainMaterial } from './surfaces';
 
-const PITCH = '#6f8f4e', PALM_CELL = 12.5, WHITE = new THREE.Color(1, 1, 1);
+const PITCH = '#8fae5c', PITCH_CELL = 2, PALM_CELL = 12.5, WHITE = new THREE.Color(1, 1, 1);
 
 function gridGeometry(grid: HeightGrid, scale: number, soilAt: (x: number, z: number) => number, drop?: (x: number, z: number) => number) {
   const { nx, nz, cell, x0, z0, h } = grid, pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), blend = new Float32Array(nx * nz * 2), index: number[] = [];
@@ -85,15 +85,17 @@ export function createRoads(map: MapData, field: HeightField) {
 export function createGroundPatches(map: MapData, field: HeightField) {
   const group = new THREE.Group();
   for (const poly of map.pitches) {
-    const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), pos: number[] = [], step = 4;
-    for (let x = x0; x < x1; x += step) for (let z = z0; z < z1; z += step) {
-      if (!pointInPolygon(x + step / 2, z + step / 2, poly)) continue;
-      const v = (a: number, b: number) => [a, field.at(a, b) + 0.06, b];
-      pos.push(...v(x, z), ...v(x, z + step), ...v(x + step, z), ...v(x + step, z), ...v(x, z + step), ...v(x + step, z + step));
-    }
+    // Every pitch in the map has four corners, so a grid between them has straight edges.
+    const [a, b, c, d] = poly, mix = (p: Vec2, q: Vec2, t: number): Vec2 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], pos: number[] = [], tint: number[] = [];
+    const nx = Math.ceil(dist(...a, ...b) / PITCH_CELL), nz = Math.ceil(dist(...a, ...d) / PITCH_CELL), sandy = Math.min(...poly.map((p) => p[0])) > 60;
+    const at = (i: number, j: number) => { const [x, z] = mix(mix(a, b, i / nx), mix(d, c, i / nx), j / nz); return [x, field.at(x, z) + 0.06, z]; };
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) for (const [k, l] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) pos.push(...at(i + k, j + l));
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: x0 > 60 ? '#b7986b' : PITCH, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+    // Trodden bare in patches, greener where nobody runs.
+    for (let i = 0; i < pos.length; i += 3) { const x = pos[i], z = pos[i + 2], worn = Math.max(0, Math.min(1, 0.5 + 0.45 * Math.sin(x * 0.19 + Math.sin(z * 0.13) * 2) * Math.sin(z * 0.17 + 1.3) + 0.22 * Math.sin(x * 0.71 + z * 0.53) - 0.25)), light = 0.93 + 0.12 * Math.sin(x * 1.3) * Math.sin(z * 1.1); tint.push(light * (1 + worn * 0.75), light * (1 + worn * 0.12), light * (1 - worn * 0.05)); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
+    const mesh = new THREE.Mesh(g, surface('ground', sandy ? '#d8b98a' : PITCH, 3.1, { vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
     mesh.receiveShadow = true;
     group.add(mesh);
   }

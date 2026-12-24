@@ -49,6 +49,8 @@ npm run map                                  # regenerate public/map.json from d
 
 **Look.** `Pipeline` does ambient occlusion, bloom, tone mapping and grading. `SkySystem` picks light and haze by sun height from its `MOODS` table. Walls and ground use world-projected scans from `surface()`, and `facadeMaterial` draws recessed windows per pixel.
 
+**Small motion.** `PEOPLE_TIME` drives blinking and loose robes in the vertex shader of `character.ts`; the eye positions in `EYES` belong to the scans. `Birds` are moved entirely by the graphics card. Heat shimmer is part of the finishing pass in `Pipeline` and reads the depth buffer. `SkyDome.setLight` makes the light in the shade paler than the visible sky, or shaded ground turns blue.
+
 **Game loop.** `Game.frame` runs physics in fixed steps (`simulate`), then slow systems (`live`), then HUD and render (`present`). An open dialog or menu pauses the first two.
 
 **Driving.** `Driving` (`src/game/driving.ts`) owns whatever Haidozo drives: `game.car` is always the Cerato, `game.ride` is the car in use, which may be borrowed from `world.parked` or from `Traffic`. `roadSpec` lowers grip on sand (`world.tarmac`) and power with damage; borrowing a parked car opens its yard gate; a wreck must still be able to finish every mission. `Knockables` moves the small objects listed in `world.loose`, `Skids` draws tyre marks, and `People` make bystanders jump clear of moving cars, so nobody is ever hit. Missions with passengers accept only the Cerato.

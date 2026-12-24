@@ -11,6 +11,8 @@ import { mesh } from './shapes';
 
 export interface Lit { setNight(n: number): void }
 
+/** How far in front of the shop the light poles stand: clear of cars that stop and turn round. */
+const POLES = 5.1;
 /** كرك ٧٧: an open-fronted tea shop with its kettles on the counter, tables on the pavement and a string of bulbs. */
 export function karakShop(field: HeightField, world: CollisionWorld, graph: RoadGraph): Site & Lit {
   const x = -1015, z = -1121, p = graph.snap(x, z), s = new Site(x, z, Math.atan2(p.x - x, p.z - z), field, world), g = s.group;
@@ -39,8 +41,8 @@ export function karakShop(field: HeightField, world: CollisionWorld, graph: Road
   for (const gx of [-5.35, -5.7]) g.add(cylinder(0.17, 0.17, 0.85, standard('#8c2f24', { roughness: 0.5 }), gx, 0.05, -1.2, 14), cylinder(0.08, 0.12, 0.14, steel, gx, 0.9, -1.2, 10));
   // Bulbs hang between the shop front and the two outer poles.
   const bulbs: THREE.BufferGeometry[] = [], wire: THREE.BufferGeometry[] = [];
-  for (const side of [-1, 1]) { g.add(cylinder(0.04, 0.05, 3.4, wood, side * 6.2, 0, 6.4, 8)); s.pillar(side * 6.2, 6.4, 0.12); }
-  for (const [a, b] of [[[-4.9, 3.9, 1.2], [-6.2, 3.35, 6.4]], [[-6.2, 3.35, 6.4], [6.2, 3.35, 6.4]], [[4.9, 3.9, 1.2], [6.2, 3.35, 6.4]]]) { const from = new THREE.Vector3(...(a as [number, number, number])), to = new THREE.Vector3(...(b as [number, number, number])), n = Math.round(from.distanceTo(to) / 0.75), pts = Array.from({ length: n + 1 }, (_, i) => from.clone().lerp(to, i / n).setY(THREE.MathUtils.lerp(from.y, to.y, i / n) - Math.sin((i / n) * Math.PI) * 0.35)); wire.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 2, 0.008, 4)); for (const q of pts.slice(1, -1)) bulbs.push(new THREE.SphereGeometry(0.055, 8, 6).translate(q.x, q.y - 0.07, q.z)); }
+  for (const side of [-1, 1]) { g.add(cylinder(0.04, 0.05, 3.4, wood, side * 6.2, 0, POLES, 8)); s.pillar(side * 6.2, POLES, 0.12); }
+  for (const [a, b] of [[[-4.9, 3.9, 1.2], [-6.2, 3.35, POLES]], [[-6.2, 3.35, POLES], [6.2, 3.35, POLES]], [[4.9, 3.9, 1.2], [6.2, 3.35, POLES]]]) { const from = new THREE.Vector3(...(a as [number, number, number])), to = new THREE.Vector3(...(b as [number, number, number])), n = Math.round(from.distanceTo(to) / 0.75), pts = Array.from({ length: n + 1 }, (_, i) => from.clone().lerp(to, i / n).setY(THREE.MathUtils.lerp(from.y, to.y, i / n) - Math.sin((i / n) * Math.PI) * 0.35)); wire.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 2, 0.008, 4)); for (const q of pts.slice(1, -1)) bulbs.push(new THREE.SphereGeometry(0.055, 8, 6).translate(q.x, q.y - 0.07, q.z)); }
   g.add(mesh(mergeGeometries(bulbs), glow), mesh(mergeGeometries(wire), standard('#1b1b1b')));
   bake(g);
   return Object.assign(s, { setNight: (n: number) => { glow.emissiveIntensity = 0.6 + n * 7; inside.emissiveIntensity = 0.12 + n * 1.5; } });
