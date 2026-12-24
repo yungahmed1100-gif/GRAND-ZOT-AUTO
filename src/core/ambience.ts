@@ -24,7 +24,7 @@ export class Ambience {
     b.connect(filter).connect(gain).connect(this.out); b.start(0, Math.random()); return { gain, filter };
   }
   update(dt: number, s: Surroundings, time: number): void {
-    const t = this.c.currentTime, shut = s.indoors ? 0.4 : 1, set = (p: AudioParam, v: number, k = 0.25) => p.setTargetAtTime(v, t, k);
+    const t = this.c.currentTime, shut = s.indoors ? 0.4 : 1, set = (p: AudioParam, v: number, k = 0.25) => { if (Number.isFinite(v)) p.setTargetAtTime(v, t, k); }; // one bad number must not stop the game
     const gust = 0.6 + 0.4 * Math.sin(time * 0.37) * Math.sin(time * 0.13 + 1);
     set(this.wind.gain.gain, (0.035 * gust + s.dust * 0.16 * gust + clamp(s.wind / 45, 0, 1) * 0.2) * shut); set(this.wind.filter.frequency, 240 + s.wind * 14 + s.dust * 260 * gust);
     set(this.rain.gain.gain, s.rain * 0.13 * shut); set(this.water.gain.gain, s.water * 0.12 * shut);

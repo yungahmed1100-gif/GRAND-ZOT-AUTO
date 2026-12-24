@@ -5,8 +5,8 @@ export type HaulId = 'karak' | 'water';
 export interface HaulKind { kind: VehicleKind; stops: number; /** Side push in m/s² the load can take before it spills. */ calm: number; /** Percent lost per second for every m/s² beyond that. */ slosh: number; /** Percent lost per m/s of a crash. */ crash: number; pay: number; perKm: number; pace: number; slack: number }
 /** Two ways to earn with something borrowed: cups on a motorcycle, water in a lorry. */
 export const HAULS: Record<HaulId, HaulKind> = {
-  karak: { kind: 'bike', stops: 3, calm: 7.5, slosh: 3.2, crash: 4, pay: 2.5, perKm: 1.4, pace: 10, slack: 45 },
-  water: { kind: 'tanker', stops: 2, calm: 2.9, slosh: 3.6, crash: 2.5, pay: 6, perKm: 2.4, pace: 7, slack: 90 },
+  karak: { kind: 'bike', stops: 3, calm: 10.5, slosh: 1.8, crash: 2, pay: 2.5, perKm: 1.4, pace: 10, slack: 45 },
+  water: { kind: 'tanker', stops: 2, calm: 4.1, slosh: 2.2, crash: 1.6, pay: 6, perKm: 2.4, pace: 7, slack: 90 },
 };
 /** What is left in the tank after one step of being pushed around. */
 export const spill = (load: number, push: number, dt: number, h: HaulKind): number => clamp(load - Math.max(0, push - h.calm) * h.slosh * dt, 0, 100);

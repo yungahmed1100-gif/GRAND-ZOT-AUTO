@@ -15,6 +15,7 @@ export class Knockables {
   physics: Physics | null = null;
   private readonly cells = new Map<string, Loose[]>();
   private readonly flyers: Flyer[] = [];
+  private readonly moved = new Set<Loose>();
   private readonly shapes = new Map<THREE.BufferGeometry, Shape>();
   constructor(things: readonly Loose[], private readonly heightAt: (x: number, z: number) => number) { for (const t of things) this.add(t); }
   private add(t: Loose) { const key = `${Math.floor(t.x / CELL)},${Math.floor(t.z / CELL)}`, list = this.cells.get(key); if (list) list.push(t); else this.cells.set(key, [t]); }
@@ -26,7 +27,15 @@ export class Knockables {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const t of this.cells.get(`${i + a},${j + b}`) ?? []) if (Math.hypot(t.x - x, t.z - z) < t.r + r && power >= (t.firm ?? 0)) out.push(t);
     return out;
   }
-  private take(t: Loose) { const key = `${Math.floor(t.x / CELL)},${Math.floor(t.z / CELL)}`; this.cells.set(key, (this.cells.get(key) ?? []).filter((o) => o !== t)); t.hide(); t.moved = true; if (t.solid) t.solid.gone = true; }
+  private take(t: Loose) { const key = `${Math.floor(t.x / CELL)},${Math.floor(t.z / CELL)}`; this.cells.set(key, (this.cells.get(key) ?? []).filter((o) => o !== t)); t.hide(); t.moved = true; this.moved.add(t); if (t.solid) t.solid.gone = true; }
+  /** Tidies up a place: whatever was moved from there stands where it used to. */
+  restore(x: number, z: number, r: number): void {
+    for (const t of this.moved) {
+      if (!t.show || Math.hypot(t.x - x, t.z - z) > r) continue;
+      for (const f of this.flyers.filter((o) => o.thing?.place === t.place)) { this.flyers.splice(this.flyers.indexOf(f), 1); this.settle(f); f.mesh.removeFromParent(); }
+      this.moved.delete(t); t.moved = false; t.show(); this.add(t);
+    }
+  }
   /** Sends everything touching the circle away with the speed that hit it. `power` is that speed as felt from a car of ordinary weight. Returns what was hit. */
   hit(x: number, z: number, r: number, vx: number, vz: number, power = Math.hypot(vx, vz)): Loose[] {
     const touched = this.near(x, z, r, power), behind = this.physics ? touched.flatMap((t) => this.near(t.x, t.z, NEIGHBOUR, 0)).filter((t) => !t.firm && !touched.includes(t)) : [];

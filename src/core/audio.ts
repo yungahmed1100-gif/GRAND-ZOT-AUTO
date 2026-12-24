@@ -3,12 +3,14 @@ import { clamp } from './math';
 import { Radio } from './radio';
 
 /** The world's own sounds, against the engine and the radio. */
-const OUTDOORS = 2.4;
+const OUTDOORS = 2.4, MIX = 0.5;
 
 /** Everything is synthesised, so the game ships no audio files. */
 export class GameAudio {
   private ctx?: AudioContext;
   private master!: GainNode;
+  private music!: GainNode;
+  private levels = { sound: 1, radio: 1 };
   private engine!: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; gain: GainNode };
   private skid!: GainNode;
   private siren!: { osc: OscillatorNode; gain: GainNode };
@@ -19,7 +21,8 @@ export class GameAudio {
   start() {
     if (this.ctx) return;
     const c = (this.ctx = new AudioContext()), out = (this.master = c.createGain());
-    out.gain.value = 0.5; out.connect(c.destination);
+    out.connect(c.destination); this.music = c.createGain(); this.music.connect(out); this.setLevels(this.levels.sound, this.levels.radio);
+    document.addEventListener('visibilitychange', () => { void (document.hidden ? c.suspend() : c.resume()); }); // an engine must not hum in a hidden tab
     const osc = (type: OscillatorType, to: AudioNode) => { const o = c.createOscillator(); o.type = type; o.connect(to); o.start(); return o; };
     const gain = (to: AudioNode) => { const g = c.createGain(); g.gain.value = 0; g.connect(to); return g; };
     const eg = gain(out), filter = c.createBiquadFilter(); filter.type = 'lowpass'; filter.connect(eg);
@@ -29,9 +32,11 @@ export class GameAudio {
     const band = c.createBiquadFilter(); band.type = 'bandpass'; band.frequency.value = 1150; band.Q.value = 3.5; this.skid = gain(out); band.connect(this.skid);
     noise.buffer = buffer; noise.loop = true; noise.connect(band); noise.start();
     const low = c.createBiquadFilter(), rg = gain(out); low.type = 'lowpass'; low.frequency.value = 180; noise.connect(low).connect(rg); this.rumble = { noise: low, gain: rg };
-    this.radio = new Radio(c, out); const outdoors = c.createGain(); outdoors.gain.value = OUTDOORS; outdoors.connect(out); this.ambience = new Ambience(c, outdoors);
+    this.radio = new Radio(c, this.music); const outdoors = c.createGain(); outdoors.gain.value = OUTDOORS; outdoors.connect(out); this.ambience = new Ambience(c, outdoors);
     const sg = gain(out); this.siren = { osc: osc('triangle', sg), gain: sg };
   }
+  /** Volumes from the settings, as multipliers of the normal mix. */
+  setLevels(sound: number, radio: number): void { this.levels = { sound, radio }; if (this.ctx) { this.master.gain.value = MIX * sound; this.music.gain.value = radio; } }
   update(dt: number, o: { inCar: boolean; speed: number; throttle: number; slip: number; siren: boolean; time: number; around: Surroundings | null; voice?: readonly [pitch: number, loudness: number] }): string | null {
     const c = this.ctx;
     if (!c) return null;

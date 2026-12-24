@@ -18,6 +18,10 @@ export type Step =
   | { type: 'film'; place: PlaceId; text: string }
   /** Get into somebody else's car of this kind. */
   | { type: 'borrow'; kind: VehicleKind; text: string }
+  /** Throw anything this far. */
+  | { type: 'throw'; metres: number; text: string }
+  /** Knock over this many loose things. */
+  | { type: 'topple'; count: number; text: string }
   /** Pass every place in order before the rival reaches the last one. */
   | { type: 'race'; places: PlaceId[]; pace: number; text: string }
   | { type: 'quiz'; pass: number; questions: Question[] };
@@ -58,6 +62,13 @@ export const MISSIONS: Mission[] = [
     { type: 'film', place: 'castle', text: 'صوّر حصن بيت الرديدة: افتح الجوال (P) والكاميرا' },
     { type: 'film', place: 'falaj', text: 'صوّر فلج الخطمين. وعبود برّع الصورة' },
     { type: 'say', lines: [['arees', 'وريني... وين أنا في الصورة؟'], ['haidozo', 'أنت قلت صوّر الحصن.'], ['arees', 'صار عندي ثلاثة عشر متابع! لا، هذا حساب أمي الرابع.']] }] },
+  { id: 'olympics', title: 'أولمبياد السكن', from: 'abboud', brief: 'اللجنة الأولمبية: عبود. والميدالية: غطا قدر.', startHour: 16.6, reward: { money: 9, rep: 9 }, steps: [
+    { type: 'say', lines: [['abboud', 'سويت أولمبياد. رمي أغراض، وتكسير صفوف بالسيارة.'], ['haidozo', 'هذي مب رياضة، هذي مخالفة.'], ['abboud', 'المخالفة اللي فيها حكم تصير رياضة. وأنا الحكم.']] },
+    { type: 'goto', place: 'pitch', text: 'روح الملعب، ساحة الشباب جنبه', needsCar: true },
+    { type: 'throw', metres: 5, text: 'انزل، شيل أي شي وارميه ٥ أمتار' },
+    { type: 'say', lines: [['abboud', 'خمسة أمتار! والرقم العالمي حق أمي، بالنعال، من المطبخ إلى الحوش.'], ['haidozo', 'أمك ما تلعب، أمك محترفة.'], ['abboud', 'الحين الإيكو. طيّح الكركبة كلها. لا تطيّحني أنا.']] },
+    { type: 'topple', count: 8, text: 'طيّح ٨ أغراض بالسيارة في ساحة الشباب' },
+    { type: 'say', lines: [['abboud', 'ذهبية! مبروك!'], ['haidozo', 'هذا غطا قدر يا عبود.'], ['abboud', 'رجّعه بعد التتويج. الرز على النار.']] }] },
   { id: 'groom', title: 'كشخة العريس', from: 'arees', brief: 'عريس الجنة عنده عرس. ما عرسه، بس لا تقول له.', startHour: 16.9, passengers: ['arees'], reward: { money: 12, rep: 10 }, steps: [
     { type: 'say', lines: [['arees', 'حيدوزو، وصّلني المجلس العام. بس ها! المصر أخذ مني ساعتين.'], ['haidozo', 'ومن العريس؟'], ['arees', 'ولد عم جارنا. بس الناس بتشوفني أنا.']] },
     { type: 'goto', place: 'bus', text: 'مرّ محطة باصات الجبل، ولد عمه يعطيك البخور', needsCar: true, careful: 'الكشخة' },
@@ -81,6 +92,13 @@ export const MISSIONS: Mission[] = [
     { type: 'say', lines: [['racer', 'هذي هي؟ حسبتها أكبر. أو أجدد. أو سيارة.'], ['haidozo', 'أنت حاط ملصق نار على سيارة أبوك.'], ['racer', 'الملصق يزيد عشرين حصان! أول واحد يوصل الحصن.']] },
     { type: 'race', places: ['karak', 'castle'], pace: 15, text: 'اسبق مازن: مرّ على كرك ٧٧ وبعده الحصن' },
     { type: 'say', lines: [['racer', 'التواير باردة. والشمس في عيني.'], ['haidozo', 'الساعة ثمان الليل يا مازن.'], ['racer', 'القمر طيب! القمر في عيني!']] }] },
+  { id: 'procession', title: 'سيارة الزفة', from: 'arees', brief: 'عريس الجنة وعدهم بسيارة فخمة. ما عنده سيارة.', startHour: 16.5, reward: { money: 22, rep: 10 }, steps: [
+    { type: 'say', lines: [['arees', 'حيدوزو، قلت لأهل العرس إن سيارة الزفة علي.'], ['haidozo', 'وعندك سيارة؟'], ['arees', 'عندي ثقة. وفي وحش واقف في البلاد وراعيه مسافر.'], ['haidozo', 'وراعيه يدري؟'], ['arees', 'بيدري يوم يشوف الصور.']] },
+    { type: 'borrow', kind: 'muscle', text: 'استلف الوحش قبل ما يبدا العرس' },
+    { type: 'goto', place: 'karak', text: 'مرّ كرك ٧٧، الورد هناك', needsCar: true },
+    { type: 'say', lines: [['karak', 'هذا الورد. وهذي ستة كرك هدية للعروس.'], ['haidozo', 'الورد حق السقف؟'], ['karak', 'الورد للسقف، والكرك للكراسي. لا تغلط بينهم، غلط واحد قبلك.']] },
+    { type: 'goto', place: 'council', text: 'وصّل سيارة الزفة المجلس العام والورد بعده عليها', limit: 260, needsCar: true, careful: 'الورد' },
+    { type: 'say', lines: [['arees', 'الله! حتى المعرس نزل يتصور مع السيارة.'], ['haidozo', 'والعروس؟'], ['arees', 'تسأل كم حصان.']] }] },
   { id: 'mountain', title: 'طريق الجبل', from: 'jaddo', brief: 'الجبل الأخضر ما يستقبل السيارات التعبانة.', startHour: 5.8, passengers: ['jaddo', 'abboud'], reward: { money: 18, rep: 10 }, steps: [
     { type: 'say', lines: [['jaddo', 'الشروق من طريق الجبل يا ولدي، هذا اللي ينسيك الفاينل.'], ['abboud', 'أنا جاي معكم. جبت الفطور... كان عندنا فطور.'], ['jaddo', 'لو السيارة ضعيفة، مرّ على الورشة أول.']] },
     { type: 'goto', place: 'mountain', text: 'اطلع بداية طريق الجبل الأخضر قبل الشروق', limit: 260, needsCar: true },
@@ -103,11 +121,13 @@ export const MISSIONS: Mission[] = [
 
 /** The story as it was before these missions were added; old saves count along this list. */
 const FIRST_STORY = ['wake-up', 'karak-run', 'stranded', 'jaddo-tour', 'debt', 'groom', 'drift-night', 'mountain', 'final', 'graduation'];
+/** The second version of the story. */
+const SECOND_STORY = ['wake-up', 'karak-run', 'stranded', 'parking', 'jaddo-tour', 'debt', 'influencer', 'groom', 'fridge', 'drift-night', 'turbo', 'mountain', 'final', 'graduation'];
 /** Which story an index in a save belongs to. */
-export const STORY = 2;
+export const STORY = 3;
 /** Finds the same mission again for a save from an older story. A finished story stays finished. */
 export function resumeAt(index: number, story: number | undefined): number {
   if (story === STORY) return index;
-  const id = FIRST_STORY[index], at = MISSIONS.findIndex((m) => m.id === id);
+  const id = (story === 2 ? SECOND_STORY : FIRST_STORY)[index], at = MISSIONS.findIndex((m) => m.id === id);
   return at < 0 ? MISSIONS.length : at;
 }

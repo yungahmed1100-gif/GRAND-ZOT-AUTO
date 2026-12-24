@@ -6,7 +6,7 @@ export const FAIL_TEXT: Record<FailReason, string> = { timeout: 'خلص الوق
 export interface World { x: number; z: number; inCar: boolean; speed: number; money: number; stars: number; /** What he is driving. */ kind?: VehicleKind | null; at(place: PlaceId): readonly [number, number] }
 export interface RunnerEvents { onStep(step: Step): void; onComplete(m: Mission): void; onFail(m: Mission, reason: FailReason): void; onVisit(place: PlaceId): void }
 /** Things that happen elsewhere in the game and may finish a step. */
-export type Happening = { type: 'fight'; rowdy: string; won: boolean } | { type: 'photo' } | { type: 'race'; won: boolean };
+export type Happening = { type: 'fight'; rowdy: string; won: boolean } | { type: 'photo' } | { type: 'throw'; metres: number } | { type: 'topple'; count: number } | { type: 'race'; won: boolean };
 const ARRIVE_CAR = 9, ARRIVE_FOOT = 5, MAX_DAMAGE = 100, DAMAGE_PER_IMPACT = 3.5, HARMLESS_IMPACT = 2, IN_FRAME = 60;
 
 /** Walks through a mission's steps. Knows nothing about rendering or UI. */
@@ -15,6 +15,8 @@ export class MissionRunner {
   timeLeft: number | null = null;
   damage = 0;
   drift = 0;
+  /** Things knocked over in this step. */
+  toppled = 0;
   remaining: PlaceId[] = [];
   private index = 0;
   private chaseStarted = false;
@@ -31,7 +33,7 @@ export class MissionRunner {
     const next = this.mission.steps[++this.index];
     if (!next) { const done = this.mission; this.abort(); this.events.onComplete(done); return; }
     this.timeLeft = next.type === 'goto' ? next.limit ?? null : null;
-    this.drift = 0; this.chaseStarted = false;
+    this.drift = 0; this.toppled = 0; this.chaseStarted = false;
     this.remaining = next.type === 'tour' ? [...next.places] : [];
     this.events.onStep(next);
   }
@@ -48,6 +50,8 @@ export class MissionRunner {
     const s = this.step;
     if (e.type === 'fight' && s?.type === 'fight' && s.rowdy === e.rowdy) { if (e.won) this.advance(); else this.fail('beaten'); }
     else if (e.type === 'race' && s?.type === 'race') { if (e.won) this.advance(); else this.fail('outrun'); }
+    else if (e.type === 'throw' && s?.type === 'throw') { if (e.metres >= s.metres) this.advance(); }
+    else if (e.type === 'topple' && s?.type === 'topple') { this.toppled += e.count; if (this.toppled >= s.count) this.advance(); }
     else if (e.type === 'photo' && s?.type === 'film') { const [x, z] = w.at(s.place); if (Math.hypot(x - w.x, z - w.z) < IN_FRAME) { this.events.onVisit(s.place); this.advance(); } }
   }
 

@@ -5,6 +5,7 @@ import { clamp, dist } from '../core/math';
 import { Car } from '../entities/car';
 import type { VehicleKind } from '../entities/carModel';
 import { collide } from '../entities/crash';
+import { canReachRoad } from '../world/escape';
 import { isBike, VEHICLE_NAMES } from '../entities/vehicleKinds';
 import type { CarSpec } from '../entities/carPhysics';
 import { arabicNumber } from '../ui/dom';
@@ -108,8 +109,9 @@ export class Driving {
     const { g } = this, i = g.world.parked.indexOf(p); if (i < 0) return;
     g.world.parked.splice(i, 1); p.take();
     this.ride = new Car({ color: p.color, kind: p.kind, close: true }, p.x, p.z, p.yaw, g.world.field, g.world.collision); g.addToScene(this.ride.model.root); this.keep(this.ride);
+    if (!canReachRoad(p.x, p.z, g.world.collision, g.world.graph)) { const s = g.world.graph.snap(p.x, p.z); this.ride.state = { ...this.ride.state, x: s.x, z: s.z, heading: s.heading }; g.hud.toast('محبوسة بين الجدران', 'طناح طلّعها. لا تسأل كيف، ولا تسأل الجدار.'); }
     const seen = [...g.people.npcs.values()].some((n) => n.body.root.visible && dist(n.x, n.z, p.x, p.z) < WITNESS);
-    const lent = g.runner.step?.type === 'borrow' && g.runner.step.kind === p.kind;
+    const lent = (g.runner.step?.type === 'borrow' && g.runner.step.kind === p.kind) || g.jobs.haul?.rules.kind === p.kind;
     if (lent) g.hud.toast('المفتاح تحت الدعّاسة', 'وراعيه يدري. تقريبًا.'); else if (seen) { g.police.report(1); g.hud.toast('حد شافك!', 'واتصل على الشرطة قبل ما تلبس الحزام', 'bad'); } else g.hud.toast('استلفتها', 'محد شاف. ناوي ترجعها، صح؟');
   }
   private takeFromDriver(car: Car) {
@@ -171,7 +173,7 @@ export class Driving {
     if (!hits) return;
     const drag = lamps ? clamp(1 - 0.42 / ride.body.mass, 0.2, 0.97) : clamp(1 - 0.095 / ride.body.mass, 0.6, 1);
     if (lamps) { ride.crash(LAMP_KNOCK + ride.speed * 0.25); this.g.audio.thud(12); if (Math.random() < 0.6) this.g.hud.toast('عمود الإنارة', LAMPS[Math.floor(Math.random() * LAMPS.length)]); }
-    this.ride.state = { ...this.ride.state, vx: s.vx * drag, vz: s.vz * drag }; this.g.audio.clatter(this.ride.speed); this.g.chase.shake(0.12); this.g.update((st) => addStat(st, 'props', hits));
+    this.ride.state = { ...this.ride.state, vx: s.vx * drag, vz: s.vz * drag }; this.g.audio.clatter(this.ride.speed); this.g.chase.shake(0.12); this.g.update((st) => addStat(st, 'props', hits)); this.g.happened({ type: 'topple', count: hits });
   }
   private trail(dt: number, onTarmac: boolean, handbrake: boolean) {
     const { g, ride } = this, s = ride.state, sin = Math.sin(s.heading), cos = Math.cos(s.heading), [along, across] = ride.body.rear, slide = ride.speed > 3 && (ride.slip > SKID_SLIP || handbrake), y = g.world.field.at(s.x, s.z);

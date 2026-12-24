@@ -25,6 +25,10 @@ describe('real physics', () => {
     expect(props.hit(0, 2.4, 1, 0, 15)).toHaveLength(1); expect(solid.gone).toBe(true); run(props, 8);
     expect(Math.abs(new THREE.Vector3(0, 1, 0).applyQuaternion(props.group.children[0].quaternion).y)).toBeLessThan(0.2);
   });
+  test('a place can be tidied: what was knocked over stands again and can be hit again', () => {
+    let shown = 0; const props = make([thing(0, 3, { show: () => { shown++; } }), thing(40, 3, { show: () => { shown++; } })]); props.hit(0, 2.4, 1, 0, 10); props.hit(40, 2.4, 1, 0, 10); run(props, 3); props.restore(0, 3, 10);
+    expect(shown).toBe(1); expect(props.group.children).toHaveLength(1); expect(props.hit(0, 2.4, 1, 0, 10)).toHaveLength(1); expect(props.hit(40, 2.4, 1, 0, 10)).toHaveLength(0);
+  });
   test('never simulates more than its limit', () => { const props = make(Array.from({ length: 90 }, (_, i) => thing((i % 10) * 0.7, Math.floor(i / 10) * 0.7))); for (let i = 0; i < 90; i++) props.hit((i % 10) * 0.7, Math.floor(i / 10) * 0.7, 0.5, 0, 9); expect(physics.awake).toBeLessThanOrEqual(36); expect(props.group.children.length).toBeLessThanOrEqual(70); });
   test('somebody on foot moves a light thing but not a lamp post', () => { const props = make([thing(0, 3, { mass: 8 }), thing(5, 3, { firm: 11 })]); expect(props.nudge(0, 2.5, 0, 2)).toBe(1); expect(props.nudge(5, 2.5, 0, 2)).toBe(0); });
 });

@@ -27,20 +27,22 @@ function finish(t: THREE.Texture, kind: keyof Surface) {
   return t;
 }
 
-export async function loadAssets(onProgress: (done: number) => void) {
+/** Loads everything it can and returns how many files did not arrive. */
+export async function loadAssets(onProgress: (done: number) => void): Promise<number> {
   const loader = new THREE.TextureLoader(), jobs = SURFACES.flatMap((name) => (['color', 'normal', 'arm'] as const).map((kind) => ({ name, kind })));
   const total = jobs.length + MODELS.length, gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  let finished = 0;
+  let finished = 0, missing = 0;
   const modelJobs = MODELS.map(async (name) => {
-    try { models[name] = await gltf.loadAsync(`assets/${name}.glb`); } catch (error) { console.error(`Could not load ${name}`, error); }
+    try { models[name] = await gltf.loadAsync(`assets/${name}.glb`); } catch (error) { missing++; console.error(`Could not load ${name}`, error); }
     onProgress(++finished / total);
   });
   const loaded = await Promise.all(jobs.map(async ({ name, kind }) => {
     const file = `assets/tex/${name}-${{ color: 'c', normal: 'n', arm: 'r' }[kind]}.webp`;
-    const texture = await loader.loadAsync(file).catch((error: unknown) => { console.error(`Could not load ${file}`, error); return neutral(kind); });
+    const texture = await loader.loadAsync(file).catch((error: unknown) => { missing++; console.error(`Could not load ${file}`, error); return neutral(kind); });
     onProgress(++finished / total);
     return { name, kind, texture: finish(texture, kind) };
   }));
   await Promise.all(modelJobs);
   for (const name of SURFACES) surfaces[name] = Object.fromEntries(loaded.filter((l) => l.name === name).map((l) => [l.kind, l.texture])) as unknown as Surface;
+  return missing;
 }

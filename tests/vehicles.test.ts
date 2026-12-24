@@ -30,11 +30,11 @@ describe('crashes', () => {
 });
 
 describe('hauling', () => {
-  test('gentle driving spills nothing, hard braking does', () => { expect(spill(100, 2, 1, HAULS.water)).toBe(100); expect(spill(100, 5, 1, HAULS.water)).toBeLessThan(95); });
+  test('gentle driving spills nothing, hard braking does', () => { expect(spill(100, 2, 1, HAULS.water)).toBe(100); expect(spill(100, 7, 1, HAULS.water)).toBeLessThan(95); });
   test('a full load pays more, an empty one still pays something', () => { expect(haulPay(2000, 100, HAULS.karak)).toBeGreaterThan(haulPay(2000, 20, HAULS.karak)); expect(haulPay(2000, 0, HAULS.karak)).toBeGreaterThan(0); });
   test('waits for the right vehicle, then visits the stops in order', () => {
     const h = new Haul('water', [{ x: 0, z: 0, name: 'أ' }, { x: 9, z: 9, name: 'ب' }], 1000); h.bump(50); expect(h.load).toBe(100); expect(h.next).toBeNull();
-    h.begin(); expect(h.next?.name).toBe('أ'); h.bump(8); expect(h.load).toBe(80); h.at++; expect(h.next?.name).toBe('ب'); h.at++; expect(h.next).toBeNull();
+    h.begin(); expect(h.next?.name).toBe('أ'); h.bump(8); expect(h.load).toBeCloseTo(100 - 8 * HAULS.water.crash); h.at++; expect(h.next?.name).toBe('ب'); h.at++; expect(h.next).toBeNull();
   });
 });
 

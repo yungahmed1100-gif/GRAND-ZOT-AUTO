@@ -34,7 +34,8 @@ So accuracy and real street objects come first, right after the frame rate.
 
 - `drift-night` is won by the bot in about half its attempts (14 of 27; before the police rebuild 14 of 47).
 - The shops view is at about 2.97M of 3.2M triangles, and karak has needed up to 893 of 900 draw calls: new geometry there must be light.
-- 10 of 979 parked cars still cannot reach a road, all of them far from the story.
+- 10 of 1,128 parked cars stand where no road can be reached. Taking one puts it on the nearest road, with a joke.
+- The bot saw one sound error from a value that was not a number. It did not come back in about 100 runs; the sound code now skips such values and the bot reports the last good state if it happens again.
 
 ## 24 December 2026, afternoon
 
@@ -48,4 +49,7 @@ So accuracy and real street objects come first, right after the frame rate.
 - 24 more people with roles: builders, couriers, gardeners, tourists, shoppers and car lovers. They talk in pairs, sit on chairs, use phones, sweep and take pictures, and each can be spoken to (E). Kind answers pay once a day.
 - Six new women with their own conversations, eleven in all. A number brings a message on the phone and one friendly outing to the karak shop, the fort or the falaj.
 - Fixed: clothes flashed orange on every blink; closing a talk with E started it again at once; Elena and the tourists stood beside the Quran school and were moved away.
+- Final shape: loading screen with progress and tips, title screen with the saved day, settings (sound, radio, camera speed, graphics, hints), hints that appear when they are first useful, and clear messages when something cannot load.
+- Two new missions: أولمبياد السكن (throw things, then knock over the meet-up) and سيارة الزفة (bring a clean car to the council on time). Old saves continue at the right place.
+- The bot now plays both deliveries and Mazen's four races. That showed both deliveries were nearly impossible, because the brakes alone spilled the load, and that taking the job's own motorcycle brought the police. Both are fixed.
 - Two women's scans were left out (bare arms, a tattoo and an emblem). New women use the abaya and tunic models in other colours.

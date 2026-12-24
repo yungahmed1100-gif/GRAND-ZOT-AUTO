@@ -65,7 +65,7 @@ export class Hands {
     this.flying = null; this.landed(f.name, f.mesh.position.x, f.mesh.position.z, dist(...f.from, f.mesh.position.x, f.mesh.position.z));
   }
   private landed(name: string, x: number, z: number, far: number): void {
-    const { g } = this, best = g.state.stats.farthestThrow;
+    const { g } = this, best = g.state.stats.farthestThrow; g.happened({ type: 'throw', metres: far });
     if (GOAT_FOOD.includes(name) && g.goats.lure(x, z)) { g.audio.bleat(); g.hud.toast('العنز', 'شافت الأكل قبلك.'); return; }
     if (far > best + 0.5 && far > FAR_THROW) { g.update((s) => bestStat(s, 'farthestThrow', Math.round(far * 10) / 10)); g.hud.toast('رقم قياسي!', `رميت ${name} ${arabicNumber(far, 1)} متر`, 'win'); return; }
     if (g.people.startle(x, z, NOTICED) && g.people.within(x, z, WATCHED)) g.hud.toast('واحد في الشارع', pick(WATCHERS));

@@ -1,5 +1,5 @@
 // A bot plays every story mission in the real game without rendering, to prove each one can be finished.
-// Usage: node tools/playthrough.mjs [mission-id ...] [--repeat=N]   Missions run in parallel pages.
+// Usage: node tools/playthrough.mjs [mission-id | job:karak | job:water | job:campus | job:old | job:jebel | job:key ...] [--repeat=N]   Missions run in parallel pages.
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
@@ -32,7 +32,7 @@ async function play({ id, maxSeconds }) {
     const solid = [1.6, 0, -1.6].some((o) => w.collision.resolve(c.x + Math.sin(c.heading) * o, c.z + Math.cos(c.heading) * o, 1.2).hit), slope = w.field.slope(c.x, c.z).map((v) => v.toFixed(2));
     return [near(g.traffic.drivers.map((d) => d.car.state), 5.5) && 'traffic', near(g.police.active.map((u) => u.state), 5.5) && 'police', solid && 'solid', `slope ${slope}`, `keys ${[...held]}`, `want ${lastWant.toFixed(0)}`].filter(Boolean).join(' ');
   };
-  let lastWant = 0;
+  let lastWant = 0, lastLoad = 100;
   const press = (...codes) => { held.clear(); codes.forEach((c) => c && held.add(c)); };
 
   const LANE = 1.75, keepRight = (path) => path.map((p, i) => {
@@ -48,7 +48,7 @@ async function play({ id, maxSeconds }) {
     const [tx, tz] = route[0] ?? [x, z], after = route[1] ?? route[0] ?? [x, z];
     const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), turn = wrap(Math.atan2(tx - s.x, tz - s.z) - s.heading), bend = Math.abs(wrap(Math.atan2(after[0] - tx, after[1] - tz) - Math.atan2(tx - s.x, tz - s.z)));
     const toBend = dist(tx - s.x, tz - s.z), toEnd = dist(x - s.x, z - s.z);
-    const gentle = g.runner.step?.careful || g.runner.step?.type === 'earn'; let want = Math.abs(turn) > 0.5 ? 5 : gentle ? 15 : 27;
+    const gentle = g.jobs.haul || g.runner.step?.careful || g.runner.step?.type === 'earn'; let want = Math.abs(turn) > 0.5 ? 5 : gentle ? 15 : 27;
     if (route.length > 1) want = Math.min(want, Math.sqrt((bend > 0.9 ? 25 : bend > 0.35 ? 90 : 700) + 2 * 5 * toBend));
     if (stop) want = Math.min(want, Math.sqrt(9 + 2 * 5 * toEnd));
     const f = [Math.sin(s.heading), Math.cos(s.heading)], ahead = g.traffic.drivers.some(({ car: { state: o } }) => { const a = (o.x - s.x) * f[0] + (o.z - s.z) * f[1], b = Math.abs((o.x - s.x) * f[1] - (o.z - s.z) * f[0]); return a > 0 && a < 6 + v * 1.1 && b < 2.4; });
@@ -67,8 +67,14 @@ async function play({ id, maxSeconds }) {
     const foe = bout.fight.foe, swinging = foe.move.startsWith('punch') && !foe.landed; press(swinging ? 'KeyK' : ''); if (!swinging && Math.random() < 0.25) g.input.pressed.add('KeyJ');
   };
 
-  g.state = { ...g.state, mission: index }; g.goHome(); g.inCar = true; g.player.body.root.visible = false;
-  void g.startMission();
+  // Side jobs: two deliveries and Mazen's races.
+  const { TRACKS } = await import('/src/game/jobs.ts');
+  const job = id.startsWith('job:') ? id.slice(4) : null, track = TRACKS.find((t) => t.id === job), mark = track ? `race:${job}` : `haul:${job}`;
+  const gates = [];
+  g.state = job ? { ...g.state, mission: MISSIONS.length, hour: 10, money: 50, garage: [], upgrades: { engine: 0, tyres: 0, brakes: 0, ...(job === 'key' && { engine: 2, tyres: 2, brakes: 2 }) }, visited: g.state.visited.filter((v) => v !== mark) } : { ...g.state, mission: index };
+  g.goHome(); g.inCar = true; g.player.body.root.visible = false;
+  if (!job) void g.startMission();
+  else if (track) { const r = g.world.graph.snap(...g.world.places.fuel); g.car.state = { ...g.car.state, x: r.x, z: r.z, heading: r.heading }; [g.player.x, g.player.z] = [r.x, r.z]; g.jobs.track = track; g.startRace(track.places, track.pace); } else { g.jobs.drop(); g.stopRace(); g.jobs.startHaul(job); }
   const t0 = performance.now();
   for (let i = 0; clock < maxSeconds && !outcome; i++) {
     const s = g.runner.step;
@@ -79,15 +85,27 @@ async function play({ id, maxSeconds }) {
       continue;
     }
     if (s !== step) { note(); step = s; stepAt = clock; }
+    if (job) {
+      if (g.jobs.haul?.next) { const { load, left, at } = g.jobs.haul, now = `load ${Math.round(load)}% stop ${at} left ${Math.round(left)}s`; if (load < lastLoad - 4 || left < 1) log(`${now} knock ${g.ride.impact.toFixed(1)} speed ${g.ride.speed.toFixed(1)} (${blocker()})`); lastLoad = load; }
+      if (g.race && g.race.left !== gates.length) { gates.length = g.race.left; log(`gates left ${g.race.left}, rival ahead ${Math.round(g.race.lead)} m`); }
+      const h = g.jobs.haul, t = g.race ? { x: g.race.target[0], z: g.race.target[1] } : g.jobs.targets?.[0];
+      if (g.state.visited.includes(mark)) { outcome = 'completed'; steps.push(job); break; }
+      if (!t) { outcome = 'failed: job'; steps.push(job); break; }
+      if (h && !h.next) { if (g.inCar) g.driving.leave(); g.player.teleport(...g.world.free(t.x + 1.8, t.z)); g.driving.toggle();
+        // It cannot see pumps and walls, so it starts from the road in front.
+        if (g.ride !== g.car) { const c = g.ride.state, q = g.world.graph.snap(c.x, c.z); g.ride.state = { ...c, x: q.x, z: q.z, heading: q.heading, vx: 0, vz: 0 }; } } else if (!g.inCar) { press(); if (g.player.lift <= 0) g.driving.toggle(); } else if (h && dist(t.x - g.player.x, t.z - g.player.z) < 11) press(g.ride.speed > 2 ? 'KeyS' : ''); else driveTo(t.x, t.z, !g.race);
+    }
     if (s?.type === 'goto' || s?.type === 'tour') { const [t] = g.runner.targets.map((p) => g.world.places[p]).sort((a, b) => dist(a[0] - g.player.x, a[1] - g.player.z) - dist(b[0] - g.player.x, b[1] - g.player.z)); driveTo(...t); }
     else if (s?.type === 'film') { const t = g.world.places[s.place]; driveTo(...t); if (dist(t[0] - g.player.x, t[1] - g.player.z) < 25 && g.car.speed < 4) { g.phone.aim(true); g.phone.shoot(); g.phone.aim(false); } }
     else if (s?.type === 'race') { const t = g.race?.target; if (t) driveTo(...t, false); }
     else if (s?.type === 'borrow') { const [t] = g.targets(); if (t) { if (g.inCar) { press('KeyS'); if (g.ride.speed < 1) g.driving.leave(); } else { g.player.teleport(...g.world.free(t.x + 1.6, t.z)); g.driving.toggle(); } } }
+    else if (s?.type === 'throw') { const o = g.world.loose.filter((l) => l.name && !l.firm && !l.moved && !l.taken && (l.mass ?? 8) < 9).sort((a, b) => dist(a.x - g.player.x, a.z - g.player.z) - dist(b.x - g.player.x, b.z - g.player.z))[0]; if (g.inCar) { press('KeyS'); if (g.ride.speed < 1) g.driving.leave(); } else if (!g.hands.flying) { press(); if (!g.hands.held) g.player.teleport(...g.world.free(o.x + 0.7, o.z), Math.random() * 6); g.hands.grab(); } }
+    else if (s?.type === 'topple') { if (!g.inCar) { g.player.teleport(...g.world.free(g.car.state.x + 1.6, g.car.state.z)); g.driving.toggle(); } else { const c = g.ride.state, o = g.world.loose.filter((l) => !l.moved && !l.firm && dist(l.x - g.targets()[0].x, l.z - g.targets()[0].z) < 40).sort((a, b) => dist(a.x - c.x, a.z - c.z) - dist(b.x - c.x, b.z - c.z))[0]; if (dist(g.targets()[0].x - c.x, g.targets()[0].z - c.z) > 45) driveTo(g.targets()[0].x, g.targets()[0].z, false); else if (o) { routeFor = `${Math.round(o.x)},${Math.round(o.z)}`; thinkAt = clock + 9; route = [[o.x, o.z]]; driveTo(o.x, o.z, false); } } }
     else if (s?.type === 'fight') fightRowdy(s.rowdy);
     else if (s?.type === 'earn') { const d = g.activities.delivery, k = g.world.places.karak; if (d) driveTo(d.x, d.z); else if (dist(k[0] - g.player.x, k[1] - g.player.z) < 12) g.activities.startDelivery(); else driveTo(...k); }
     else if (s?.type === 'drift') { const v = g.car.speed; if (v < 13 && !(g.car.slip > 0.2 && v > 7)) press('KeyW'); else press('KeyW', 'KeyA', 'Space'); if (v < 0.7 && (stuck += DT) > 2) { const p = g.world.graph.snap(-160, -78); g.car.state = { ...p, vx: 0, vz: 0, steer: 0 }; stuck = 0; } }
     else if (s?.type === 'chase') { const goals = ['castle', 'fuel', 'mountain', 'home'].map((p) => g.world.places[p]); if (dist(goals[chaseGoal % 4][0] - g.player.x, goals[chaseGoal % 4][1] - g.player.z) < 40) chaseGoal++; driveTo(...goals[chaseGoal % 4], false); }
-    const damage = g.runner.damage; g.frame(DT); clock += DT; if (g.runner.damage > damage + 1) log(`hit ${Math.round(g.runner.damage - damage)}% ${[...g.traffic.drivers.map((d) => ['traffic', d.car]), ...g.police.active.map((c) => ['police', c]), ...g.driving.standing.filter((c) => c !== g.ride).map((c) => ['standing', c])].filter(([, c]) => Math.hypot(c.state.x - g.ride.state.x, c.state.z - g.ride.state.z) < 9).map(([n, c]) => `${n} ${c.kind} ${c.speed.toFixed(0)}m/s`).join(' ') || 'wall'} own ${g.ride.speed.toFixed(0)}`);
+    const damage = g.runner.damage; const was = JSON.stringify([g.ride.kind, g.ride.state, g.ride.spin, g.ride.lift]); g.frame(DT); clock += DT; if (![g.ride.state.x, g.ride.state.z, g.ride.state.vx, g.ride.state.vz, g.ride.state.heading, g.player.x, g.player.z, g.player.speed].every(Number.isFinite)) { outcome = 'position lost'; trouble.push(was, JSON.stringify([g.ride.state, g.player.x, g.player.z, g.player.speed, g.inCar])); } if (g.runner.damage > damage + 1) log(`hit ${Math.round(g.runner.damage - damage)}% ${[...g.traffic.drivers.map((d) => ['traffic', d.car]), ...g.police.active.map((c) => ['police', c]), ...g.driving.standing.filter((c) => c !== g.ride).map((c) => ['standing', c])].filter(([, c]) => Math.hypot(c.state.x - g.ride.state.x, c.state.z - g.ride.state.z) < 9).map(([n, c]) => `${n} ${c.kind} ${c.speed.toFixed(0)}m/s`).join(' ') || 'wall'} own ${g.ride.speed.toFixed(0)}`);
     if (i % 200 === 0) await new Promise((r) => setTimeout(r));
   }
   if (!outcome) { note(); outcome = 'gave up'; }
@@ -97,7 +115,7 @@ async function play({ id, maxSeconds }) {
 let failed = 0;
 const tries = new Map();
 try {
-  const first = await openGame(), all = await first.page.evaluate(async () => (await import('/src/game/missions.ts')).MISSIONS.map((m) => m.id));
+  const first = await openGame(), all = await first.page.evaluate(async () => [...(await import('/src/game/missions.ts')).MISSIONS.map((m) => m.id), 'job:karak', 'job:water', 'job:campus', 'job:old', 'job:jebel', 'job:key']);
   const queue = Array.from({ length: REPEAT }, () => all.filter((id) => !only.length || only.includes(id))).flat();
   await Promise.all(Array.from({ length: Math.min(WORKERS, queue.length) }, async (_, i) => {
     const { page, errors } = i ? await openGame() : first;
@@ -105,7 +123,7 @@ try {
       const r = await page.evaluate(play, { id, maxSeconds: 900 });
       const won = r.outcome === 'completed', count = (tries.get(id) ?? 0) + 1;
       tries.set(id, count);
-      if (!won && count < TRIES && !errors.length) { console.log(`retry ${id} (${r.outcome}) after ${r.gameSeconds}s | ${r.steps}`, r.trouble.slice(-3)); queue.unshift(id); continue; }
+      if (!won && count < TRIES && !errors.length) { console.log(`retry ${id} (${r.outcome}) after ${r.gameSeconds}s | ${r.steps}`, r.trouble.slice(id.startsWith('job:') ? -8 : -3)); queue.unshift(id); continue; }
       tries.delete(id);
       if (!won || errors.length) failed++;
       console.log(`${r.outcome === 'completed' ? 'PASS' : 'FAIL'} ${r.id}: ${r.outcome} | game ${r.gameSeconds}s, real ${r.realSeconds}s | ${r.steps} | at ${r.at} money ${r.money}`, ...(r.outcome === 'completed' ? [] : [r.trouble]), ...errors.splice(0));

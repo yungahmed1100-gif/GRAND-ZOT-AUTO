@@ -15,6 +15,7 @@ npm run smoke                                # real Chrome: errors, blocked road
 npm run smoke -- castle night                # only these views
 npm run playthrough                          # a bot plays every story mission, without rendering
 npm run playthrough -- groom --repeat=8      # one mission repeatedly, to judge difficulty
+npm run playthrough -- job:water job:key    # the deliveries and Mazen's races (also job:karak, campus, old, jebel)
 npm run map                                  # regenerate public/map.json from data/
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/assets/build-cars.py   # rebuild a model file (also build-people, build-props)
 ```
@@ -53,7 +54,7 @@ npm run map                                  # regenerate public/map.json from d
 
 **Game loop.** `Game.frame` runs physics in fixed steps (`simulate`), then slow systems (`live`), then HUD and render (`present`). An open dialog or menu pauses the first two.
 
-**Driving.** `Driving` (`src/game/driving.ts`) owns whatever Haidozo drives: `game.car` is always the Echo, `game.ride` is the car in use, which may be borrowed from `world.parked` or from `Traffic`. `roadSpec` lowers grip on sand (`world.tarmac`) and power with damage; borrowing a parked car opens its yard gate; a wreck must still be able to finish every mission. `Knockables` moves the small objects listed in `world.loose`, `Skids` draws tyre marks, and `People` make bystanders jump clear of moving cars, so nobody is ever hit. Missions with passengers accept only the Echo.
+**Driving.** `Driving` (`src/game/driving.ts`) owns whatever Haidozo drives: `game.car` is always the Echo, `game.ride` is the car in use, which may be borrowed from `world.parked` or from `Traffic`. `roadSpec` lowers grip on sand (`world.tarmac`) and power with damage; borrowing a parked car opens its yard gate, and `canReachRoad` moves a walled-in one to the road; a wreck must still be able to finish every mission. `Knockables` moves the small objects listed in `world.loose`, `Skids` draws tyre marks, and `People` make bystanders jump clear of moving cars, so nobody is ever hit. Missions with passengers accept only the Echo.
 
 **Vehicles.** `src/entities/vehicleKinds.ts` gives each kind (cars, two muscle cars, two motorcycles, two lorries) its size, mass, turning circle, camera and engine voice; every system reads it from there, and `LAYOUT` in `carModel.ts` must match the Blender script. `crash.ts` shares speed by mass. `src/world/specials.ts` parks the rare ones, `state.garage` holds the one won from مازن, and `src/game/haul.ts` has the two delivery jobs.
 
@@ -79,11 +80,13 @@ npm run map                                  # regenerate public/map.json from d
 
 **Sound.** Everything is synthesised with Web Audio. `radioScore.ts` holds the three stations as data and `Radio` plays them ahead of time; `Ambience` mixes wind, rain, insects, birds, voices and steps from what `Soundscape` reads around the player. There is no call to prayer: a synthetic one would not be respectful.
 
+**Start and settings.** `main.ts` goes through the stages of `LoadingScreen` (`src/ui/loading.ts`) and shows `troubleScreen` when something fails. `Settings` (`src/core/settings.ts`) are stored apart from the save, checked on reading, and applied by `Game.configure`; the panel uses buttons only, so a controller can work it. `Coach` (`src/game/coach.ts`) shows each entry of `HINTS` once, when it first becomes useful.
+
 **Controller.** `Input.poll` turns a gamepad into the same key codes the keyboard uses. While buttons are on screen it moves through them instead. Hints on screen must use `input.name('E')`.
 
 **State.** `GameState` is immutable and changes through `Game.update`, which is also where achievements are awarded; bypassing it skips them. It is saved to localStorage, so new fields need a default in `newGame()`.
 
-**Missions** are data in `missions.ts`, executed by `MissionRunner`, which knows nothing about rendering or UI. `say` and `quiz` steps wait for the UI to call `advance()`. The order of `MISSIONS` is the story order and the save stores an index into it, so inserting missions needs a new `STORY` number and a list of the old order for `resumeAt`. `fight`, `film` and `race` steps finish through `Game.happened`. After changing missions, the map, car or police, run `npm run playthrough`.
+**Missions** are data in `missions.ts`, executed by `MissionRunner`, which knows nothing about rendering or UI. `say` and `quiz` steps wait for the UI to call `advance()`. The order of `MISSIONS` is the story order and the save stores an index into it, so inserting missions needs a new `STORY` number and a list of the old order for `resumeAt`. `fight`, `film`, `race`, `throw` and `topple` steps finish through `Game.happened`. After changing missions, the map, car or police, run `npm run playthrough`.
 
 ## Performance rules that are easy to break
 

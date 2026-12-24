@@ -3,7 +3,7 @@ import type { Solid } from './collision';
 
 export interface Swarm { group: THREE.Group; update(x: number, z: number): void; /** Takes one copy away for good. */ hide(i: number): void }
 /** One small thing that can be knocked over. */
-export interface Loose { x: number; z: number; r: number; geometry: THREE.BufferGeometry; material: THREE.Material; place: THREE.Matrix4; hide(): void;
+export interface Loose { x: number; z: number; r: number; geometry: THREE.BufferGeometry; material: THREE.Material; place: THREE.Matrix4; hide(): void; /** Puts it back in its place, where that is possible. */ show?(): void;
   /** What it feels like to the physics engine; a box unless said otherwise. */
   shape?: 'box' | 'round' | 'ball' | 'pole';
   /** What people call it, for things that can be picked up. */

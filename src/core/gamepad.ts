@@ -5,7 +5,7 @@ const BUTTONS: readonly (readonly [button: number, codes: readonly string[]])[] 
   [0, ['Space']], [1, ['KeyQ']], [2, ['KeyE', 'KeyJ']], [3, ['KeyF']], [4, ['KeyK']], [5, ['KeyH']], [8, ['KeyM']], [9, ['Escape']], [10, ['ShiftLeft']], [12, ['KeyP']], [11, ['KeyC']], [13, ['KeyT']], [14, ['KeyG']], [15, ['KeyR']],
 ];
 /** What the on-screen hints call a key while a controller is in use. */
-export const PAD_NAMES: Readonly<Record<string, string>> = { E: 'X', F: 'Y', G: '◀', C: 'R3' };
+export const PAD_NAMES: Readonly<Record<string, string>> = { E: 'X', F: 'Y', G: '◀', C: 'R3', P: '▲', R: '▶' };
 const DEAD = 0.16, LOOK = 15, LT = 6, RT = 7;
 export interface PadState { held: Set<string>; steer: number; drive: number; lookX: number; lookY: number; /** Anything touched at all. */ used: boolean }
 

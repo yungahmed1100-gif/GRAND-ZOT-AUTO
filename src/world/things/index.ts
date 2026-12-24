@@ -51,6 +51,6 @@ export function createThings(map: MapData, field: HeightField, world: CollisionW
   for (const [x, z] of map.palms) if (rnd() < GROVES) put(pick(FARM), x + 1.3, z + 0.9, rnd() * 6.3);
   put(MEETING, MEET[0], MEET[1], -Math.PI / 2);
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.06 }), all = heap(pieces, material), group = new THREE.Group().add(all.mesh);
-  const loose = pieces.map((p, i): Loose => { const t = thingOf(ids[i]); return { x: p.place.elements[12], z: p.place.elements[14], r: t.r, geometry: p.geometry, material, place: p.place, shape: t.shape, mass: t.mass, tint: p.tint, name: t.name, seat: t.seat, hide: () => all.hide(i) }; });
+  const loose = pieces.map((p, i): Loose => { const t = thingOf(ids[i]); return { x: p.place.elements[12], z: p.place.elements[14], r: t.r, geometry: p.geometry, material, place: p.place, shape: t.shape, mass: t.mass, tint: p.tint, name: t.name, seat: t.seat, hide: () => all.hide(i), show: () => all.show(i) }; });
   return { group, loose, update: all.update };
 }

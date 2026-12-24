@@ -32,6 +32,12 @@ export class SkySystem {
   private envAir = 0;
   private env?: THREE.WebGLRenderTarget;
 
+  /** Fewer shadow pixels for weak computers. */
+  set fineShadows(on: boolean) {
+    const size = on ? SHADOW_MAP : SHADOW_MAP / 2, { shadow } = this.sun; if (shadow.mapSize.x === size) return;
+    shadow.mapSize.set(size, size); shadow.map?.dispose(); shadow.map = null;
+  }
+
   constructor(private readonly scene: THREE.Scene, private readonly renderer: THREE.WebGLRenderer) {
     installHaze();
     this.pmrem = new THREE.PMREMGenerator(renderer);

@@ -67,6 +67,7 @@ describe('steps finished elsewhere in the game', () => {
 test('an older save continues with the same mission, and a finished story stays finished', () => {
   expect(MISSIONS[resumeAt(5, undefined)].id).toBe('groom'); expect(MISSIONS[resumeAt(0, undefined)].id).toBe('wake-up');
   expect(resumeAt(10, undefined)).toBe(MISSIONS.length); expect(resumeAt(5, STORY)).toBe(5);
+  expect(MISSIONS[resumeAt(7, 2)].id).toBe('groom'); expect(MISSIONS[resumeAt(11, 2)].id).toBe('mountain'); expect(resumeAt(14, 2)).toBe(MISSIONS.length);
 });
 
 test('the rival waits for a slow driver and hurries after a fast one', () => {
