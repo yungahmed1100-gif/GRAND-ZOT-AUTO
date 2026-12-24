@@ -3,7 +3,7 @@ import { clamp } from '../core/math';
 import { resumeAt, STORY } from './missions';
 
 export type UpgradeId = 'engine' | 'tyres' | 'brakes';
-export interface Stats { driven: number; topKmh: number; bestDrift: number; deliveries: number; onTime: number; late: number; numbers: number; roasts: number; fines: number; escapes: number; borrowed: number; props: number; fights: number; photos: number; fares: number; shootouts: number; /** Metres. */ bestJump: number }
+export interface Stats { driven: number; topKmh: number; bestDrift: number; deliveries: number; onTime: number; late: number; numbers: number; roasts: number; fines: number; escapes: number; borrowed: number; props: number; fights: number; photos: number; fares: number; shootouts: number; /** Metres. */ bestJump: number; /** Metres. */ farthestThrow: number }
 /** A clip in the feed. Its picture lives only in memory. */
 export interface Post { id: number; moment: string; day: number; hour: number; caption: string; likes: number; comments: (readonly [who: string, text: string])[] }
 export interface Entry { amount: number; day: number; hour: number }
@@ -20,7 +20,7 @@ const SAVE_KEY = 'grand-zot-auto';
 export const newGame = (): GameState => ({
   version: 1, money: 5, gpa: 2, attendance: 80, rep: 10, day: 1, hour: 7.4, mission: 0, story: STORY,
   upgrades: { engine: 0, tyres: 0, brakes: 0 }, rims: '#8f9499', paint: OWN_PAINT,
-  stats: { driven: 0, topKmh: 0, bestDrift: 0, deliveries: 0, onTime: 0, late: 0, numbers: 0, roasts: 0, fines: 0, escapes: 0, borrowed: 0, props: 0, fights: 0, photos: 0, fares: 0, shootouts: 0, bestJump: 0 },
+  stats: { driven: 0, topKmh: 0, bestDrift: 0, deliveries: 0, onTime: 0, late: 0, numbers: 0, roasts: 0, fines: 0, escapes: 0, borrowed: 0, props: 0, fights: 0, photos: 0, fares: 0, shootouts: 0, bestJump: 0, farthestThrow: 0 },
   visited: [], cafes: [], dallahs: [], achievements: [], attended: [], talkedTo: [], posts: [], followers: 37, ledger: [], debt: 0, hostel: [], garage: [],
 });
 

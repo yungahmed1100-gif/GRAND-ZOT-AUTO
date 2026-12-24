@@ -32,6 +32,7 @@ import { Goats } from '../entities/goats';
 import { Race } from './race';
 import { Soundscape } from './soundscape';
 import { createHostel } from '../world/hostel';
+import { Hands, LOAFING } from './hands';
 import { Jobs } from './jobs';
 import { Kickabout } from './kickabout';
 import { CALM, shimmer, forecast, holdRain, SKY_NAMES, SKY_NEWS, stepAir, WADI_NEWS, type Air, type Sky } from './weather';
@@ -77,7 +78,7 @@ export class Game {
   readonly driver = new Character(HAIDOZO);
   time = 0;
   private playing = false;
-  private readonly scene = new THREE.Scene();
+  readonly scene = new THREE.Scene();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly pipeline: Pipeline;
   readonly sky: SkySystem;
@@ -94,6 +95,7 @@ export class Game {
   /** A race being driven right now. */
   race: Race | null = null;
   readonly jobs: Jobs;
+  readonly hands: Hands;
   readonly hostel: ReturnType<typeof createHostel>;
   private readonly dallahs: { mesh: THREE.Group; x: number; z: number }[] = [];
   private route: Vec2[] = [];
@@ -129,7 +131,7 @@ export class Game {
     this.menu = new PauseMenu(this.mapView.full, () => this.menu.hide(), () => { this.menu.hide(); this.goHome(); });
     document.getElementById('ui')!.append(this.hud.root, this.dialog.root, this.menu.root); this.phone.mount(document.getElementById('ui')!);
     this.runner = new MissionRunner({ onStep: (s) => void this.onStep(s), onComplete: (m) => this.onComplete(m), onFail: (m, r) => void this.onFail(m, FAIL_TEXT[r]), onVisit: (p) => this.update((s) => addUnique(s, 'visited', p)) });
-    this.activities = new Activities(this); this.jobs = new Jobs(this); this.hostel = createHostel(this.world.home); this.scene.add(this.hostel.group);
+    this.activities = new Activities(this); this.jobs = new Jobs(this); this.hands = new Hands(this); this.hostel = createHostel(this.world.home); this.scene.add(this.hostel.group);
     const resize = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * this.renderScale.value); this.renderer.setSize(innerWidth, innerHeight, false); this.pipeline.resize(innerWidth, innerHeight); };
     this.resize = resize; addEventListener('resize', resize); resize();
     addEventListener('pagehide', () => { if (this.playing) save(this.state); });
@@ -225,6 +227,7 @@ export class Game {
     const night = this.sky.night, at = this.inCar ? this.ride.state : this.player;
     this.player.body.root.visible = !this.inCar; this.driver.root.visible = this.inCar && (this.ride.model.showsDriver ?? !this.driving.borrowed); if (this.inCar) this.driver.animate(0, step);
     if (step) this.tumbleOn(step);
+    this.hands.update(step);
     this.driving.place(step, night, this.input.down('KeyS', 'ArrowDown', 'Space'));
     this.player.place(step);
     const cars = [...new Set([this.ride, ...this.driving.standing]), ...this.police.active, ...(this.race ? [this.race.car] : [])], solid = cars.flatMap((c) => c.footprint);
@@ -256,6 +259,8 @@ export class Game {
     if (this.phone.shooting) { if (i.hit('KeyP')) this.phone.aim(false); else if (i.hit('KeyE') || i.hit('Mouse0')) this.phone.shoot(); return; }
     if (i.hit('KeyP') && !this.brawl.active) { this.phone.view.show(); return; }
     if (i.hit('KeyF') && !this.player.down && !this.race && !this.jobs.shootout) this.driving.toggle();
+    if (i.hit('KeyG')) this.hands.grab();
+    if (i.hit('KeyC')) this.hands.sit();
     if (i.hit('KeyH')) this.honk();
     if (i.hit('KeyR') && this.inCar) { this.hud.toast(this.audio.radio?.turn()?.name ?? 'الراديو مسكّر'); }
     if (i.hit('KeyT') && !this.inCar) { const p = this.world.graph.snap(this.player.x, this.player.z); if (p.distance < 80) this.car.state = { x: p.x, z: p.z, heading: p.heading, vx: 0, vz: 0, steer: 0 }; else this.hud.toast('بعيد عن الشارع', 'قرّب من الشارع أول'); }
@@ -279,6 +284,7 @@ export class Game {
     this.driving.settle(dt);
     if (this.inCar) { this.driving.simulate(dt, this.throttle(), side); return; }
     if (this.jobs.shootout || this.player.down) return;
+    if (this.hands.seated) { if (side || this.throttle()) this.hands.sit(); return; }
     this.player.move(dt, side, this.throttle(), this.chase.yaw, i.down('ShiftLeft', 'ShiftRight'), i.down('Space'));
     if (this.player.speed > 0.5) { const { x, z, heading, speed } = this.player, vx = Math.sin(heading) * speed, vz = Math.cos(heading) * speed; this.driving.props.nudge(x, z, vx, vz); this.driving.props.disturb(x, z, 0.1, vx, vz); }
     for (const c of [...this.driving.standing, ...this.traffic.drivers.map((d) => d.car)]) for (const o of c.footprint) this.player.pushFrom(o.x, o.z, o.r + 0.27);
@@ -286,7 +292,7 @@ export class Game {
 
   /** Slow-moving systems: clock, police, missions, collectibles, autosave. */
   private live(dt: number) {
-    this.state = { ...this.state, hour: this.state.hour + dt * HOURS_PER_SECOND };
+    this.state = { ...this.state, hour: this.state.hour + dt * (this.hands.seated ? LOAFING : HOURS_PER_SECOND) };
     if (this.state.hour >= 24) this.state = { ...this.state, hour: this.state.hour - 24, day: this.state.day + 1 };
     if (this.inCar) { const kmh = this.ride.kmh; if (kmh > this.state.stats.topKmh + 5) this.update((s) => bestStat(s, 'topKmh', Math.round(kmh))); if (kmh > SPEED_LIMIT && !this.police.stars && (this.police.watching || Math.random() < dt * 0.05)) { this.hud.toast('رادار!', 'الشرطة شافت سرعتك', 'bad'); this.police.report(1); } }
     const stars = this.police.stars, vehicle = this.inCar ? this.ride : null;
@@ -326,7 +332,7 @@ export class Game {
     const objective = delivery ? `وصّل الكرك: ${delivery.name}` : this.jobs.objective ?? (step && 'text' in step ? step.text + (step.type === 'tour' ? ` (باقي ${arabicNumber(r.remaining.length)})` : '') : null);
     this.hud.render({
       state: this.state, sky: SKY_NAMES[this.skyNow], stars: this.police.stars, kmh: this.inCar ? this.ride.kmh : null, objective, subtitle: null, timeLeft: delivery?.left ?? this.jobs.left ?? r.timeLeft, drift: this.drift.current, hidden: this.police.pursuit.searching ? this.police.pursuit.cooled : null, fight: this.brawl.bout ? { name: this.brawl.bout.name, you: this.brawl.bout.fight.playerHealth, foe: this.brawl.bout.fight.foeHealth } : null,
-      prompt: spot ? `${this.input.name('E')} · ${spot.label}` : nearCar ? `${this.input.name('F')} · ${this.driving.label(nearCar)}` : null,
+      prompt: spot ? `${this.input.name('E')} · ${spot.label}` : nearCar ? `${this.input.name('F')} · ${this.driving.label(nearCar)}` : this.pleading.active || this.dialog.open ? null : this.hands.prompt(),
       meter: step?.type === 'goto' && step.careful ? { label: step.careful, value: 1 - r.damage / 100 } : this.race ? { label: this.race.lead > 0 ? 'مازن قدّامك' : 'أنت قدّام', value: Math.max(0.04, Math.min(1, 0.5 - this.race.lead / 160)) } : step?.type === 'drift' ? { label: 'التفحيط', value: Math.min(1, r.drift / step.points) } : this.jobs.meter,
     });
     const blips: Blip[] = [...targets.map((t) => ({ x: t.x, z: t.z, color: '#ff4f8b', label: t.name, edge: true })), ...(this.police.stars ? this.police.active : []).map((c) => ({ x: c.state.x, z: c.state.z, color: Math.sin(this.time * 12) > 0 ? '#ff3b3b' : '#3b7bff' }))];

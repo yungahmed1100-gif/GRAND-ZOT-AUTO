@@ -16,6 +16,7 @@ import { createRamps } from './ramps';
 import { createSpecials, roadside } from './specials';
 import { freeze } from './still';
 import { createGroundPatches, createRoads, createTerrain } from './terrain';
+import { createThings } from './things';
 import { createPavements } from './town/streets';
 import { Weathering } from './weather';
 
@@ -32,15 +33,16 @@ export function createWorld(map: MapData, scene: THREE.Scene) {
   const places: Record<PlaceId, readonly [number, number]> = { ...hinted, home: home.carSpot, mountain: snapped(jebelRoad[0], jebelRoad[1] + 60) };
   const scatter = createScatter(graph, field, collision, [...Object.values(places), home.spawn], map.plots, map.wadi, map.pitches); parts.push(scatter.group);
   const specials = createSpecials(map, field, collision, graph); parts.push(specials.group);
+  const things = createThings(map, field, collision); parts.push(things.group);
   for (const part of parts) { scene.add(part); freeze(part); }
   const prizeSpot = roadside('muscle', [home.carSpot[0] + 7, home.carSpot[1]], graph, collision, map, [[...home.carSpot]]);
   const weathering = new Weathering(map, field); scene.add(weathering.group);
   const birds = new Birds(field); scene.add(birds.group);
   /** Nearest free standing room to a wished-for spot. */
   const free = (x: number, z: number, r = 0.6): [number, number] => { let p = { x, z }; for (let i = 0; i < 6; i++) { const c = collision.resolve(p.x, p.z, r); if (!c.hit) break; p = { x: c.x + c.nx * 0.3, z: c.z + c.nz * 0.3 }; } return [p.x, p.z]; };
-  return { map, field, collision, graph, home, landmarks, places, prizeSpot, free, weathering, birds, tarmac: new RoadMask(map.roads), parked: [...buildings.parked, ...landmarks.parked, ...specials.parked], loose: [...buildings.loose, ...landmarks.loose],
+  return { map, field, collision, graph, home, landmarks, places, prizeSpot, free, weathering, birds, tarmac: new RoadMask(map.roads), parked: [...buildings.parked, ...landmarks.parked, ...specials.parked], loose: [...buildings.loose, ...landmarks.loose, ...things.loose],
     /** Swaps detail levels and hides small things that are too far away to see. */
-    focus(x: number, z: number) { palms.update(x, z); scatter.update(x, z); buildings.update(x, z); pavements.update(x, z); landmarks.update(x, z); specials.update(x, z); },
+    focus(x: number, z: number) { palms.update(x, z); scatter.update(x, z); buildings.update(x, z); pavements.update(x, z); landmarks.update(x, z); specials.update(x, z); things.update(x, z); },
     setNight(n: number) { buildings.setNight(n); landmarks.setNight(n); home.setNight(n); } };
 }
 export type GameWorld = ReturnType<typeof createWorld>;

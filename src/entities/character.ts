@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { FighterPose } from '../game/fight';
-import { poseFighter, posePlea, poseRider , type Plea } from './fightPose';
+import { poseFighter, posePlea, poseCarry, poseRider , type Plea } from './fightPose';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { models } from '../core/assets';
 import { damp } from '../core/math';
@@ -66,6 +66,8 @@ export class Character {
   pose: 'stand' | 'talk' | 'sit' | 'ride' = 'stand';
   /** Set during a fist fight. */
   fighting?: FighterPose;
+  /** Set while both hands are full. */
+  carrying = false;
   /** Set while he begs an officer. */
   pleading?: Plea;
   private readonly simple?: SimpleFigure;
@@ -151,6 +153,7 @@ export class Character {
     this.body.rotation.x = airborne ? 0.08 : 0;
     if (this.pose === 'ride') poseRider(this.root, this.body);
     if (this.rising > 0) { this.rising -= dt; const k = THREE.MathUtils.smoothstep(this.rising / RISE, 0, 1); for (const { bone, q, p } of this.lay) { bone.quaternion.slerp(q, k); if (bone.name === 'Bip01_Pelvis') bone.position.lerp(p, k); } if (this.rising <= 0) this.lay = []; }
+    if (this.carrying) poseCarry(this.root, this.body);
     if (this.pleading) posePlea(this.root, this.body, this.pleading);
     if (this.fighting) this.body.rotation.x = poseFighter(this.root, this.body, this.fighting);
   }

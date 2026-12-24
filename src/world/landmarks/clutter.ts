@@ -1,27 +1,16 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRng } from '../../core/math';
 import type { CollisionWorld } from '../collision';
 import type { HeightField } from '../heightField';
 import { swarm, type Loose, type Swarm } from '../instances';
 import { sign } from '../kit';
 import type { MapData } from '../mapData';
+import { heap, type Piece } from '../things/heap';
+import { b, painted, tube, wheel, type Part } from '../things/shapes';
 import { gateSpots, toWorld } from '../plots';
 import { keptOpen, onRoad } from './lamps';
 import { parkedCar } from '../../entities/carModel';
 import type { ParkedCar } from '../town';
-
-type Part = readonly [THREE.BufferGeometry, string];
-/** Merges coloured parts into one geometry, so every kind of object shares one material. */
-function painted(parts: readonly Part[]): THREE.BufferGeometry {
-  return mergeGeometries(parts.map(([source, colour]) => {
-    const g = source.index ? source.toNonIndexed() : source, n = g.getAttribute('position').count, c = new THREE.Color(colour); g.deleteAttribute('uv');
-    return g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
-  }));
-}
-const b = (w: number, h: number, d: number, x = 0, y = 0, z = 0, turn = 0) => new THREE.BoxGeometry(w, h, d).rotateX(turn).translate(x, y + h / 2, z);
-const tube = (r: number, h: number, x = 0, y = 0, z = 0, top = r, sides = 12) => new THREE.CylinderGeometry(top, r, h, sides).translate(x, y + h / 2, z);
-const wheel = (r: number, w: number, x: number, z: number) => new THREE.TorusGeometry(r - w / 2, w / 2, 7, 18).rotateY(Math.PI / 2).translate(x, r, z);
 
 const skip = (x: number): Part[] => { const g = new THREE.BoxGeometry(1.35, 1.05, 1.05), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setZ(i, p.getZ(i) * 0.72); g.computeVertexNormals(); return [[g.translate(x, 0.72, 0), '#1f2224'], [b(1.42, 0.06, 0.6, x, 1.24, -0.26, 0.12), '#2b2f31'], [b(1.42, 0.06, 0.55, x, 1.28, 0.3, -0.12), '#15181a'], ...[-0.72, 0.72].map((o): Part => [b(0.08, 0.1, 0.8, x + o, 0.85), '#3b3f41']), ...[-0.5, 0.5].flatMap((o) => [-0.3, 0.3].map((z): Part => [tube(0.09, 0.09, x + o, 0.02, z), '#0d0d0d']))]; };
 function cage(): Part[] {
@@ -89,12 +78,13 @@ export function streetClutter(map: MapData, field: HeightField, world: Collision
     }
   });
   const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.08 }), loose: Loose[] = [];
-  const swarms: Swarm[] = KINDS.flatMap((kind, n) => {
-    if (kind.rideable && bike) return [];
-    const geometry = painted(kind.parts), s = swarm(geometry, paint, places[n], kind.range, { cell: 80, shadow: true });
-    if (kind.loose) places[n].forEach((place, i) => loose.push({ x: place.elements[12], z: place.elements[14], r: kind.loose!, geometry, material: paint, place, hide: () => s.hide(i) }));
-    return [s];
+  const swarms: Swarm[] = [], pieces: Piece[] = [];
+  KINDS.forEach((kind, n) => {
+    if (kind.rideable && bike) return;
+    const geometry = painted(kind.parts);
+    for (const place of places[n]) { if (kind.loose) { const i = pieces.length; loose.push({ x: place.elements[12], z: place.elements[14], r: kind.loose, geometry, material: paint, place, hide: () => all.hide(i) }); } pieces.push({ geometry, place, range: kind.range }); }
   });
+  const all = heap(pieces, paint); group.add(all.mesh);
   const parked: ParkedCar[] = [], at = places[KINDS.findIndex((k) => k.rideable)];
   if (bike) {
     const tints = BIKE_PAINT.map((c) => new THREE.Color(c)), look = { cell: 80, shadow: true };
@@ -112,5 +102,5 @@ export function streetClutter(map: MapData, field: HeightField, world: Collision
     g.add(sign(BOARDS[i++], 6.4, 2.6, ['#0e5a52', '#7a2a1c', '#1f3e63', '#5b3a1f', '#23262b'][i % 5], '#fff3d8', 0, 4.6, 0)); for (const o of [-2.2, 2.2]) g.add(new THREE.Mesh(tube(0.11, 3.6, o, -0.2), steel));
     world.addBox(x, z, 5, 0.4, g.rotation.y); group.add(g); boards.push({ object: g, x, z });
   }
-  return { group, loose, parked, update(x, z) { for (const s of swarms) s.update(x, z); for (const o of boards) o.object.visible = Math.hypot(o.x - x, o.z - z) < 300; } };
+  return { group, loose, parked, update(x, z) { all.update(x, z); for (const s of swarms) s.update(x, z); for (const o of boards) o.object.visible = Math.hypot(o.x - x, o.z - z) < 300; } };
 }

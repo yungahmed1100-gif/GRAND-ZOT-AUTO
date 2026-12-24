@@ -44,3 +44,4 @@ So accuracy and real street objects come first, right after the frame rate.
 - Real physics (Rapier) for objects, lamp posts, bumpers, bonnets and falls.
 - Arrests: Haidozo apologises, cries, salutes or faints to lower the fine.
 - Patrols without a reason to chase now give way, because they used to ram the groom.
+- About 3,500 loose things in front of shops, in yards, on farms and at a car meet-up beside the pitch, all drawn in one call. Haidozo can lift and throw them (G), sit on chairs while time runs (C), and lure goats with food.

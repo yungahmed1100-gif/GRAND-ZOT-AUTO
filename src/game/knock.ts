@@ -4,7 +4,7 @@ import type { Physics } from '../physics/engine';
 import type { Loose } from '../world/instances';
 
 const CELL = 12, MOVING = 36, LYING = 70, GRAVITY = 14, SETTLED = 0.35, DENSITY = 75, LIGHTEST = 3, HEAVIEST = 140, NEIGHBOUR = 0.55, SLEEPY = 1.2, LOST = 90;
-interface Flyer { mesh: THREE.Mesh; v: THREE.Vector3; spin: THREE.Vector3; rest: boolean; life: number; still: number; body?: RAPIER.RigidBody; offset: THREE.Vector3 }
+interface Flyer { mesh: THREE.Mesh; v: THREE.Vector3; spin: THREE.Vector3; rest: boolean; life: number; still: number; body?: RAPIER.RigidBody; offset: THREE.Vector3; /** What it was before it was moved. */ thing?: Loose }
 interface Shape { half: THREE.Vector3; centre: THREE.Vector3; mass: number }
 const TURN = new THREE.Quaternion(), SHIFT = new THREE.Vector3();
 
@@ -39,20 +39,38 @@ export class Knockables {
     if (!this.physics) return 0;
     const light = this.near(x, z, 0.3, 0).filter((t) => !t.firm && this.shapeOf(t).mass < 60); for (const t of light) { this.take(t); this.launch(t, x, z, vx * 0.5, vz * 0.5, false); } return light.length;
   }
+  /** The nearest thing a man can lift, standing or lying. `inPlace` leaves out what has been moved. */
+  closest(x: number, z: number, r: number, inPlace = false): Loose | null {
+    const reachable = this.near(x, z, r, Infinity).filter((t) => t.name && !t.firm), lying = inPlace ? [] : this.flyers.filter((f) => f.thing?.name && Math.hypot(f.mesh.position.x - x, f.mesh.position.z - z) < r).map((f): Loose => ({ ...f.thing!, x: f.mesh.position.x, z: f.mesh.position.z, seat: undefined }));
+    return [...reachable, ...lying].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z) || b.place.elements[13] - a.place.elements[13])[0] ?? null;
+  }
+  /** Takes the nearest liftable thing out of the world; the caller holds its mesh. Whatever stood on it falls. */
+  pick(x: number, z: number, r: number): { mesh: THREE.Mesh; thing: Loose } | null {
+    const t = this.closest(x, z, r); if (!t) return null;
+    const flyer = this.flyers.find((f) => f.thing?.place === t.place); if (flyer) { this.flyers.splice(this.flyers.indexOf(flyer), 1); this.settle(flyer); return { mesh: flyer.mesh, thing: flyer.thing! }; }
+    const above = this.near(t.x, t.z, 0.1, 0).filter((o) => o !== t && !o.firm && o.name); this.take(t); for (const o of above) { this.take(o); this.launch(o, t.x, t.z, 0, 0, false); }
+    return { mesh: this.meshOf(t), thing: t };
+  }
+  /** Lets go of something that was picked up. */
+  release(mesh: THREE.Mesh, thing: Loose, v: THREE.Vector3, spin: THREE.Vector3): void { this.throw(mesh, v, spin, this.shapeOf(thing), thing.shape, thing); }
+  sizeOf(t: Loose): { half: THREE.Vector3; centre: THREE.Vector3 } { return this.shapeOf(t); }
   private shapeOf(t: Loose): Shape {
     const known = this.shapes.get(t.geometry); if (known) return known;
     t.geometry.computeBoundingBox(); const box = t.geometry.boundingBox!, half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5), centre = box.getCenter(new THREE.Vector3());
     const shape = { half: half.max(new THREE.Vector3(0.03, 0.03, 0.03)), centre, mass: t.mass ?? Math.min(HEAVIEST, Math.max(LIGHTEST, half.x * half.y * half.z * 8 * DENSITY)) }; this.shapes.set(t.geometry, shape); return shape;
   }
+  private meshOf(t: Loose): THREE.Mesh {
+    const mesh = new THREE.Mesh(t.geometry, t.material); mesh.castShadow = mesh.receiveShadow = true; if (t.tint) { mesh.material = (t.material as THREE.MeshStandardMaterial).clone(); (mesh.material as THREE.MeshStandardMaterial).color.copy(t.tint); }
+    t.place.decompose(mesh.position, mesh.quaternion, mesh.scale); return mesh;
+  }
   private launch(t: Loose, x: number, z: number, vx: number, vz: number, up = true) {
-    const mesh = new THREE.Mesh(t.geometry, t.material), speed = Math.hypot(vx, vz), dx = t.x - x, dz = t.z - z, d = Math.hypot(dx, dz) || 1, kick = up ? 1 : 0; mesh.castShadow = mesh.receiveShadow = true; if (t.tint) { mesh.material = (t.material as THREE.MeshStandardMaterial).clone(); (mesh.material as THREE.MeshStandardMaterial).color.copy(t.tint); }
-    t.place.decompose(mesh.position, mesh.quaternion, mesh.scale);
+    const mesh = this.meshOf(t), speed = Math.hypot(vx, vz), dx = t.x - x, dz = t.z - z, d = Math.hypot(dx, dz) || 1, kick = up ? 1 : 0;
     const pole = t.shape === 'pole', v = pole ? new THREE.Vector3(vx * 0.25, 0.4, vz * 0.25) : new THREE.Vector3(vx * 0.8 + (dx / d) * speed * 0.3, kick * Math.min(6, 0.5 + speed * 0.2), vz * 0.8 + (dz / d) * speed * 0.3);
-    this.throw(mesh, v, new THREE.Vector3(vz, (Math.random() - 0.5) * speed * kick, -vx).multiplyScalar(pole ? 0.055 : 0.3), this.shapeOf(t), t.shape);
+    this.throw(mesh, v, new THREE.Vector3(vz, (Math.random() - 0.5) * speed * kick, -vx).multiplyScalar(pole ? 0.055 : 0.3), this.shapeOf(t), t.shape, t);
   }
   /** Puts a loose piece into the world: a bumper, a bonnet, something dropped. */
-  throw(mesh: THREE.Mesh, v: THREE.Vector3, spin: THREE.Vector3, shape: Shape = this.shapeOf({ geometry: mesh.geometry } as Loose), form: Loose['shape'] = 'box'): void {
-    const f: Flyer = { mesh, v, spin, rest: false, life: 0, still: 0, offset: shape.centre.clone().multiply(mesh.scale) }, P = this.physics;
+  throw(mesh: THREE.Mesh, v: THREE.Vector3, spin: THREE.Vector3, shape: Shape = this.shapeOf({ geometry: mesh.geometry } as Loose), form: Loose['shape'] = 'box', thing?: Loose): void {
+    const f: Flyer = { mesh, v, spin, thing, rest: false, life: 0, still: 0, offset: shape.centre.clone().multiply(mesh.scale) }, P = this.physics;
     if (P) {
       const { half: h } = shape, at = SHIFT.copy(f.offset).applyQuaternion(mesh.quaternion).add(mesh.position), D = P.R.ColliderDesc;
       const collider = form === 'round' || form === 'pole' ? D.cylinder(h.y, form === 'pole' ? 0.12 : Math.max(h.x, h.z)) : form === 'ball' ? D.ball(h.y) : D.cuboid(h.x, h.y, h.z);
@@ -74,7 +92,7 @@ export class Knockables {
   /** Wakes things that came to rest when a vehicle or a person reaches them again. */
   disturb(x: number, z: number, r: number, vx: number, vz: number): void {
     if (!this.physics || Math.hypot(vx, vz) < 0.6) return;
-    for (const f of this.flyers) { if (!f.rest || Math.hypot(f.mesh.position.x - x, f.mesh.position.z - z) > r + 0.8) continue; const { mesh } = f; this.flyers.splice(this.flyers.indexOf(f), 1); this.throw(mesh, new THREE.Vector3(vx * 0.3, 0, vz * 0.3), new THREE.Vector3()); return; }
+    for (const f of this.flyers) { if (!f.rest || Math.hypot(f.mesh.position.x - x, f.mesh.position.z - z) > r + 0.8) continue; const { mesh } = f; this.flyers.splice(this.flyers.indexOf(f), 1); this.throw(mesh, new THREE.Vector3(vx * 0.3, 0, vz * 0.3), new THREE.Vector3(), f.thing ? this.shapeOf(f.thing) : undefined, f.thing?.shape, f.thing); return; }
   }
   private follow(f: Flyer, body: RAPIER.RigidBody, dt: number) {
     const p = body.translation(), q = body.rotation(), v = body.linvel(); f.mesh.quaternion.copy(TURN.set(q.x, q.y, q.z, q.w)); f.mesh.position.set(p.x, p.y, p.z).sub(SHIFT.copy(f.offset).applyQuaternion(f.mesh.quaternion));

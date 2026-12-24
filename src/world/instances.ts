@@ -6,6 +6,10 @@ export interface Swarm { group: THREE.Group; update(x: number, z: number): void;
 export interface Loose { x: number; z: number; r: number; geometry: THREE.BufferGeometry; material: THREE.Material; place: THREE.Matrix4; hide(): void;
   /** What it feels like to the physics engine; a box unless said otherwise. */
   shape?: 'box' | 'round' | 'ball' | 'pole';
+  /** What people call it, for things that can be picked up. */
+  name?: string;
+  /** Height of the seat, if one can sit on it. */
+  seat?: number;
   /** Kilograms, when its size gives the wrong idea. */
   mass?: number;
   /** Its own colour, when copies differ. */

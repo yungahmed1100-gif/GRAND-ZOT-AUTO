@@ -5,10 +5,10 @@ import type { Mover } from '../game/people';
 import type { GameWorld } from '../world/createWorld';
 
 /** Where the herds graze: near the hostel, below the fort and by the workshop. */
-const HERDS: readonly Vec2[] = [[46, -40], [-1075, -1330], [-655, -545]], HERD = 7, ROAM = 13, SEEN = 130, PACE = 0.55, HOP = 6.5, HIPS = 0.44;
+const HERDS: readonly Vec2[] = [[46, -40], [-1075, -1330], [-655, -545]], HERD = 7, ROAM = 13, SEEN = 130, PACE = 0.55, TROT = 2.6, SMELL = 45, HOP = 6.5, HIPS = 0.44;
 const COATS = ['#2a211c', '#f0e8da', '#5c4030', '#3b2c22', '#b9a283'];
 const LEGS = [[0.085, 0.23], [-0.085, 0.23], [0.085, -0.25], [-0.085, -0.25]] as const;
-interface Goat { x: number; z: number; heading: number; tx: number; tz: number; wait: number; step: number; hop: number; dx: number; dz: number; size: number; home: Vec2 }
+interface Goat { x: number; z: number; heading: number; tx: number; tz: number; wait: number; step: number; hop: number; dx: number; dz: number; size: number; home: Vec2; eager?: boolean }
 
 function bodyGeometry(): THREE.BufferGeometry {
   const ball = (rx: number, ry: number, rz: number, x: number, y: number, z: number, tilt = 0) => new THREE.SphereGeometry(1, 12, 9).scale(rx, ry, rz).rotateX(tilt).translate(x, y, z);
@@ -53,6 +53,12 @@ export class Goats {
     for (const mesh of [this.bodies, this.legs]) { mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.visible = false; this.group.add(mesh); }
   }
   private spot([x, z]: Vec2): [number, number] { const a = Math.random() * 6.3, r = Math.sqrt(Math.random()) * ROAM; return this.world.free(x + Math.cos(a) * r, z + Math.sin(a) * r, 0.5); }
+  /** Something edible landed here. Returns how many goats are on their way. */
+  lure(x: number, z: number): number {
+    const hungry = this.herd.filter((g) => dist(g.x, g.z, x, z) < SMELL);
+    for (const g of hungry) { const a = Math.random() * 6.3; Object.assign(g, { tx: x + Math.cos(a) * 0.9, tz: z + Math.sin(a) * 0.9, wait: 0, eager: true }); }
+    return hungry.length;
+  }
   /** How far away the closest goat is. */
   nearest(x: number, z: number): number { return Math.min(...this.herd.map((g) => dist(g.x, g.z, x, z))); }
 
@@ -72,8 +78,8 @@ export class Goats {
     let pace = 0;
     if (g.hop > 0) { g.hop -= dt; pace = HOP; }
     else if (g.wait > 0) g.wait -= dt;
-    else if (dist(g.x, g.z, g.tx, g.tz) < 0.5) { [g.tx, g.tz] = this.spot(g.home); g.wait = 2 + Math.random() * 9; }
-    else { pace = PACE; g.heading += wrapAngle(Math.atan2(g.tx - g.x, g.tz - g.z) - g.heading) * damp(2, dt); }
+    else if (dist(g.x, g.z, g.tx, g.tz) < 0.5) { [g.tx, g.tz] = this.spot(g.home); g.wait = (g.eager ? 14 : 2) + Math.random() * 9; g.eager = false; }
+    else { pace = g.eager ? TROT : PACE; g.heading += wrapAngle(Math.atan2(g.tx - g.x, g.tz - g.z) - g.heading) * damp(2, dt); }
     if (!pace) { g.step = 0; return; }
     const c = this.world.collision.resolve(g.x + Math.sin(g.heading) * pace * dt, g.z + Math.cos(g.heading) * pace * dt, 0.3);
     g.x = c.x; g.z = c.z; g.step += pace * dt * 7; if (c.hit) { g.tx = g.x; g.tz = g.z; }

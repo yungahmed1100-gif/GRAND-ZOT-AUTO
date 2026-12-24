@@ -23,6 +23,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   make('taxi', 'السواقة', 'خمس نجوم', 'وصّل ١٠ ركاب', 10, (s) => s.stats.fares),
   make('borrower', 'السواقة', 'سلف ودين', 'استلف ١٠ سيارات', 10, (s) => s.stats.borrowed),
   make('fighter', 'السوالف', 'لا تطالعني', 'اغلب كل اللي يدوّرون هوشة', 3, (s) => s.visited.filter((v) => v.startsWith('beat:')).length),
+  make('thrower', 'السوالف', 'رمي النعال الأولمبي', 'ارمي أي شي مسافة ١٢ متر', 12, (s) => s.stats.farthestThrow),
   make('photographer', 'السوالف', 'مصور البلاد', 'صوّر ٥ صور', 5, (s) => s.stats.photos),
   make('contest', 'السوالف', 'لجنة التحكيم تبكي', 'خلّص مسابقة التصوير', 7, (s) => s.visited.filter((v) => v.startsWith('photo:')).length),
   make('penalties', 'السوالف', 'كابوس الخباز', 'اكسب ضربات الجزاء ٣ مرات', 3, (s) => s.stats.shootouts),

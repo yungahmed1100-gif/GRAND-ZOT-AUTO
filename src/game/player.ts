@@ -3,13 +3,15 @@ import { Character, HAIDOZO } from '../entities/character';
 import type { CollisionWorld } from '../world/collision';
 import type { HeightField } from '../world/heightField';
 
-const WALK = 2.1, RUN = 6.2, JUMP = 4.4, GRAVITY = 12, RADIUS = 0.34;
+const WALK = 2.1, RUN = 6.2, JUMP = 4.4, GRAVITY = 12, RADIUS = 0.34, HIPS = 0.5;
 
 /** Haidozo on foot. */
 export class Player {
   readonly body = new Character(HAIDOZO);
   x = 0; z = 0; heading = 0; speed = 0;
   lift = 0;
+  /** Height of the seat he sits on; 0 while standing. */
+  perch = 0;
   private fall = 0;
   constructor(private readonly field: HeightField, private readonly world: CollisionWorld) {}
 
@@ -30,7 +32,7 @@ export class Player {
   get down(): boolean { return this.body.fallen !== null; }
   place(dt: number) {
     const lying = this.body.fallen; if (lying) { this.x = lying.x; this.z = lying.z; this.speed = 0; this.body.animate(0, dt); return; }
-    this.body.root.position.set(this.x, this.field.at(this.x, this.z) + this.lift + 0.02, this.z); this.body.root.rotation.y = this.heading;
+    this.body.root.position.set(this.x, this.field.at(this.x, this.z) + this.lift + (this.perch ? this.perch - HIPS : 0) + 0.02, this.z); this.body.root.rotation.y = this.heading;
     this.body.animate(this.speed, dt, this.lift > 0.05);
   }
 }
