@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { arabicNumber } from '../ui/dom';
 import { Character } from '../entities/character';
+import { OFFICER_LOOK } from '../entities/officer';
 import type { Plea } from '../entities/fightPose';
 import type { Game } from './game';
 
@@ -35,14 +36,14 @@ const verdict = (fine: number, due: number) => due >= fine ? 'المخالفة �
 /** The side of the road: Haidozo, an officer, and no dignity at all. The rest of the game waits meanwhile. */
 export class Pleading {
   active = false;
-  private readonly officer = new Character({ face: 'stern', headgear: 'cap', robe: '#566274', accent: '#1d2733', skin: '#8f6044', outfit: 'kurta', beard: 'short' });
+  private readonly officer = new Character(OFFICER_LOOK);
   private time = 0;
   constructor(private readonly g: Game) { this.officer.root.visible = false; g.addToScene(this.officer.root); }
 
   /** Plays the scene and returns what he has to pay. */
   async beg(fine: number): Promise<number> {
     const { g } = this, wasDriving = g.inCar, names = Object.keys(MOODS) as MoodId[], mood = names[Math.floor(Math.random() * names.length)], used: ActId[] = [];
-    this.stage(wasDriving);
+    g.police.hideOfficers(); this.stage(wasDriving);
     try {
       await this.say('آسف سيدي.', 'beg'); await this.answer('ما قلت شي بعد.');
       await this.say('آسف سيدي. آسف سيدي. آسف سيدي.', 'beg');
@@ -63,7 +64,7 @@ export class Pleading {
     g.player.speed = 0; g.player.heading = Math.atan2(ox - x, oz - z); this.officer.root.visible = true;
     this.officer.root.position.set(ox, g.world.field.at(ox, oz) + 0.02, oz); this.officer.root.rotation.y = g.player.heading + Math.PI;
   }
-  private clear(wasDriving: boolean) { const { g } = this; this.active = false; g.player.body.pleading = undefined; this.officer.root.visible = false; if (wasDriving) g.inCar = true; }
+  private clear(wasDriving: boolean) { const { g } = this; this.active = false; g.player.body.pleading = undefined; this.officer.root.visible = false; g.police.walkBack(this.officer.root.position.x, this.officer.root.position.z); if (wasDriving) g.inCar = true; }
   private async say(text: string, act: Plea['act']) { this.g.player.body.pleading = { act, time: this.time }; this.officer.pose = 'stand'; if (act === 'cry') this.g.audio.sob(); await this.g.dialog.line('حيدوزو', text, true); }
   private async answer(text: string) { this.officer.pose = 'talk'; await this.g.dialog.line('الشرطي', text); this.officer.pose = 'stand'; }
   private async faint() { const { g } = this, h = g.player.heading; g.player.body.pleading = undefined; await g.tumbles.fall(g.player.body, new THREE.Vector3(-Math.sin(h) * 0.7, 0.3, -Math.cos(h) * 0.7), 1); }

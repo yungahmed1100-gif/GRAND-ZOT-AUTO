@@ -66,6 +66,10 @@ npm run map                                  # regenerate public/map.json from d
 
 **Police.** `Pursuit` (`src/entities/pursuit.ts`) holds the rules of a chase without any cars: five stars, who has seen him and in what, the search area and the fine. `Police` drives the cars: one is always on patrol, more come with each star, and four stars bring roadblocks. Officers need a clear line of sight, and another car, going on foot or new paint makes him hard to recognise. Being chased must never add stars by itself, or `drift-night` cannot be won: check with `npm run playthrough -- drift-night --repeat=9`.
 
+**Officers on foot.** `Officer` (`src/entities/officer.ts`) gets out of a standing patrol car, runs to the driver's window and walks back afterwards; at most two are out. `Pursuit.update` measures the nearest hand, not the nearest car, so nobody is arrested before an officer reaches him, except after nine seconds behind something solid. He runs slower than Haidozo and is pushed clear of cars.
+
+**Speed cameras.** `radarSpots` (`src/world/landmarks/radars.ts`) spaces them along the main road and `SpeedCameras` (`src/game/speedCameras.ts`) flashes above 90 km/h. They cost three rials at most, nothing during missions and jobs or in a borrowed car, and never call the police. A camera that has been knocked over stops working.
+
 **Women and outings.** `crushes.ts` holds each woman's look, job and own conversation; all are adults with a stated age, job or late study year. A number leads to a message in the phone and one friendly outing (`outing.ts`). Three bad answers or a refusal end it for the day.
 
 **Street surprises.** `streetScenes.ts` holds the small scenes that pop up while he roams, and `Surprises` (`src/game/surprises.ts`) runs one at a time: talk with choices, catch somebody on foot, or push a car. They never start during a mission, job or police chase, and keep 70 m away from places of worship. `game.surprises.start('sandals')` in the console begins one at once.

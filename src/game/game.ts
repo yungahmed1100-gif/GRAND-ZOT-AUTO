@@ -47,9 +47,12 @@ import { Player } from './player';
 import { Physics, type Shover } from '../physics/engine';
 import { Tumbles } from './tumble';
 import { Pleading } from './pleading';
+import { SpeedCameras } from './speedCameras';
 import { addStat, addUnique, applyReward, bestStat, newGame, OWN_PAINT, recordMoney, save, type GameState } from './state';
 
 const HORN_REPLIES = ['سمعناك، والجيران سمعوك بعد!', 'العرس الأسبوع الجاي مو اليوم!', 'روّعت الماعز!', 'هرن هرن، يمكن الشارع يوسع.'] as const;
+/** What the officer shouts as he gets out. */
+const STOP_LINES = { car: ['وقف! طفّي السيارة ونزّل الجامة!', 'خلاص وصلنا. إيدك على السكان، والثانية بعد.', 'لا تتحرك! توني قافل الباب على ثوبي.'], foot: ['وقف! أنا متغدي مضبي، لا تركضني!', 'ارجع هنا! البوت جديد ويعوّر!', 'على وين؟ السيارة أسرع مني، بس أنا أعند!'] } as const;
 const MAX_STEP = 1 / 60, MAX_FRAME = 0.1, HOURS_PER_SECOND = 1 / 60, SPEED_LIMIT = 105, FINES = [5, 5, 8, 12, 18] as const, AUTOSAVE = 12, HORN_HEARD = 16, HORN_PITCH = 2.3, DETAIL_RANGE = 65, MEET_SIZE = 18, ARRIVED = 14;
 
 const BUSTED = ['سوق بهدوء يا حيدوزو.', 'الشرطي طلب سيلفي مع الإيكو.', 'قال لك: أعرف أبوك.', 'والرخصة صورتك فيها راقد.'] as const;
@@ -108,6 +111,7 @@ export class Game {
   private onFoot = 0;
   readonly outing: Outing;
   readonly surprises: Surprises;
+  readonly cameras: SpeedCameras;
   readonly hostel: ReturnType<typeof createHostel>;
   private readonly dallahs: { mesh: THREE.Group; x: number; z: number }[] = [];
   private route: Vec2[] = [];
@@ -141,7 +145,8 @@ export class Game {
     this.mapView = new MapView(map); this.hud = new Hud(this.mapView.radar); this.hud.root.hidden = true;
     this.dialog = new Dialog(() => this.audio.blip());
     this.menu = new PauseMenu(this.mapView.full, { read: () => this.settings.read(), change: (s) => this.settings.change(s) }, () => this.menu.hide(), () => { this.menu.hide(); this.goHome(); });
-    document.getElementById('ui')!.append(this.hud.root, this.dialog.root, this.menu.root); this.phone.mount(document.getElementById('ui')!);
+    document.getElementById('ui')!.append(this.hud.root, this.dialog.root, this.menu.root); this.phone.mount(document.getElementById('ui')!); this.cameras = new SpeedCameras(this, document.getElementById('ui')!);
+    this.police.onStepOut = (inCar) => { this.audio.door(); const lines = STOP_LINES[inCar ? 'car' : 'foot']; this.hud.toast('الشرطي', lines[Math.floor(Math.random() * lines.length)], 'bad'); };
     this.runner = new MissionRunner({ onStep: (s) => void this.onStep(s), onComplete: (m) => this.onComplete(m), onFail: (m, r) => void this.onFail(m, FAIL_TEXT[r]), onVisit: (p) => this.update((s) => addUnique(s, 'visited', p)) });
     this.activities = new Activities(this); this.jobs = new Jobs(this); this.hands = new Hands(this); this.outing = new Outing(this); this.surprises = new Surprises(this); this.hostel = createHostel(this.world.home); this.scene.add(this.hostel.group);
     const resize = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * this.renderScale.value * this.detail); this.renderer.setSize(innerWidth, innerHeight, false); this.pipeline.resize(innerWidth, innerHeight); };
@@ -320,7 +325,8 @@ export class Game {
   private live(dt: number) {
     this.state = { ...this.state, hour: this.state.hour + dt * (this.hands.seated ? LOAFING : HOURS_PER_SECOND) };
     if (this.state.hour >= 24) this.state = { ...this.state, hour: this.state.hour - 24, day: this.state.day + 1 };
-    if (this.inCar) { const kmh = this.ride.kmh; if (kmh > this.state.stats.topKmh + 5) this.update((s) => bestStat(s, 'topKmh', Math.round(kmh))); if (kmh > SPEED_LIMIT && !this.police.stars && (this.police.watching || Math.random() < dt * 0.05)) { this.hud.toast('رادار!', 'الشرطة شافت سرعتك', 'bad'); this.police.report(1); } }
+    if (this.inCar) { const kmh = this.ride.kmh; if (kmh > this.state.stats.topKmh + 5) this.update((s) => bestStat(s, 'topKmh', Math.round(kmh))); if (kmh > SPEED_LIMIT && !this.police.stars && this.police.watching) { this.hud.toast('الدورية وراك!', 'الشرطة شافت سرعتك', 'bad'); this.police.report(1); } }
+    this.cameras.update(dt);
     const stars = this.police.stars, vehicle = this.inCar ? this.ride : null;
     const event = this.police.update(dt, this.sky.night, this.time, { x: this.player.x, z: this.player.z, speed: vehicle ? vehicle.speed : this.player.speed, vehicle }, vehicle?.state);
     if (event) this.phone.film(event === 'busted' ? 'busted' : 'escape');
@@ -364,6 +370,7 @@ export class Game {
       meter: step?.type === 'goto' && step.careful ? { label: step.careful, value: 1 - r.damage / 100 } : this.race ? { label: this.race.lead > 0 ? 'مازن قدّامك' : 'أنت قدّام', value: Math.max(0.04, Math.min(1, 0.5 - this.race.lead / 160)) } : step?.type === 'topple' ? { label: 'الكركبة', value: r.toppled / step.count } : step?.type === 'drift' ? { label: 'التفحيط', value: Math.min(1, r.drift / step.points) } : this.jobs.meter ?? this.surprises.meter,
     });
     const blips: Blip[] = [...targets.map((t) => ({ x: t.x, z: t.z, color: '#ff4f8b', label: t.name, edge: true })), ...(this.police.stars ? this.police.active : []).map((c) => ({ x: c.state.x, z: c.state.z, color: Math.sin(this.time * 12) > 0 ? '#ff3b3b' : '#3b7bff' }))];
+    for (const r of this.inCar ? this.cameras.near() : []) blips.push({ x: r.x, z: r.z, color: '#ffd23f' });
     const { mark } = this.surprises; if (mark) blips.push({ x: mark.x, z: mark.z, color: '#7fe0c3', label: 'موه صاير هناك؟' });
     if (!this.inCar || this.driving.borrowed) blips.push({ x: this.car.state.x, z: this.car.state.z, color: '#c4202f', edge: true });
     if (this.menu.open) { const named = (Object.keys(PLACE_NAMES) as PlaceId[]).map((id) => ({ x: this.world.places[id][0], z: this.world.places[id][1], color: '#ffb469', label: PLACE_NAMES[id] })); this.mapView.drawFull(this.player.x, this.player.z, this.inCar ? this.ride.state.heading : this.player.heading, [...named, ...blips.filter((b) => !b.label)], this.route); }

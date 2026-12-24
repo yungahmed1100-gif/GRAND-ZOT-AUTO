@@ -4,12 +4,15 @@ import type { CollisionWorld } from '../world/collision';
 import type { HeightField } from '../world/heightField';
 import type { RoadGraph } from '../world/roadGraph';
 import { Car } from './car';
+import { Officer, stepsOut } from './officer';
 import { hasLineOfSight, MAX_STARS, Pursuit, type PursuitEvent, type Suspect } from './pursuit';
 
 /** Two stars must stay slower than the un-upgraded Echo (33 m/s), or the drift mission cannot be won. */
 const BASE_SPEED = 19, SPEED_PER_STAR = 2.5, SEARCH_SPEED = 13, PATROL_SPEED = 9;
 const DIRECT_RANGE = 45, TOO_FAR = 420, LOOK_EVERY = 0.2, EYE = 1.4, STUCK_TIME = 4;
 const BLOCK_STARS = 4, BLOCK_CARS = 2, BLOCK_NEAR = 110, BLOCK_FAR = 210, BLOCK_PAUSE = 18, BLOCK_GAP = 2.7;
+/** At most this many policemen on foot, and how long a car may wait beside him when nobody can reach him. */
+const ON_FOOT = 2, NO_WAY_THROUGH = 9, TOO_NEAR = 14;
 interface Unit { car: Car; route: Vec2[]; think: number; stuck: number; goal: Vec2 | null }
 
 /** How much room a patrol leaves an innocent driver, in metres. */
@@ -20,6 +23,10 @@ export class Police {
   readonly pursuit = new Pursuit();
   private readonly units: Unit[] = [];
   private readonly blockade: Car[] = [];
+  private readonly officers: Officer[] = [];
+  private besieged = 0;
+  /** Told when somebody gets out, with whether Haidozo is in a car. */
+  onStepOut?: (inCar: boolean) => void;
   private blockClock = 0;
   private lookClock = 0;
   private seen = false;
@@ -28,6 +35,7 @@ export class Police {
   constructor(private readonly graph: RoadGraph, private readonly field: HeightField, private readonly world: CollisionWorld) {
     for (let i = 0; i < MAX_STARS; i++) this.units.push({ car: this.patrolCar(), route: [], think: 0, stuck: 0, goal: null });
     for (let i = 0; i < BLOCK_CARS; i++) this.blockade.push(this.patrolCar());
+    for (let i = 0; i < ON_FOOT; i++) { const o = new Officer(field, world); this.officers.push(o); this.group.add(o.root); }
   }
   private patrolCar(): Car {
     const car = new Car({ color: '#f5f6f7', police: true, plate: 'شرطة' }, 1e4, 1e4, 0, this.field, this.world);
@@ -39,7 +47,11 @@ export class Police {
   report(amount: number) { this.pursuit.report(amount, this.suspect); }
   /** Is an officer looking at him right now? */
   get watching() { return this.seen; }
-  clear() { this.pursuit.clear(); this.blockClock = 0; for (const c of this.active) c.model.root.visible = false; }
+  clear() { this.pursuit.clear(); this.blockClock = this.besieged = 0; for (const c of this.active) c.model.root.visible = false; for (const o of this.officers) o.getIn(); }
+  /** For the scene beside the road, which has an officer of its own. */
+  hideOfficers() { for (const o of this.officers) o.getIn(); }
+  /** After it he walks back to his car. */
+  walkBack(x: number, z: number) { const car = this.active.sort((a, b) => dist(a.state.x, a.state.z, x, z) - dist(b.state.x, b.state.z, x, z))[0]; if (car && dist(car.state.x, car.state.z, x, z) < 25) { this.officers[0].getOut(car, [x, z]); this.officers[0].goBack(); } }
 
   private deploy(u: Unit, x: number, z: number) {
     for (let i = 0; i < 60; i++) {
@@ -67,10 +79,10 @@ export class Police {
     return u.goal;
   }
   private drive(u: Unit, i: number, dt: number, s: Suspect, night: number, time: number) {
-    const at = u.car.state, chasing = this.stars > 0 && !this.pursuit.searching, goal = this.goalOf(u, s), d = dist(at.x, at.z, ...goal);
+    const at = u.car.state, waiting = this.officers.some((o) => o.car === u.car), chasing = this.stars > 0 && !this.pursuit.searching, goal = this.goalOf(u, s), d = dist(at.x, at.z, ...goal);
     if ((u.think -= dt) <= 0) { u.think = 1.2 + i * 0.3; u.route = chasing && d < DIRECT_RANGE ? [] : this.graph.route([at.x, at.z], goal).slice(1); }
     while (u.route.length && dist(at.x, at.z, ...u.route[0]) < 9) u.route.shift();
-    const [gx, gz] = u.route[0] ?? goal, turn = wrapAngle(Math.atan2(gx - at.x, gz - at.z) - at.heading), dx = s.x - at.x, dz = s.z - at.z, close = Math.hypot(dx, dz) < POLITE && Math.sin(at.heading) * dx + Math.cos(at.heading) * dz > 0, arriving = (chasing && d < 9 && s.speed < 4) || (!this.stars && close); // on patrol they give way
+    const [gx, gz] = u.route[0] ?? goal, turn = wrapAngle(Math.atan2(gx - at.x, gz - at.z) - at.heading), dx = s.x - at.x, dz = s.z - at.z, close = Math.hypot(dx, dz) < POLITE && Math.sin(at.heading) * dx + Math.cos(at.heading) * dz > 0, arriving = waiting || (chasing && (s.vehicle ? d < 9 && s.speed < 4 : d < 13)) || (!this.stars && close); // on patrol they give way
     const pace = chasing ? BASE_SPEED + this.stars * SPEED_PER_STAR : this.stars ? SEARCH_SPEED : PATROL_SPEED;
     const cruise = arriving ? 0 : pace * clamp(1.05 - Math.abs(turn) * 0.75, 0.25, 1), v = u.car.speed + (cruise - u.car.speed) * damp(arriving ? 5 : 1.3, dt);
     u.car.drive({ throttle: arriving ? (u.car.speed > 0.5 ? -1 : 0) : u.car.speed < v ? 1 : -0.5, steer: clamp(turn * 1.8, -1, 1), handbrake: false }, { power: 8.5, topSpeed: Math.max(5, cruise), grip: 9, brake: 14 }, dt);
@@ -93,6 +105,22 @@ export class Police {
     this.blockade.forEach((c, i) => { const side = (i - 0.5) * 2 * BLOCK_GAP; c.state = { x: ahead.x + Math.cos(along) * side, z: ahead.z - Math.sin(along) * side, heading: along + Math.PI / 2 + (i ? 0.25 : -0.25), vx: 0, vz: 0, steer: 0 }; c.model.root.visible = true; });
   }
 
+  /** Policemen get out, run and walk back. Returns how far the nearest hand is from his shoulder. */
+  private onFoot(dt: number, s: Suspect, nearestCar: number): number {
+    const wanted = this.stars > 0 && !this.pursuit.searching, target = s.vehicle instanceof Car ? s.vehicle : null;
+    if (wanted) for (const { car } of this.units) {
+      if (!car.model.root.visible || this.officers.some((o) => o.car === car) || !stepsOut(Math.abs(car.speed), dist(car.state.x, car.state.z, s.x, s.z), s)) continue;
+      const spare = this.officers.find((o) => !o.car); if (!spare) break;
+      if (this.officers.every((o) => !o.car)) this.onStepOut?.(target !== null);
+      spare.getOut(car);
+    }
+    const cars = target ? [...this.active, target] : this.active;
+    for (const o of this.officers) { if (o.car && !o.car.model.root.visible) o.getIn(); o.update(dt, s, target, wanted, cars); }
+    // Behind a wall nobody can reach him, but he cannot sit there for ever either.
+    this.besieged = wanted && nearestCar < TOO_NEAR && s.speed < 1 ? this.besieged + dt : 0;
+    return this.officers.some((o) => o.holding) || this.besieged > NO_WAY_THROUGH ? 0 : Infinity;
+  }
+
   /** Returns what happened this frame, if anything. */
   update(dt: number, night: number, time: number, suspect: Suspect, moving: { vx: number; vz: number } = { vx: 0, vz: 0 }): PursuitEvent {
     this.suspect = suspect; let nearest = Infinity;
@@ -105,8 +133,9 @@ export class Police {
       nearest = Math.min(nearest, dist(car.state.x, car.state.z, suspect.x, suspect.z));
       this.drive(u, i, dt, suspect, night, time);
     });
+    nearest = this.onFoot(dt, suspect, nearest);
     this.roadblock(dt, suspect, night, time, moving);
-    if ((this.lookClock -= dt) <= 0) { this.lookClock = LOOK_EVERY; this.seen = this.active.some((c) => this.canSee(c, suspect)); }
+    if ((this.lookClock -= dt) <= 0) { this.lookClock = LOOK_EVERY; this.seen = this.officers.some((o) => o.holding) || this.active.some((c) => this.canSee(c, suspect)); }
     return this.pursuit.update(dt, this.seen, nearest, suspect);
   }
 }

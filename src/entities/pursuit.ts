@@ -5,7 +5,7 @@ export const MAX_STARS = 5;
 export const SIGHT = 45, SIGHT_PER_STAR = 9, SIGHT_UNKNOWN = 20;
 /** Seconds after a report in which the radio still tells every patrol where he is. */
 const RADIO = 3;
-const LOSE_SIGHT = 1.6, HIDE_BASE = 3, HIDE_PER_STAR = 3, OUTSIDE_BONUS = 2, RADIUS_BASE = 70, RADIUS_PER_STAR = 18, BUST_RANGE = 6.5, BUST_SPEED = 2, BUST_TIME = 4.5;
+const LOSE_SIGHT = 1.6, HIDE_BASE = 3, HIDE_PER_STAR = 3, OUTSIDE_BONUS = 2, RADIUS_BASE = 70, RADIUS_PER_STAR = 18, BUST_RANGE = 6.5, BUST_SPEED = 2, BUST_TIME = 2;
 
 export interface Suspect { x: number; z: number; speed: number; /** The car he sits in, or null on foot. */ vehicle: object | null }
 export type PursuitEvent = 'busted' | 'escaped' | null;
@@ -35,6 +35,7 @@ export class Pursuit {
   forget(): boolean { if (!this.heat || !this.searching) return false; this.clear(); return true; }
   clear() { this.heat = this.unseen = this.hidden = this.bust = 0; this.described = null; }
 
+  /** `nearest` is how far the closest officer on foot is, not the closest car. */
   update(dt: number, seen: boolean, nearest: number, s: Suspect): PursuitEvent {
     if (!this.heat) return null;
     if (seen) { this.unseen = this.hidden = 0; this.lastSeen = { x: s.x, z: s.z }; this.described = s.vehicle; }
