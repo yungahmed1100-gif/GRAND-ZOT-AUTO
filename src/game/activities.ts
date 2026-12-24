@@ -1,14 +1,15 @@
 import { dist } from '../core/math';
 import { Brawl } from './brawl';
 import { HOSTEL_ITEMS } from '../world/hostel';
-import { CHATTER, HOMIES, NAMES, type HomieId } from './cast';
+import { CHATTER, HOMIES, NAMES, NEIGHBOURS, NEIGHBOUR_TALK, type HomieId } from './cast';
 import type { Game } from './game';
 import { HIS_SEAT } from '../world/rooms';
 import { advice, questionFor, reply } from './classroom';
 import { MISSIONS } from './missions';
 import { choicesFor, CRUSHES, ROUNDS, SUCCESS_SCORE, type Crush } from './rizz';
 import type { Npc } from './people';
-import { SMALL_TALK } from './smalltalk';
+import { DOCTOR, TOWNSWOMEN, TREATMENT, type Townswoman } from './townswomen';
+import { calledOf, chatOf } from './smalltalk';
 import { addStat, addUnique, applyReward, buyUpgrade, carSpec, lectureStatus, MAX_LEVEL, OWN_PAINT, UPGRADE_COST, type UpgradeId } from './state';
 import { arabicNumber } from '../ui/dom';
 
@@ -34,17 +35,20 @@ export class Activities {
     const rowdy = g.brawl.challenger(); if (rowdy) add(rowdy.npc.x, rowdy.npc.z, 3, `${rowdy.rowdy.name} يطالعك بنظرة`, () => g.brawl.provoke(rowdy.rowdy, rowdy.npc));
     for (const c of CRUSHES) { if (g.outing.spot && g.outing.active === c) continue; const n = g.people.npcs.get(c.id)!; add(n.x, n.z, 2.4, `كلّم ${c.name}`, () => this.flirt(c)); }
     const karak = g.people.npcs.get('karak')!, mech = g.people.npcs.get('mechanic')!, prof = g.people.npcs.get('prof')!;
-    add(karak.x, karak.z, 3.2, 'كرك ٧٧: اطلب أو اشتغل', () => this.karak()); add(mech.x, mech.z, 4, 'الورشة: طوّر الإيكو', () => this.workshop()); add(prof.x, prof.z, 3.5, 'ادخل المحاضرة', () => g.indoors.enter('lecture'));
+    add(karak.x, karak.z, 3.2, 'كرك ٧٧: اطلب أو اشتغل', () => this.karak()); add(mech.x, mech.z, 4, 'الورشة: طوّر الإيكو', () => this.workshop()); add(prof.x, prof.z, 3.5, 'ادخل المحاضرة', async () => { if (!await g.stories.offer('prof')) g.indoors.enter('lecture'); });
     for (const d of g.indoors.doors()) add(d.x, d.z, d.r, d.label, d.run);
-    const racer = g.people.npcs.get('racer')!, { keeper } = g.jobs; if (!g.runner.mission && !g.race) { add(racer.x, racer.z, 3.2, 'مازن تيربو: سباق', () => g.jobs.challenge()); add(keeper.x, keeper.z, 13, 'ضربات جزاء ضد الخباز', () => g.jobs.startShootout()); }
+    const racer = g.people.npcs.get('racer')!, { keeper } = g.jobs; if (!g.runner.mission && !g.race) { add(racer.x, racer.z, 3.2, 'مازن تيربو: سباق', async () => { if (!await g.stories.offer('racer')) await g.jobs.challenge(); }); add(keeper.x, keeper.z, 13, 'ضربات جزاء ضد الخباز', () => g.jobs.startShootout()); }
     for (const c of CAFES) { const p = w.graph.snap(c.x, c.z); add(p.x, p.z, 11, `اشرب شي في ${c.name}`, () => this.drink(c.id, c.name)); }
+    for (const t of TOWNSWOMEN) { const n = g.people.npcs.get(t.id)!; if (n.body.root.visible) add(n.x, n.z, 2.4, t.id === DOCTOR && g.player.sore ? TREATMENT.offer : t.offer, () => this.visit(t)); }
+    for (const id of NEIGHBOURS) { const n = g.people.npcs.get(id)!; if (n.body.root.visible && !g.runner.mission) add(n.x, n.z, 2.4, `سولف مع ${NAMES[id]}`, async () => { if (!await g.stories.offer(id)) await g.dialog.line(NAMES[id], pick(NEIGHBOUR_TALK[id])); }); }
     const surprise = g.surprises.spot; if (surprise) out.push(surprise);
     const outing = g.outing.spot; if (outing) add(outing.x, outing.z, outing.r, outing.label, () => g.outing.meet());
-    if (!out.length && !g.runner.mission && !g.jobs.busy) for (const n of g.people.npcs.values()) if (n.role && n.haunt && !n.busy && n.body.root.visible) add(n.x, n.z, 1.9, `سولف مع ${SMALL_TALK[n.role][0].who}`, () => this.greet(n));
+    if (!out.length && !g.runner.mission && !g.jobs.busy) for (const n of g.people.npcs.values()) if (n.role && n.haunt && !n.busy && n.body.root.visible) add(n.x, n.z, 1.9, `سولف مع ${calledOf(n)}`, () => this.greet(n));
     return out.sort((a, b) => dist(a.x, a.z, near.x, near.z) - dist(b.x, b.z, near.x, near.z));
   }
 
   async chat(id: HomieId) {
+    if (await this.g.stories.offer(id)) return;
     if (id === 'abufarah' && this.g.state.hostel.length < HOSTEL_ITEMS.length && !this.g.runner.mission && await this.g.dialog.choose(NAMES[id], 'هلا حيدوزو! جاي تدفع ولا تسولف؟', [{ label: 'سوالف وكذا' }, { label: 'نحسّن السكن؟', note: 'فلوس' }]) === 1) { await this.furnish(); return; }
     if (Brawl.spars(id) && !this.g.runner.mission && await this.g.dialog.choose(NAMES[id], 'هلا حيدوزو!', [{ label: 'سوالف' }, { label: 'تحدي ملاكمة', note: 'مزح' }]) === 1) { await this.g.brawl.spar(id); return; }
     await this.g.dialog.line(NAMES[id], pick(CHATTER[id])); this.g.update((s) => addUnique(s, 'talkedTo', id)); }
@@ -116,26 +120,43 @@ export class Activities {
     g.update((s) => addStat(addUnique({ ...applyReward(s, { gpa: (early ? 0.09 : 0.02) + (right ? 0.05 : 0), attendance: early ? 4 : -5 }), hour: s.hour + 1.5 }, 'attended', `day${s.day}`), early ? 'onTime' : 'late'));
     g.hud.toast(early ? 'حضور كامل' : 'سجّلك متأخر', early ? `المعدل +${arabicNumber(right ? 0.14 : 0.09, 2)}` : 'الحضور -٥٪', early ? 'win' : 'bad');
   }
-  async askProf(): Promise<void> { await this.g.dialog.line(NAMES.prof, advice()); }
+  async askProf(): Promise<void> { if (await this.g.stories.offer('prof')) return; await this.g.dialog.line(NAMES.prof, advice()); }
 
   async sleep() {
     const { g } = this;
     if (g.runner.mission) { g.hud.toast('ما وقت رقاد', 'خلّص المهمة أول'); return; }
     if (await g.dialog.choose('الفراش يناديك', 'ترقد للصبح؟ اللعبة تنحفظ.', [{ label: 'تصبحوا على خير' }]) !== 0) return;
-    g.update((s) => ({ ...s, day: s.day + (s.hour > 7 ? 1 : 0), hour: 7 })); g.indoors.refresh(); g.hud.toast('صباح الخير', g.state.hostel.includes('ac') ? 'المكيف كان على ١٦. طناح صار تمثال.' : 'محاضرتك الساعة ٨');
+    g.update((s) => ({ ...s, day: s.day + (s.hour > 7 ? 1 : 0), hour: 7 })); g.player.sore = 0; g.indoors.refresh(); g.hud.toast('صباح الخير', g.state.hostel.includes('ac') ? 'المكيف كان على ١٦. طناح صار تمثال.' : 'محاضرتك الساعة ٨');
   }
 
   /** A few words with somebody from the crowd. Kindness pays once a day per person. */
   async greet(n: Npc): Promise<void> {
-    const { g } = this, chats = SMALL_TALK[n.role!], chat = chats[(Number(n.id.replace(/\D/g, '')) + g.state.day) % chats.length], i = await g.dialog.choose(chat.who, chat.says, chat.replies.map(({ text }) => ({ label: text })));
+    const { g } = this, who = calledOf(n), chat = chatOf(n, Number(n.id.replace(/\D/g, '')) + g.state.day), i = await g.dialog.choose(who, chat.says, chat.replies.map(({ text }) => ({ label: text })));
     if (i < 0) return;
-    const reply = chat.replies[i], { reward } = reply; if (reward?.money && -reward.money > g.state.money) { await g.dialog.line(chat.who, 'جيبك فاضي؟ خلها علي يا ولدي.'); return; }
-    await g.dialog.line(chat.who, reply.back); if (reply.then === 'delivery') this.startDelivery();
+    const reply = chat.replies[i], { reward } = reply; if (reward?.money && -reward.money > g.state.money) { await g.dialog.line(who, 'جيبك فاضي؟ خلها علي.'); return; }
+    await g.dialog.line(who, reply.back); if (reply.then === 'delivery') this.startDelivery();
     if (!reward || this.greeted.get(n.id) === g.state.day) return;
-    this.greeted.set(n.id, g.state.day); g.update((s) => applyReward(s, reward)); if (reward.money) g.hud.toast(chat.who, `${reward.money > 0 ? '+' : '-'}${arabicNumber(Math.abs(reward.money), 3)} ر.ع`, reward.money > 0 ? 'win' : undefined);
+    this.greeted.set(n.id, g.state.day); g.update((s) => applyReward(s, reward)); if (reward.money) g.hud.toast(who, `${reward.money > 0 ? '+' : '-'}${arabicNumber(Math.abs(reward.money), 3)} ر.ع`, reward.money > 0 ? 'win' : undefined);
+  }
+
+  /** A woman at work: treats him, sells him something, or asks a question once a day. */
+  private async visit(t: Townswoman): Promise<void> {
+    const { g } = this, day = g.state.day;
+    if (t.id === DOCTOR && g.player.sore) {
+      const i = await g.dialog.choose(t.name, TREATMENT.opens, TREATMENT.answers.map(({ label }) => ({ label }))); if (i < 0) return;
+      await g.dialog.line(t.name, TREATMENT.answers[i].back); g.player.sore = 0; g.audio.fanfare(); g.hud.toast(t.name, TREATMENT.done, 'win'); return;
+    }
+    if (t.sells && !g.state.visited.includes(`notes:${day}`)) {
+      const { label, cost, gpa, thanks, broke } = t.sells, i = await g.dialog.choose(t.name, 'هلا ولدي. تتفرج ولا تشتري؟', [{ label, note: `${arabicNumber(cost, 1)} ر.ع` }, { label: 'أتفرج وأسولف' }]); if (i < 0) return;
+      if (i === 0) { if (g.state.money < cost) { await g.dialog.line(t.name, broke); return; } g.update((s) => addUnique(applyReward(s, { money: -cost, gpa }), 'visited', `notes:${day}`)); await g.dialog.line(t.name, thanks); g.hud.toast(label, `المعدل +${arabicNumber(gpa, 2)}`, 'win'); return; }
+    }
+    const v = t.visits[day % t.visits.length], i = await g.dialog.choose(`${t.name}، ${t.about}`, v.says, v.answers.map(({ label }) => ({ label }))); if (i < 0) return;
+    const { back, reward } = v.answers[i]; await g.dialog.line(t.name, back); if (!reward || this.greeted.get(t.id) === day) return;
+    this.greeted.set(t.id, day); g.update((s) => applyReward(s, reward));
   }
 
   private async flirt(c: Crush) {
+    if (c.id === 'layan' && await this.g.stories.offer('layan')) return;
     const { g } = this, got = g.state.visited.includes(`number:${c.id}`);
     if (got) { await g.dialog.line(c.name, g.state.visited.includes(`outing:${c.id}`) ? pick(['هلا حيدوزو! كيف الإيكو؟ بعدها عايشة؟', 'هلا والله. طلعتنا الأخيرة أضحكتني أسبوع.']) : 'هلا حيدوزو! شوف جوالك، أرسلت لك.'); return; }
     if (this.refused.get(c.id) === g.state.day) { await g.dialog.line(c.name, 'قلت لك لا اليوم. احترم نفسك شوي.'); g.update((s) => applyReward(s, { rep: -3 })); g.hud.toast('لا يعني لا', 'السمعة -٣', 'bad'); return; }

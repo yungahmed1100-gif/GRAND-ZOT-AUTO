@@ -3,7 +3,7 @@ import { Character, HAIDOZO } from '../entities/character';
 import type { CollisionWorld } from '../world/collision';
 import type { HeightField } from '../world/heightField';
 
-const WALK = 2.1, RUN = 6.2, JUMP = 4.4, GRAVITY = 12, RADIUS = 0.34, HIPS = 0.5;
+const WALK = 2.1, RUN = 6.2, LIMP = 4.4, JUMP = 4.4, GRAVITY = 12, RADIUS = 0.34, HIPS = 0.5;
 
 /** Haidozo on foot. */
 export class Player {
@@ -12,12 +12,14 @@ export class Player {
   lift = 0;
   /** Height of the seat he sits on; 0 while standing. */
   perch = 0;
+  /** Seconds of limping left after a bad fall. */
+  sore = 0;
   private fall = 0;
   constructor(private readonly field: HeightField, private readonly world: CollisionWorld) {}
 
   teleport(x: number, z: number, heading = this.heading) { Object.assign(this, { x, z, heading, speed: 0, lift: 0, fall: 0 }); }
   move(dt: number, side: number, forward: number, viewHeading: number, run: boolean, jump: boolean) {
-    const moving = side !== 0 || forward !== 0, target = moving ? (run ? RUN : WALK) * Math.min(1, Math.hypot(side, forward)) : 0;
+    this.sore = Math.max(0, this.sore - dt); const moving = side !== 0 || forward !== 0, target = moving ? (run ? (this.sore ? LIMP : RUN) : WALK) * Math.min(1, Math.hypot(side, forward)) : 0;
     this.speed += (target - this.speed) * damp(9, dt);
     if (moving) this.heading += wrapAngle(viewHeading + Math.atan2(-side, forward) - this.heading) * damp(11, dt);
     if (jump && this.lift === 0) this.fall = JUMP;

@@ -4,7 +4,7 @@ import { MEET } from '../world/things';
 
 export type Haunt = 'campus' | 'karak' | 'pitch' | 'castle' | 'site' | 'shops' | 'falaj' | 'mud' | 'meet';
 export interface Shift { from: number; to: number; at: Haunt }
-export type Role = 'student' | 'player' | 'regular' | 'elder' | 'worker' | 'courier' | 'gardener' | 'tourist' | 'shopper' | 'racer';
+export type Role = 'student' | 'player' | 'regular' | 'elder' | 'worker' | 'courier' | 'gardener' | 'tourist' | 'shopper' | 'racer' | 'neighbour' | 'staff';
 /** What somebody does with their hands while standing or sitting around. */
 export type Habit = 'talk' | 'phone' | 'sweep' | 'photo' | 'sit';
 /** Centre and radius of each place people hang around. */
@@ -25,6 +25,8 @@ const DAYS: Record<Role, readonly Shift[]> = {
   tourist: [{ from: 8.5, to: 12, at: 'castle' }, { from: 12, to: 14.5, at: 'falaj' }, { from: 15, to: 18, at: 'mud' }],
   shopper: [{ from: 8, to: 13, at: 'shops' }, { from: 16, to: 21.5, at: 'shops' }],
   racer: [{ from: 16.5, to: 24, at: 'meet' }],
+  neighbour: [{ from: 6.5, to: 10.5, at: 'mud' }, { from: 15.5, to: 19, at: 'falaj' }],
+  staff: [{ from: 7, to: 15.5, at: 'campus' }],
 };
 export const whereabouts = (role: Role, hour: number): Haunt | null => DAYS[role].find((s) => hour >= s.from && hour < s.to)?.at ?? null;
 
@@ -32,6 +34,7 @@ export const whereabouts = (role: Role, hour: number): Haunt | null => DAYS[role
 export const HABITS: Record<Role, readonly (Habit | null)[]> = {
   student: ['talk', 'talk', 'phone', null], player: ['phone', null], regular: ['sit', 'sit', 'talk', 'talk', 'phone', 'sit'], elder: ['talk', 'talk'],
   worker: ['sweep', 'talk', 'talk', 'phone'], courier: ['phone', null], gardener: ['sweep', 'sweep'], tourist: ['photo', 'talk', 'talk', 'photo'], shopper: ['phone', 'talk', 'talk', null], racer: ['talk', 'talk', 'sit', 'phone', 'sit'],
+  neighbour: ['talk', 'talk', 'phone', 'talk', 'talk', null, 'photo'], staff: ['phone', 'talk', 'talk', null, 'phone'],
 };
 /** The working clothes of a role, if it has any. */
 export const UNIFORMS: Partial<Record<Role, readonly Whole[]>> = { worker: ['foreman', 'builder', 'foreman', 'builder'], courier: ['courier'], gardener: ['gardener'], racer: ['sporty', 'office'] };

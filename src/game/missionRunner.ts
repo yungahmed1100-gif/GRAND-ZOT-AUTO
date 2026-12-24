@@ -21,17 +21,20 @@ export class MissionRunner {
   remaining: PlaceId[] = [];
   private index = 0;
   private chaseStarted = false;
+  /** What he decided, in this part and in earlier ones. */
+  choices: readonly string[] = [];
   constructor(private readonly events: RunnerEvents) {}
 
   get step(): Step | null { return this.mission?.steps[this.index] ?? null; }
   get targets(): PlaceId[] { const s = this.step; return s?.type === 'goto' || s?.type === 'film' ? [s.place] : s?.type === 'tour' ? this.remaining : s?.type === 'earn' ? ['karak'] : []; }
 
-  start(m: Mission) { this.mission = m; this.index = -1; this.damage = 0; this.advance(); }
+  start(m: Mission, choices: readonly string[] = []) { this.choices = choices; this.mission = m; this.index = -1; this.damage = 0; this.advance(); }
   abort() { this.mission = null; this.timeLeft = null; }
   /** Moves on; `say` and `quiz` steps wait for the UI to call this. */
   advance() {
     if (!this.mission) return;
-    const next = this.mission.steps[++this.index];
+    const { steps } = this.mission; do this.index++; while (steps[this.index]?.when && !this.choices.includes(steps[this.index].when!));
+    const next = steps[this.index];
     if (!next) { const done = this.mission; this.abort(); this.events.onComplete(done); return; }
     this.timeLeft = next.type === 'goto' ? next.limit ?? null : null;
     this.drift = 0; this.toppled = 0; this.chaseStarted = false;
@@ -39,6 +42,10 @@ export class MissionRunner {
     this.events.onStep(next);
   }
   fail(reason: FailReason) { const m = this.mission; if (!m) return; this.abort(); this.events.onFail(m, reason); }
+  /** Answers a `choose` step. */
+  choose(id: string) { if (this.step?.type !== 'choose') return; this.choices = [...this.choices, id]; this.advance(); }
+  /** Whether the passengers are still waiting to be picked up. */
+  get awaiting(): boolean { const at = this.mission?.pickup; return at !== undefined && this.index <= this.mission!.steps.findIndex((s) => s.type === 'goto' && s.place === at); }
   addDrift(points: number) { if (this.step?.type === 'drift') this.drift += points; }
   addImpact(force: number) {
     const s = this.step;

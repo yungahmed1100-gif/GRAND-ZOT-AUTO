@@ -6,7 +6,7 @@ import { el } from '../ui/dom';
 import { HOMIES, NAMES, type HomieId } from './cast';
 import type { Game } from './game';
 import type { Hosted } from './people';
-import { SMALL_TALK } from './smalltalk';
+import { calledOf } from './smalltalk';
 import type { Spot } from './activities';
 
 /** Seconds until the picture is dark, and until it is back. */
@@ -59,7 +59,7 @@ export class Indoors {
   // ---- who is there ----
   /** Puts everybody where they belong after time has passed. */
   refresh(): void { if (!this.room) return; this.g.people.recall(this.g.state.hour); this.fill(this.room); }
-  private fill(room: Room): void { if (room.id === 'hostel') this.homies(room); else if (room.id === 'karak') this.customers(room); else this.classmates(room); }
+  private fill(room: Room): void { if (room.id === 'hostel') this.homies(room); else if (room.id === 'karak') this.customers(room); else this.classmates(room); this.g.stories.gather(room.id); }
   private homies(room: Room): void {
     const { g } = this, h = g.state.hour, { stands, seats } = room, night = h >= 23.5 || h < 5.5, on = (i: number): Hosted => this.onSeat(seats[i]), lying = (s: Stand, lie: number): Hosted => ({ ...s, lie });
     const [bed, floor] = [stands.nap, stands.mat], third: Stand = { ...stands.nap, x: stands.nap.x + 1.6 };
@@ -91,7 +91,7 @@ export class Indoors {
     if (room.id === 'hostel') { add(room.stands.bed, 1.3, 'ارقد للصبح واحفظ', () => g.activities.sleep()); for (const id of HOMIES) { const n = g.people.npcs.get(id)!; if (n.hosted) add(n, 1.9, `سولف مع ${NAMES[id]}`, () => g.activities.chat(id)); } }
     if (room.id === 'karak') add(room.stands.order, 1.5, 'اطلب من راعي الكرك', () => g.activities.karak());
     if (room.id === 'lecture') { add(room.seats[HIS_SEAT], 1.6, 'اجلس، تبدا المحاضرة', () => g.activities.lecture()); add(room.stands.teacher, 2.4, `كلّم ${NAMES.prof}`, () => g.activities.askProf()); }
-    if (!out.length) for (const n of g.people.npcs.values()) if (n.hosted && n.role) add(n, 1.7, `سولف مع ${SMALL_TALK[n.role][0].who}`, () => g.activities.greet(n));
+    if (!out.length) for (const n of g.people.npcs.values()) if (n.hosted && n.role) add(n, 1.7, `سولف مع ${calledOf(n)}`, () => g.activities.greet(n));
     return out.sort((a, b) => dist(a.x, a.z, p.x, p.z) - dist(b.x, b.z, p.x, p.z));
   }
   /** Doors into rooms, seen from the street. */

@@ -20,7 +20,7 @@ export class Race {
   private at = 1;
   private wait = HEAD_START;
   private speed = 0;
-  constructor(private readonly g: Game, private readonly gates: readonly Vec2[], private readonly pace: number, style: CarStyle) {
+  constructor(private readonly g: Game, private readonly gates: readonly Vec2[], private readonly pace: number, style: CarStyle, readonly rival: 'racer' | 'wadha' = 'racer') {
     const { graph, field, collision } = g.world, line = graph.snap(g.player.x, g.player.z), start: Vec2 = [line.x, line.z];
     [start, ...gates].forEach((p, i, all) => { if (i) this.path.push(...graph.route(all[i - 1], p)); });
     const first = this.path[1] ?? gates[0], heading = Math.atan2(first[0] - start[0], first[1] - start[1]);

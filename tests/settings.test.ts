@@ -14,7 +14,7 @@ describe('settings', () => {
 });
 
 describe('first-time hints', () => {
-  const calm: Moment = { inCar: false, nearCar: false, walked: 0, driven: 0, radio: false, talkable: false, liftable: false, mission: 0, busy: true, stars: 0 };
+  const calm: Moment = { inCar: false, nearCar: false, walked: 0, driven: 0, radio: false, talkable: false, liftable: false, mission: 0, busy: true, stars: 0, atDoor: false, stories: false };
   const run = (coach: Coach, m: Moment, seen: string[], seconds: number) => { let last = null; for (let t = 0; t < seconds; t += 0.1) last = coach.update(0.1, m, seen, (id) => seen.push(id)); return last; };
   test('starts with walking and moves on once he has walked', () => {
     const coach = new Coach(), seen: string[] = []; expect(run(coach, calm, seen, 2)?.id).toBe('walk');

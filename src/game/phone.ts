@@ -29,7 +29,7 @@ export class Phone {
   constructor(private readonly g: Game) {
     this.finder.hidden = true;
     this.view = new PhoneView({
-      state: () => g.state, contacts: CONTACTS, messages: () => inbox(g.state), picture: (p: Post) => this.pictures.get(p.id),
+      state: () => g.state, contacts: CONTACTS, messages: () => [...g.stories.messages(), ...inbox(g.state)], picture: (p: Post) => this.pictures.get(p.id),
       destinations: () => (Object.keys(PLACE_NAMES) as PlaceId[]).map((id) => ({ id, name: PLACE_NAMES[id], far: dist(...g.world.places[id], g.player.x, g.player.z) })).sort((a, b) => a.far - b.far),
       guide: (id) => this.guide(id as PlaceId), openMap: () => g.openMap(), call: (c) => { void this.call(c); }, reply: (m) => { if (m.action) this.apply(m.action.effect, m.action.who); }, shoot: () => this.aim(true),
     });
@@ -72,6 +72,8 @@ export class Phone {
   private apply(effect: CallEffect, who?: string) {
     const { g } = this; if (effect && OUTSIDE.includes(effect) && !g.runner.mission && !g.jobs.busy) g.indoors.reset();
     if (effect === 'outing' && who) { if (g.runner.mission || g.jobs.busy) g.hud.toast('مشغول', 'خلّص اللي في يدك أول'); else g.outing.accept(who); }
+    if (effect === 'tale' && who) g.stories.start(who);
+    if (effect === 'drop') g.stories.drop();
     if (effect === 'car') this.fetchCar();
     if (effect === 'loan') { g.update((s) => ({ ...applyReward(s, { money: LOAN }), debt: LOAN })); g.audio.fanfare(); }
     if (effect === 'job') { if (g.runner.mission || g.jobs.busy) g.hud.toast('مشغول', 'خلّص اللي في يدك أول'); else g.activities.startDelivery(); }

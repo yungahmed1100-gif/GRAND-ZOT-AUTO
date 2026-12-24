@@ -13,7 +13,7 @@ export class Dialog {
   open = false;
   constructor(private readonly onBlip: () => void) { this.root.hidden = true; }
 
-  async talk(lines: readonly Line[]) { for (const [who, text] of lines) await this.line(NAMES[who], text, who === 'haidozo'); }
+  async talk(lines: readonly Line[], onLine?: (l: Line) => void) { for (const l of lines) { const [who, text] = l; onLine?.(l); await this.line(NAMES[who], text, who === 'haidozo'); } }
 
   line(name: string, text: string, self = false) {
     return new Promise<void>((resolve) => {

@@ -45,6 +45,7 @@ export type Candidate = { car: Car; from: 'own' | 'left' | 'prize' | 'traffic' }
 /** Shorter hops are not worth talking about. */
 const REAL_JUMP = 5;
 /** Everything about being behind a wheel: which car, how it grips, and what it leaves behind. */
+const SORE = 240;
 export class Driving {
   /** The car Haidozo drives now or drove last. */
   ride: Car;
@@ -140,7 +141,7 @@ export class Driving {
     const { g } = this, s = this.ride.state, [x, z] = g.world.free(s.x - Math.sin(s.heading) * 0.7, s.z - Math.cos(s.heading) * 0.7);
     this.ride.state = { ...s, vx: 0, vz: 0 }; g.inCar = false; g.player.teleport(x, z, s.heading); g.player.body.root.visible = true; g.player.place(0);
     void g.tumbles.fall(g.player.body, new THREE.Vector3(before.vx * 0.55, 2.2 + Math.hypot(before.vx, before.vz) * 0.1, before.vz * 0.55), 5);
-    g.audio.fail(); g.hud.toast('طحت من الدباب', FALLS[Math.floor(Math.random() * FALLS.length)], 'bad'); g.phone.film('crash');
+    g.player.sore = SORE; g.audio.fail(); g.hud.toast('طحت من الدباب', `${FALLS[Math.floor(Math.random() * FALLS.length)]} د. بدرية عند عيادة الجامعة.`, 'bad'); g.phone.film('crash');
   }
 
   simulate(dt: number, throttle: number, side: number): void {

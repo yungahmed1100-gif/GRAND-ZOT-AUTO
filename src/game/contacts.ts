@@ -4,7 +4,7 @@ import { MISSIONS } from './missions';
 import { waiting } from './crushes';
 import { nextPhoto } from './photoContest';
 
-export type CallEffect = 'car' | 'loan' | 'job' | 'mission' | 'tow' | 'taxi' | 'photo' | 'haulKarak' | 'haulWater' | 'outing' | null;
+export type CallEffect = 'car' | 'loan' | 'job' | 'mission' | 'tow' | 'taxi' | 'photo' | 'haulKarak' | 'haulWater' | 'outing' | 'tale' | 'drop' | null;
 export interface Contact { id: SpeakerId; job: string; offer: string; effect: CallEffect; answers: readonly string[] }
 export const LOAN = 2;
 

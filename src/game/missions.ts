@@ -1,14 +1,18 @@
-import type { HomieId, SpeakerId } from './cast';
+import type { SpeakerId } from './cast';
 import type { VehicleKind } from '../entities/carModel';
 import type { RoomId } from '../world/rooms';
+import type { Gesture } from '../entities/character';
 import type { Reward } from './state';
 
 export type PlaceId = 'home' | 'lecture' | 'gate' | 'karak' | 'fuel' | 'castle' | 'falaj' | 'mud' | 'bus' | 'council' | 'mountain' | 'pitch';
-export type Line = readonly [SpeakerId, string];
+/** Who says what, and a gesture that goes with it. */
+export type Line = readonly [SpeakerId, string, Gesture?];
+/** Only for somebody who made this choice earlier in the same story. */
+interface Branch { when?: string }
 export interface Question { q: string; options: string[]; answer: number }
-export type Step =
+export type Step = Branch & (
   | { type: 'say'; lines: Line[] }
-  | { type: 'goto'; place: PlaceId; text: string; limit?: number; needsCar?: boolean; careful?: string }
+  | { type: 'goto'; place: PlaceId; text: string; limit?: number; needsCar?: boolean; careful?: string; /** Who waits there. */ meet?: readonly SpeakerId[] }
   | { type: 'tour'; places: PlaceId[]; text: string }
   | { type: 'drift'; points: number; text: string }
   | { type: 'chase'; stars: number; text: string }
@@ -24,11 +28,13 @@ export type Step =
   /** Knock over this many loose things. */
   | { type: 'topple'; count: number; text: string }
   /** Pass every place in order before the rival reaches the last one. */
-  | { type: 'race'; places: PlaceId[]; pace: number; text: string }
+  | { type: 'race'; places: PlaceId[]; pace: number; text: string; rival?: 'wadha' }
   /** Walk into a room. */
-  | { type: 'enter'; room: RoomId; text: string }
-  | { type: 'quiz'; pass: number; questions: Question[] };
-export interface Mission { id: string; title: string; from: SpeakerId; brief: string; startHour?: number; passengers?: HomieId[]; steps: Step[]; reward: Reward; ending?: boolean }
+  | { type: 'enter'; room: RoomId; text: string; meet?: readonly SpeakerId[] }
+  /** A decision that the rest of the story remembers. */
+  | { type: 'choose'; who: SpeakerId; text: string; options: readonly { id: string; label: string; /** Rials it costs to choose this. */ cost?: number }[] }
+  | { type: 'quiz'; pass: number; questions: Question[] });
+export interface Mission { /** Passengers get in only at this place. */ pickup?: PlaceId; id: string; title: string; from: SpeakerId; brief: string; startHour?: number; passengers?: SpeakerId[]; steps: Step[]; reward: Reward; ending?: boolean }
 
 export const MISSIONS: Mission[] = [
   { id: 'wake-up', title: 'قوم يا حيدوزو!', from: 'tannah', brief: 'المحاضرة الساعة ٨ والدكتور صارم ما يرحم.', startHour: 7.5, reward: { money: 3, gpa: 0.1, rep: 3 }, steps: [

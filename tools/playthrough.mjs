@@ -69,18 +69,23 @@ async function play({ id, maxSeconds }) {
 
   // Side jobs: two deliveries and Mazen's races.
   const { TRACKS } = await import('/src/game/jobs.ts');
+  const tale = id.startsWith('tale:') ? id.split(':') : null, answer = Number(tale?.[2] ?? 0);
   const job = id.startsWith('job:') ? id.slice(4) : null, track = TRACKS.find((t) => t.id === job), mark = track ? `race:${job}` : `haul:${job}`;
   const gates = [];
   g.state = job ? { ...g.state, mission: MISSIONS.length, hour: 10, money: 50, garage: [], upgrades: { engine: 0, tyres: 0, brakes: 0, ...(job === 'key' && { engine: 2, tyres: 2, brakes: 2 }) }, visited: g.state.visited.filter((v) => v !== mark) } : { ...g.state, mission: index };
-  g.goHome(); g.inCar = true; g.player.body.root.visible = false;
-  if (!job) void g.startMission();
+  if (tale) {
+    const { taleOf } = await import('/src/game/tales/index.ts'), t = taleOf(tale[1]), part = t.chapters.findIndex((c) => c.id === tale[1]), before = t.chapters.slice(0, part).flatMap((c) => c.steps).filter((s) => s.type === 'choose').map((s) => s.options[answer].id);
+    g.state = { ...g.state, mission: MISSIONS.length, money: 1, hour: 6, tales: { [t.id]: { part, choices: before, at: -99 } } };
+  }
+  g.stories.releaseAll(); g.goHome(); g.inCar = true; g.player.body.root.visible = false;
+  if (tale) g.stories.start(tale[1]); else if (!job) void g.startMission();
   else if (track) { const r = g.world.graph.snap(...g.world.places.fuel); g.car.state = { ...g.car.state, x: r.x, z: r.z, heading: r.heading }; [g.player.x, g.player.z] = [r.x, r.z]; g.jobs.track = track; g.startRace(track.places, track.pace); } else { g.jobs.drop(); g.stopRace(); g.jobs.startHaul(job); }
   const t0 = performance.now();
   for (let i = 0; clock < maxSeconds && !outcome; i++) {
     const s = g.runner.step;
     if (g.dialog.open) {
-      const next = document.querySelector('.dialog-layer .next'), q = s?.type === 'quiz' && s.questions.find((k) => document.querySelector('.dialog-layer p')?.textContent === k.q);
-      if (next) next.click(); else document.querySelectorAll('.dialog-layer .choice')[q ? q.answer : 0]?.click();
+      const next = document.querySelector('.dialog-layer .next'), q = s?.type === 'quiz' && s.questions.find((k) => document.querySelector('.dialog-layer p')?.textContent === k.q), pick = s?.type === 'choose' ? answer : q ? q.answer : 0;
+      if (next) next.click(); else document.querySelectorAll('.dialog-layer .choice')[pick]?.click();
       await null; await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
       continue;
     }
@@ -95,7 +100,11 @@ async function play({ id, maxSeconds }) {
         // It cannot see pumps and walls, so it starts from the road in front.
         if (g.ride !== g.car) { const c = g.ride.state, q = g.world.graph.snap(c.x, c.z); g.ride.state = { ...c, x: q.x, z: q.z, heading: q.heading, vx: 0, vz: 0 }; } } else if (!g.inCar) { press(); if (g.player.lift <= 0) g.driving.toggle(); } else if (h && dist(t.x - g.player.x, t.z - g.player.z) < 11) press(g.ride.speed > 2 ? 'KeyS' : ''); else driveTo(t.x, t.z, !g.race);
     }
-    if (s?.type === 'goto' || s?.type === 'tour') { const [t] = g.runner.targets.map((p) => g.world.places[p]).sort((a, b) => dist(a[0] - g.player.x, a[1] - g.player.z) - dist(b[0] - g.player.x, b[1] - g.player.z)); driveTo(...t); }
+    if (g.indoors.moving) press();
+    else if (s && s.type !== 'enter' && g.indoors.room) { press(); g.indoors.leave(); }
+    else if (s?.type === 'enter') { if (g.inCar) { press('KeyS'); if (g.ride.speed < 1) g.driving.leave(); } else { press(); const { outside } = g.world.rooms[s.room]; g.player.teleport(outside.x, outside.z, outside.heading); g.indoors.enter(s.room); } }
+    else if (tale && !g.inCar) { press(); g.player.teleport(...g.world.free(g.car.state.x + 1.6, g.car.state.z)); if (g.player.lift <= 0) g.driving.toggle(); }
+    else if (s?.type === 'goto' || s?.type === 'tour') { const [t] = g.runner.targets.map((p) => g.world.places[p]).sort((a, b) => dist(a[0] - g.player.x, a[1] - g.player.z) - dist(b[0] - g.player.x, b[1] - g.player.z)); driveTo(...t); }
     else if (s?.type === 'film') { const t = g.world.places[s.place]; driveTo(...t); if (dist(t[0] - g.player.x, t[1] - g.player.z) < 25 && g.car.speed < 4) { g.phone.aim(true); g.phone.shoot(); g.phone.aim(false); } }
     else if (s?.type === 'race') { const t = g.race?.target; if (t) driveTo(...t, false); }
     else if (s?.type === 'borrow') { const [t] = g.targets(); if (t) { if (g.inCar) { press('KeyS'); if (g.ride.speed < 1) g.driving.leave(); } else { g.player.teleport(...g.world.free(t.x + 1.6, t.z)); g.driving.toggle(); } } }
@@ -115,8 +124,8 @@ async function play({ id, maxSeconds }) {
 let failed = 0;
 const tries = new Map();
 try {
-  const first = await openGame(), all = await first.page.evaluate(async () => [...(await import('/src/game/missions.ts')).MISSIONS.map((m) => m.id), 'job:karak', 'job:water', 'job:campus', 'job:old', 'job:jebel', 'job:key']);
-  const queue = Array.from({ length: REPEAT }, () => all.filter((id) => !only.length || only.includes(id))).flat();
+  const first = await openGame(), all = await first.page.evaluate(async () => [...(await import('/src/game/missions.ts')).MISSIONS.map((m) => m.id), 'job:karak', 'job:water', 'job:campus', 'job:old', 'job:jebel', 'job:key', ...(await import('/src/game/tales/index.ts')).TALES.flatMap((t) => t.chapters.flatMap((c) => [`tale:${c.id}:0`, `tale:${c.id}:1`]))]);
+  const queue = Array.from({ length: REPEAT }, () => all.filter((id) => !only.length || only.some((o) => o === id || (o === 'tales' && id.startsWith('tale:')) || id.startsWith(`tale:${o}`)))).flat();
   await Promise.all(Array.from({ length: Math.min(WORKERS, queue.length) }, async (_, i) => {
     const { page, errors } = i ? await openGame() : first;
     for (let id = queue.shift(); id; id = queue.shift()) {

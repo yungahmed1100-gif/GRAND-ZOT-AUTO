@@ -4,24 +4,27 @@ import { Character, WOMEN_FACES, type Look } from '../entities/character';
 import type { GameWorld } from '../world/createWorld';
 import { HOMIES, LOOKS, type HomieId } from './cast';
 import { CRUSHES } from './rizz';
+import { TOWNSWOMEN } from './townswomen';
 import { HABITS, HAUNTS, UNIFORMS, whereabouts, type Habit, type Haunt, type Role } from './routines';
 import type { Seat } from '../world/instances';
 
 /** A place somebody takes in a room: standing, on a chair, or lying at this height. */
 export interface Hosted { x: number; z: number; heading: number; seat?: Seat; lie?: number }
-export interface Npc { /** Inside a room at the moment. */ hosted?: Hosted; /** Taken over by a fight. */ busy?: boolean; walking?: number; role?: Role; habit?: Habit | null; /** The chair he sits on. */ seat?: Seat; /** Who he talks to. */ mate?: Npc; /** Stays where he is: seated, or in the middle of a talk. */ still?: boolean; /** Time saved up while he is too far away to animate smoothly. */ owed?: number; /** Where this person is now; null is at home. */ haunt?: Haunt | null; /** Running after something. */ chase?: { x: number; z: number; speed: number }; /** Seconds left of staring at a noise. */ startled?: number; id: string; body: Character; x: number; z: number; heading: number; rest: number; wander?: { x: number; z: number; radius: number; tx: number; tz: number; wait: number }; dodge?: { dx: number; dz: number; left: number } }
+export interface Npc { /** Decides what she is called and what she says. */ woman?: boolean; /** Inside a room at the moment. */ hosted?: Hosted; /** Taken over by a fight. */ busy?: boolean; walking?: number; role?: Role; habit?: Habit | null; /** The chair he sits on. */ seat?: Seat; /** Who he talks to. */ mate?: Npc; /** Stays where he is: seated, or in the middle of a talk. */ still?: boolean; /** Time saved up while he is too far away to animate smoothly. */ owed?: number; /** Where this person is now; null is at home. */ haunt?: Haunt | null; /** Running after something. */ chase?: { x: number; z: number; speed: number }; /** Seconds left of staring at a noise. */ startled?: number; id: string; body: Character; x: number; z: number; heading: number; rest: number; wander?: { x: number; z: number; radius: number; tx: number; tz: number; wait: number }; dodge?: { dx: number; dz: number; left: number } }
 export interface Mover { x: number; z: number; vx: number; vz: number; /** Metres longer and wider on each side than a car. */ long?: number; wide?: number }
 const DODGE_SPEED = 5.2, DODGE_TIME = 0.55, LOOK_AHEAD = 1.3, CLEARANCE = 1.75, STRANGERS = 4;
 /** Who the crowd is made of; the first 18 study at the university. */
-const ROLES: readonly (readonly [Role, number])[] = [['student', 11], ['player', 7], ['regular', 6], ['elder', 2], ['worker', 4], ['courier', 2], ['gardener', 2], ['tourist', 4], ['shopper', 4], ['racer', 5]];
+const ROLES: readonly (readonly [Role, number])[] = [['student', 11], ['player', 7], ['regular', 6], ['elder', 2], ['worker', 4], ['courier', 2], ['gardener', 2], ['tourist', 4], ['shopper', 4], ['racer', 5], ['neighbour', 7], ['staff', 5]];
 const CROWD = ROLES.flatMap(([role, n]) => Array.from({ length: n }, (_, k) => ({ role, k }))), STARE = 2.6;
 /** Roles in which women take part as well. */
-const MIXED: readonly Role[] = ['student', 'regular', 'tourist', 'shopper'];
+const MIXED: readonly Role[] = ['student', 'regular', 'tourist', 'shopper', 'neighbour', 'staff'];
+/** How many in a role are women, where it is not the usual share. */
+const WOMEN: Partial<Record<Role, number>> = { neighbour: 0.8, staff: 0.62 };
 const FACES = ['haidozo', 'young', 'stern', 'slim', 'calm', 'office', 'sporty', 'courier', 'gardener', 'broad', 'sharp', 'uncle', 'soft'] as const, FAR = 38, SHADE = 45, HIPS = 0.5, FAR_STEP = 0.045, APART = 1.05;
 const TUNICS = ['#6f7a4a', '#4a5f7a', '#7a4a55', '#8a6a4a', '#3f6a62', '#6a5a7a'];
 /** What a woman in the crowd wears: mostly the abaya, on campus and at the shops also a tunic, a cardigan or an office suit. */
-function dress(role: Role, luck: number): Pick<Look, 'outfit' | 'robe'> { const robe = TUNICS[Math.floor(luck * 97) % TUNICS.length]; return luck < 0.5 ? { outfit: 'abaya', robe: '#1a181d' } : luck < 0.78 ? { outfit: 'tunic', robe } : luck < 0.92 || role === 'tourist' ? { outfit: 'cardigan', robe } : { outfit: 'suit', robe }; }
-const WALK = 1.25, SEEN = 95, TALKING = 5;
+function dress(role: Role, luck: number): Pick<Look, 'outfit' | 'robe'> { const robe = TUNICS[Math.floor(luck * 97) % TUNICS.length]; return luck < 0.5 ? { outfit: 'abaya', robe: '#1a181d' } : luck < 0.78 ? { outfit: 'tunic', robe } : (luck < 0.92 || role === 'tourist') && role !== 'staff' ? { outfit: 'cardigan', robe } : { outfit: 'suit', robe }; }
+const WALK = 1.25, SEEN = 95, TALKING = 5, EARSHOT = 8;
 const ROBES = ['#ffffff', '#f3efe5', '#dfe5ea', '#d9cdb9', '#c9d2c0'], ACCENTS = ['#8c1c2f', '#1f5f8b', '#3a7d44', '#6a2c91', '#a5552a', '#2f4858'], SKINS = ['#b98260', '#a9714f', '#c4936f', '#8f5f43'];
 
 /** Everyone you can meet: the homies, staff, crushes and the campus crowd. */
@@ -40,14 +43,16 @@ export class People {
     this.add('mechanic', LOOKS.mechanic, ...sites.fuel.toWorld(-3, -5.6), sites.fuel.yaw);
     this.add('racer', LOOKS.racer, ...free(places.fuel[0] + 5, places.fuel[1] + 5), 2);
     this.add('prof', LOOKS.prof, ...free(places.lecture[0] - 6, places.lecture[1] + 3), Math.PI / 2);
+    this.add('wadha', LOOKS.wadha, ...free(-225, -345), 1.2); this.add('uncle', LOOKS.uncle, ...free(places.mud[0] + 7, places.mud[1] + 5), Math.PI);
     for (const c of CRUSHES) this.add(c.id, c.look, ...free(...c.near), Math.random() * 6).habit = c.habit;
+    for (const t of TOWNSWOMEN) this.add(t.id, t.look, ...free(...t.near), Math.random() * 6).habit = t.habit;
     const rnd = createRng(404), pick = <T>(list: readonly T[]) => list[Math.floor(rnd() * list.length)];
     CROWD.forEach(({ role, k }, i) => {
-      const haunt = whereabouts(role, 10), woman = rnd() < 0.42 && MIXED.includes(role), uniforms = UNIFORMS[role], whole = role === 'tourist' ? 'tourist' as const : uniforms?.[k];
+      const haunt = whereabouts(role, 10), woman = rnd() < (WOMEN[role] ?? 0.42) && MIXED.includes(role), uniforms = UNIFORMS[role], whole = role === 'tourist' ? 'tourist' as const : uniforms?.[k];
       const shared = { skin: pick(SKINS), accent: pick(ACCENTS), height: 0.96 + rnd() * 0.08 }, local = { face: pick(FACES), headgear: rnd() < 0.7 ? 'kumma' as const : 'massar' as const, robe: pick(ROBES), width: 0.86 + rnd() * 0.45, glasses: rnd() < 0.2 };
       const look: Look = woman ? { ...shared, headgear: 'hijab', face: WOMEN_FACES[i % WOMEN_FACES.length], ...dress(role, rnd()), width: 0.86 + rnd() * 0.1, height: 0.92 + rnd() * 0.05 } : whole ? { ...shared, headgear: 'none', whole, robe: '#ffffff', skin: whole === 'tourist' ? '#d9a27e' : shared.skin } : { ...shared, ...local, ...(role === 'elder' ? { face: 'old' as const, beard: 'grey' as const } : {}) };
       const n = this.add(`crowd${i}`, look, 0, 0, rnd() * 6), habit = HABITS[role][k % HABITS[role].length];
-      Object.assign(n, { role, habit, haunt, mate: habit === 'talk' && k > 0 && !this.npcs.get(`crowd${i - 1}`)?.mate && HABITS[role][(k - 1) % HABITS[role].length] === 'talk' ? this.npcs.get(`crowd${i - 1}`) : undefined });
+      Object.assign(n, { role, woman, habit, haunt, mate: habit === 'talk' && k > 0 && !this.npcs.get(`crowd${i - 1}`)?.mate && HABITS[role][(k - 1) % HABITS[role].length] === 'talk' ? this.npcs.get(`crowd${i - 1}`) : undefined });
       if (n.mate) n.mate.mate = n;
       this.settle(n, haunt ?? 'campus', this.spotIn(haunt ?? 'campus', rnd));
     });
@@ -119,7 +124,7 @@ export class People {
     return true;
   }
   /** Brings somebody to a place, facing a point. */
-  bring(id: string, x: number, z: number, heading: number) { const n = this.npcs.get(id)!; let reach = 0; [n.x, n.z] = this.offRoad(() => { const a = Math.random() * 6.3, r = reach++; return this.world.free(x + Math.cos(a) * r, z + Math.sin(a) * r); }); n.heading = n.rest = heading; }
+  bring(id: string, x: number, z: number, heading: number) { const n = this.npcs.get(id)!; n.hosted = undefined; this.leaveSeat(n); n.body.root.rotation.x = 0; let reach = 0; [n.x, n.z] = this.offRoad(() => { const a = Math.random() * 6.3, r = reach++; return this.world.free(x + Math.cos(a) * r, z + Math.sin(a) * r); }); n.heading = n.rest = heading; }
   /** Back to where this person usually is. */
   release(id: string) { const n = this.npcs.get(id)!, [x, z, h] = this.homes.get(id)!; Object.assign(n, { x, z, heading: h, rest: h }); }
   send(id: HomieId, x: number, z: number) { const n = this.npcs.get(id)!; [n.x, n.z] = this.world.free(x, z); }
@@ -136,6 +141,15 @@ export class People {
       if (!n.hosted) continue; n.hosted = undefined; this.leaveSeat(n); n.body.root.rotation.x = 0;
       if (!n.role) { const [x, z, h] = this.homes.get(n.id)!; Object.assign(n, { x, z, heading: h, rest: h }); continue; }
       const next = whereabouts(n.role, hour); if (next) this.settle(n, next, this.spotIn(next)); else n.haunt = null;
+    }
+  }
+  /** Lets those close by breathe, turn and gesture while a conversation holds the game. */
+  talking(dt: number, player: { x: number; z: number }, himself: Character | null): void {
+    himself?.animate(0, dt);
+    for (const n of this.npcs.values()) {
+      if (!n.body.root.visible || n.busy || dist(n.x, n.z, player.x, player.z) > EARSHOT) continue;
+      if (!n.seat && !n.hosted?.lie) { n.heading += wrapAngle(Math.atan2(player.x - n.x, player.z - n.z) - n.heading) * damp(4, dt); n.body.root.rotation.y = n.heading; n.body.pose = 'talk'; }
+      n.body.animate(0, dt);
     }
   }
   sendHome() { for (const id of HOMIES) { const n = this.npcs.get(id)!, [x, z, h] = this.homes.get(id)!; Object.assign(n, { x, z, heading: h }); n.body.root.visible = true; } }

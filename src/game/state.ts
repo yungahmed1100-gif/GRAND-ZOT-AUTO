@@ -1,5 +1,6 @@
 import type { CarSpec } from '../entities/carPhysics';
 import { clamp } from '../core/math';
+import type { TaleId, TaleProgress } from './tales';
 import { resumeAt, STORY } from './missions';
 
 export type UpgradeId = 'engine' | 'tyres' | 'brakes';
@@ -11,7 +12,7 @@ export interface GameState {
   version: 1; money: number; gpa: number; attendance: number; rep: number; day: number; hour: number; /** An index into MISSIONS, valid for this `story`. */ mission: number; story?: number;
   upgrades: Record<UpgradeId, number>; rims: string; paint: string; stats: Stats;
   visited: string[]; cafes: string[]; dallahs: number[]; achievements: string[]; attended: string[]; talkedTo: string[];
-  posts: Post[]; followers: number; ledger: Entry[]; /** Owed to Abu Farah. */ debt: number; /** Bought for the hostel. */ hostel: string[]; /** Kinds of car won for good. */ garage: string[];
+  posts: Post[]; followers: number; ledger: Entry[]; /** Owed to Abu Farah. */ debt: number; /** Bought for the hostel. */ hostel: string[]; /** Kinds of car won for good. */ garage: string[]; /** Personal stories. */ tales: Partial<Record<TaleId, TaleProgress>>;
 }
 export const MAX_LEVEL = 3;
 export const UPGRADE_COST = [12, 28, 55] as const;
@@ -21,7 +22,7 @@ export const newGame = (): GameState => ({
   version: 1, money: 5, gpa: 2, attendance: 80, rep: 10, day: 1, hour: 7.4, mission: 0, story: STORY,
   upgrades: { engine: 0, tyres: 0, brakes: 0 }, rims: '#8f9499', paint: OWN_PAINT,
   stats: { driven: 0, topKmh: 0, bestDrift: 0, deliveries: 0, onTime: 0, late: 0, numbers: 0, roasts: 0, fines: 0, escapes: 0, borrowed: 0, props: 0, fights: 0, photos: 0, fares: 0, shootouts: 0, bestJump: 0, farthestThrow: 0 },
-  visited: [], cafes: [], dallahs: [], achievements: [], attended: [], talkedTo: [], posts: [], followers: 37, ledger: [], debt: 0, hostel: [], garage: [],
+  visited: [], cafes: [], dallahs: [], achievements: [], attended: [], talkedTo: [], posts: [], followers: 37, ledger: [], debt: 0, hostel: [], garage: [], tales: {},
 });
 
 export interface Reward { money?: number; gpa?: number; rep?: number; attendance?: number }

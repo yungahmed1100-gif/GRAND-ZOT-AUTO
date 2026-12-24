@@ -1,5 +1,5 @@
 /** What the hints need to know about this moment. */
-export interface Moment { inCar: boolean; nearCar: boolean; walked: number; driven: number; radio: boolean; talkable: boolean; liftable: boolean; mission: number; busy: boolean; stars: number }
+export interface Moment { inCar: boolean; nearCar: boolean; walked: number; driven: number; radio: boolean; talkable: boolean; liftable: boolean; mission: number; busy: boolean; stars: number; /** Close to a door that opens. */ atDoor: boolean; /** Somebody has a story for him. */ stories: boolean }
 export interface Hint { id: string; when(m: Moment): boolean; /** Already doing it, so the hint can go. */ done(m: Moment): boolean; text(key: (k: string) => string, pad: boolean): string }
 
 const WALKED = 6, DRIVEN = 140, MUSIC_AFTER = 400;
@@ -12,6 +12,8 @@ export const HINTS: readonly Hint[] = [
   { id: 'radio', when: (m) => m.inCar && m.driven > MUSIC_AFTER, done: (m) => m.radio, text: (key) => `${key('R')} يبدّل الإذاعة. أحسن من صوت المكينة.` },
   { id: 'talk', when: (m) => !m.inCar && m.talkable && !m.busy, done: () => false, text: (key) => `الناس هنا تسولف. قرّب من أي واحد واضغط ${key('E')}.` },
   { id: 'phone', when: (m) => m.mission > 0 && !m.busy, done: () => false, text: (key) => `${key('P')} يطلّع الجوال: رسايل، شغل، كاميرا، وعبود يطلب أكل.` },
+  { id: 'door', when: (m) => !m.inCar && m.atDoor, done: () => false, text: (key) => `هذا الباب ينفتح. اضغط ${key('E')} وادخل، بدون ما تدق.` },
+  { id: 'story', when: (m) => m.stories && !m.busy, done: (m) => m.busy, text: (key) => `واحد من الشباب عنده سالفة. ${key('P')} وبعدين الرسايل، أو روح له.` },
   { id: 'lift', when: (m) => !m.inCar && m.liftable && m.mission > 0, done: () => false, text: (key) => `تقدر تشيل الأغراض وترميها بـ ${key('G')}. لا تعلّم حد.` },
 ];
 const SHOWN = 9, REST = 1.5;
