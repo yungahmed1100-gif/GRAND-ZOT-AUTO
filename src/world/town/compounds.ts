@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createRng } from '../../core/math';
-import type { CollisionWorld } from '../collision';
+import type { CollisionWorld, Solid } from '../collision';
 import type { HeightField } from '../heightField';
 import type { Plot } from '../mapData';
 import { CAR_GATE, DOOR_GATE, gateSpots, toWorld } from '../plots';
@@ -12,7 +12,8 @@ const THICK = 0.2, SECTION = 4.2, SUNK = 0.9;
 export const GATE_COLORS = ['#5a3323', '#2f6b4a', '#7d1620', '#d9d5cb', '#3c3f44', '#6b4a2a'];
 const BLOCK = ['#8f8b84', '#d39a8d', '#9a958c'].map((c) => new THREE.Color(c)), GREEN = new THREE.Color('#1d5b43');
 
-export interface Gates { car: { m: THREE.Matrix4; color: number }[]; door: { m: THREE.Matrix4; color: number }[] }
+/** The car gate has its own solid, so it can open for a car that leaves. */
+export interface Gates { car: { m: THREE.Matrix4; color: number; solid: Solid }[]; door: { m: THREE.Matrix4; color: number }[] }
 export type WallKind = 'plaster' | 'block';
 export const wallKind = (p: Plot): WallKind => ((p.s * 53) % 1 < 0.2 ? 'block' : 'plaster');
 
@@ -36,12 +37,13 @@ export function buildCompound(p: Plot, field: HeightField, world: CollisionWorld
   const cuts = [[carX - CAR_GATE / 2, carX + CAR_GATE / 2], [doorX - DOOR_GATE / 2, doorX + DOOR_GATE / 2]].sort((a, b) => a[0] - b[0]);
   let from = -w / 2;
   for (const [a, b] of [...cuts, [w / 2, w / 2]]) { run((from + a) / 2, d / 2, a - from, true); from = b; }
-  for (const [x, wide, list] of [[carX, CAR_GATE, gates.car], [doorX, DOOR_GATE, gates.door]] as const) {
+  const top = heightAt(0, 0) + high, front = (a: number, b: number) => world.addBox(...toWorld(p, (a + b) / 2, d / 2), b - a, 0.34, p.a, top);
+  for (const [x, wide] of [[carX, CAR_GATE], [doorX, DOOR_GATE]] as const) {
     const y = heightAt(x, d / 2);
-    list.push({ m: placed(p, x, d / 2, y), color: tone });
+    const m = placed(p, x, d / 2, y); if (wide === CAR_GATE) gates.car.push({ m, color: tone, solid: front(x - wide / 2, x + wide / 2) }); else gates.door.push({ m, color: tone });
     for (const s of [-1, 1]) walls.box(p, x + s * (wide / 2 + 0.2), d / 2, 0.42, 0.46, y - SUNK, y + high + 0.5, post);
     if (wide === DOOR_GATE && rnd() < 0.4) walls.box(p, x, d / 2, wide + 1.2, 1.1, y + high + 0.5, y + high + 0.66, post, { under: true });
   }
-  const top = heightAt(0, 0) + high;
-  for (const [x, z, sw, sd] of [[0, d / 2, p.w, 0.34], [0, -d / 2, p.w, 0.34], [w / 2, 0, 0.34, p.d], [-w / 2, 0, 0.34, p.d]]) world.addBox(...toWorld(p, x, z), sw, sd, p.a, top);
+  front(-p.w / 2, carX - CAR_GATE / 2); front(carX + CAR_GATE / 2, p.w / 2);
+  for (const [x, z, sw, sd] of [[0, -d / 2, p.w, 0.34], [w / 2, 0, 0.34, p.d], [-w / 2, 0, 0.34, p.d]]) world.addBox(...toWorld(p, x, z), sw, sd, p.a, top);
 }

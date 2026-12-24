@@ -1,10 +1,13 @@
+import type { VehicleKind } from '../entities/carModel';
 import type { Mission, PlaceId, Step } from './missions';
 
-export type FailReason = 'timeout' | 'damage' | 'busted' | 'quiz';
-export const FAIL_TEXT: Record<FailReason, string> = { timeout: 'خلص الوقت!', damage: 'خربت كل شي!', busted: 'مسكتك الشرطة!', quiz: 'رسبت... راجع وارجع.' };
-export interface World { x: number; z: number; inCar: boolean; speed: number; money: number; stars: number; at(place: PlaceId): readonly [number, number] }
+export type FailReason = 'timeout' | 'damage' | 'busted' | 'quiz' | 'beaten' | 'outrun';
+export const FAIL_TEXT: Record<FailReason, string> = { timeout: 'خلص الوقت!', damage: 'خربت كل شي!', busted: 'مسكتك الشرطة!', quiz: 'رسبت... راجع وارجع.', beaten: 'الأرض باردة، صح؟', outrun: 'سبقك، وهرّن لك بعد.' };
+export interface World { x: number; z: number; inCar: boolean; speed: number; money: number; stars: number; /** What he is driving. */ kind?: VehicleKind | null; at(place: PlaceId): readonly [number, number] }
 export interface RunnerEvents { onStep(step: Step): void; onComplete(m: Mission): void; onFail(m: Mission, reason: FailReason): void; onVisit(place: PlaceId): void }
-const ARRIVE_CAR = 9, ARRIVE_FOOT = 5, MAX_DAMAGE = 100, DAMAGE_PER_IMPACT = 3.5, HARMLESS_IMPACT = 2;
+/** Things that happen elsewhere in the game and may finish a step. */
+export type Happening = { type: 'fight'; rowdy: string; won: boolean } | { type: 'photo' } | { type: 'race'; won: boolean };
+const ARRIVE_CAR = 9, ARRIVE_FOOT = 5, MAX_DAMAGE = 100, DAMAGE_PER_IMPACT = 3.5, HARMLESS_IMPACT = 2, IN_FRAME = 60;
 
 /** Walks through a mission's steps. Knows nothing about rendering or UI. */
 export class MissionRunner {
@@ -18,7 +21,7 @@ export class MissionRunner {
   constructor(private readonly events: RunnerEvents) {}
 
   get step(): Step | null { return this.mission?.steps[this.index] ?? null; }
-  get targets(): PlaceId[] { const s = this.step; return s?.type === 'goto' ? [s.place] : s?.type === 'tour' ? this.remaining : s?.type === 'earn' ? ['karak'] : []; }
+  get targets(): PlaceId[] { const s = this.step; return s?.type === 'goto' || s?.type === 'film' ? [s.place] : s?.type === 'tour' ? this.remaining : s?.type === 'earn' ? ['karak'] : []; }
 
   start(m: Mission) { this.mission = m; this.index = -1; this.damage = 0; this.advance(); }
   abort() { this.mission = null; this.timeLeft = null; }
@@ -41,6 +44,13 @@ export class MissionRunner {
     if (this.damage >= MAX_DAMAGE) this.fail('damage');
   }
 
+  happened(e: Happening, w: Pick<World, 'x' | 'z' | 'at'>): void {
+    const s = this.step;
+    if (e.type === 'fight' && s?.type === 'fight' && s.rowdy === e.rowdy) { if (e.won) this.advance(); else this.fail('beaten'); }
+    else if (e.type === 'race' && s?.type === 'race') { if (e.won) this.advance(); else this.fail('outrun'); }
+    else if (e.type === 'photo' && s?.type === 'film') { const [x, z] = w.at(s.place); if (Math.hypot(x - w.x, z - w.z) < IN_FRAME) { this.events.onVisit(s.place); this.advance(); } }
+  }
+
   update(dt: number, w: World) {
     const s = this.step;
     if (!s) return;
@@ -51,6 +61,7 @@ export class MissionRunner {
       const hit = this.remaining.find(reached);
       if (hit) { this.remaining = this.remaining.filter((p) => p !== hit); this.events.onVisit(hit); if (!this.remaining.length) this.advance(); }
     } else if (s.type === 'drift' && this.drift >= s.points) this.advance();
+    else if (s.type === 'borrow' && w.kind === s.kind) this.advance();
     else if (s.type === 'earn' && w.money >= s.money) this.advance();
     else if (s.type === 'chase') { if (w.stars > 0) this.chaseStarted = true; else if (this.chaseStarted) this.advance(); }
   }

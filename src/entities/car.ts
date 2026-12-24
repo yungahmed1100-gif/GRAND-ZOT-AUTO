@@ -5,7 +5,7 @@ import type { HeightField } from '../world/heightField';
 import { createVehicle, type CarStyle, type Vehicle, type VehicleKind } from './carModel';
 import { forwardSpeed, sideSpeed, slipAngle, stepCar, type CarInput, type CarSpec, type CarState } from './carPhysics';
 
-const PROBES = [1.35, 0, -1.35], RADIUS = 0.98, UP = new THREE.Vector3(0, 1, 0), DENT_SPEED = 4;
+const PROBES = [1.35, 0, -1.35], RADIUS = 0.98, UP = new THREE.Vector3(0, 1, 0), DENT_SPEED = 4, GRAVITY = 9.8, STEP = 0.4;
 
 /** A drivable car: physics state + collision + model placement on the terrain. */
 export class Car {
@@ -16,6 +16,14 @@ export class Car {
   /** 0 is new, 100 is a wreck that still drives, slowly. */
   damage = 0;
   dirt = 0;
+  /** Metres above the ground, on a ramp or in the air. */
+  lift = 0;
+  /** Metres of the jump that just ended, for one step. */
+  landed = 0;
+  /** Height of anything a car can drive up, above the ground. */
+  ramp: (x: number, z: number) => number = () => 0;
+  private rise = 0;
+  private flown = 0;
   private roll = 0;
   private pitch = 0;
   private lastForward = 0;
@@ -30,14 +38,25 @@ export class Car {
   get slip() { return slipAngle(this.state); }
 
   drive(input: CarInput, spec: CarSpec, dt: number) {
-    this.impact = 0;
-    this.state = stepCar(this.state, input, spec, dt, this.field.slope(this.state.x, this.state.z));
+    this.impact = 0; this.landed = 0;
+    if (this.airborne) this.state = { ...this.state, x: this.state.x + this.state.vx * dt, z: this.state.z + this.state.vz * dt }; else this.state = stepCar(this.state, input, spec, dt, this.field.slope(this.state.x, this.state.z));
+    this.climb(dt);
     if (!this.field.contains(this.state.x, this.state.z, 40)) this.bounce(0, 0, Math.sign(-this.state.x), Math.sign(-this.state.z), 1);
     const sin = Math.sin(this.state.heading), cos = Math.cos(this.state.heading);
     for (const o of PROBES) {
       const px = this.state.x + sin * o, pz = this.state.z + cos * o, c = this.world.resolve(px, pz, RADIUS);
       if (c.hit) this.bounce(c.x - px, c.z - pz, c.nx, c.nz, 0.25);
     }
+  }
+  get airborne(): boolean { return this.lift > this.ramp(this.state.x, this.state.z) + 0.02; }
+  /** Follows a ramp up, flies off its end, and falls. The high end is a wall for whoever comes from behind. */
+  private climb(dt: number) {
+    const { x, z, vx, vz } = this.state, floor = this.ramp(x, z);
+    if (floor - this.lift > STEP) { this.state = { ...this.state, x: x - vx * dt, z: z - vz * dt, vx: -vx * 0.25, vz: -vz * 0.25 }; this.impact = this.speed * 3; return; }
+    if (this.lift <= floor + 0.02) { this.rise = Math.max(0, (floor - this.lift) / dt); this.lift = floor; return; }
+    this.rise -= GRAVITY * dt; this.lift += this.rise * dt; this.flown += Math.hypot(vx, vz) * dt;
+    if (this.lift > floor) return;
+    this.lift = floor; this.rise = 0; this.landed = this.flown; this.flown = 0;
   }
   /** Moves the car out of an obstacle and removes velocity heading into it. */
   bounce(dx: number, dz: number, nx: number, nz: number, restitution: number) {
@@ -57,9 +76,9 @@ export class Car {
     this.lastForward = vf;
     this.up.lerp(new THREE.Vector3(-gx, 1, -gz).normalize(), damp(12, dt)).normalize();
     this.model.root.quaternion.setFromUnitVectors(UP, this.up).multiply(new THREE.Quaternion().setFromAxisAngle(UP, s.heading));
-    this.model.root.position.set(s.x, this.field.at(s.x, s.z) + 0.1, s.z);
+    this.model.root.position.set(s.x, this.field.at(s.x, s.z) + 0.1 + this.lift, s.z);
     this.roll += (clamp(s.steer * vf * 0.012 + sideSpeed(s) * 0.012, -0.08, 0.08) - this.roll) * damp(7, dt);
-    this.pitch += (clamp(-accel * 0.0045, -0.04, 0.05) - this.pitch) * damp(6, dt);
+    this.pitch += ((this.lift > 0.02 ? clamp(-Math.atan2(this.rise, Math.max(4, vf)), -0.4, 0.3) : clamp(-accel * 0.0045, -0.04, 0.05)) - this.pitch) * damp(6, dt);
     this.model.update({ speed: vf, steer: s.steer, dt, night, roll: this.roll, pitch: this.pitch, ...extra });
   }
 }

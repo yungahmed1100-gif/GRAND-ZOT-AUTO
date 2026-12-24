@@ -10,6 +10,8 @@ import { createPalms } from './palms';
 import { RoadGraph } from './roadGraph';
 import { RoadMask } from './roadMask';
 import { createScatter } from './scatter';
+import { createPitch } from './pitch';
+import { createRamps } from './ramps';
 import { freeze } from './still';
 import { createGroundPatches, createRoads, createTerrain } from './terrain';
 import { createPavements } from './town/streets';
@@ -21,7 +23,7 @@ const PLACE_HINTS: Record<Exclude<PlaceId, 'home' | 'mountain'>, readonly [numbe
 export function createWorld(map: MapData, scene: THREE.Scene) {
   const field = new HeightField(map.near), collision = new CollisionWorld(), graph = new RoadGraph(map.roads);
   const buildings = createBuildings(map.buildings, map.plots, field, collision), landmarks = createLandmarks(map, field, collision, graph), home = createHome(field, collision, graph), palms = createPalms(map.palms, field, collision), pavements = createPavements(map.kerbs, field);
-  const parts = [createTerrain(map), createRoads(map, field), createGroundPatches(map, field), buildings.group, landmarks.group, home.group, palms.group, pavements.group];
+  const parts = [createTerrain(map), createRoads(map, field), createGroundPatches(map, field), createPitch(field, collision), createRamps(field), buildings.group, landmarks.group, home.group, palms.group, pavements.group];
   const jebelRoad = map.roads.filter((r) => r.n?.includes('Jabal al Akhdar') || r.n?.includes('الجبل الأخضر')).flatMap((r) => r.p).sort((a, b) => a[1] - b[1])[0] ?? [-1100, -1700];
   const snapped = (x: number, z: number) => { const p = graph.snap(x, z); return [p.x, p.z] as const; };
   const hinted = Object.fromEntries(Object.entries(PLACE_HINTS).map(([id, [x, z]]) => [id, snapped(x, z)])) as Record<keyof typeof PLACE_HINTS, readonly [number, number]>;

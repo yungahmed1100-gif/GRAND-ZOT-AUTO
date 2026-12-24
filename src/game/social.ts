@@ -1,6 +1,6 @@
 import type { GameState, Post } from './state';
 
-export type Moment = 'drift' | 'escape' | 'busted' | 'fightWon' | 'fightLost' | 'borrowed' | 'crash' | 'mission' | 'photo';
+export type Moment = 'drift' | 'escape' | 'busted' | 'fightWon' | 'fightLost' | 'borrowed' | 'crash' | 'mission' | 'photo' | 'jump';
 interface Script { captions: readonly string[]; comments: readonly (readonly [who: string, text: string])[]; likes: readonly [number, number] }
 
 /** What the town says about whatever Haidozo just did. */
@@ -13,6 +13,7 @@ const SCRIPTS: Record<Moment, Script> = {
   borrowed: { likes: [90, 600], captions: ['استلفتها خمس دقايق بس', 'تجربة قيادة بدون موعد', 'المفتاح كان يناديني'], comments: [['راعي السيارة', 'رجعها يا ولد!'], ['طناح', 'فيها مكيف؟'], ['الأسطى', 'هذي السيارة مالت خالي']] },
   crash: { likes: [200, 1100], captions: ['الجدار هو اللي دخل علي', 'صوت الشاحن الجديد', 'التأمين ما بيصدق'], comments: [['الأسطى', 'ثلاثة ريال، وحال غيرك خمسة'], ['عبود الدب', 'سمعتها من البيت'], ['جدو', 'الحمد لله على سلامة الجدار']] },
   mission: { likes: [150, 800], captions: ['يوم عادي في سكنات النازحون', 'خلّصناها، لا تسألوا كيف', 'الشباب بخير، والسيارة تقريبًا'], comments: [['عريس الجنة', 'ليش ما صورتوني؟'], ['ابو فرح', 'من دفع البترول؟'], ['طناح', 'الفكرة فكرتي']] },
+  jump: { likes: [300, 1800], captions: ['تأكدت إن الزيراتو ما تطير. تقريبًا.', 'شفت بيتنا من فوق', 'الهبوط كان فكرة السيارة'], comments: [['الأسطى', 'اسمع، المساعدين ما عليهم ضمان'], ['جدو', 'والله قلت طيارة رش'], ['طناح', 'كنت بحزام؟ أنا أسأل عن السيارة']] },
   photo: { likes: [40, 500], captions: ['البلاد تفتح النفس', 'بدون فلتر، بس بغبار', 'صورة حال خلفية الشاشة'], comments: [['جدو', 'هذا المكان كنت ألعب فيه'], ['عبود الدب', 'وين أقرب مطعم من هنا؟'], ['خالتي', 'ما شاء الله، متى بتتزوج؟']] },
 };
 export const POSTS_KEPT = 14;

@@ -22,13 +22,13 @@ async function play({ id, maxSeconds }) {
   g.renderer.setAnimationLoop(null); g.pipeline.render = () => {}; g.mapView.drawRadar = () => {}; g.sky.refreshEnvironment = () => {};
   g.runner.abort(); g.dialog.unmount();
   let outcome = null, clock = 0, stuck = 0, reverse = 0, route = [], routeFor = '', thinkAt = 0, step = null, stepAt = 0, chaseGoal = 0;
-  const trouble = [], log = (what) => { if (trouble.length < 12) trouble.push(`${Math.round(clock)}s ${what} at ${Math.round(g.car.state.x)},${Math.round(g.car.state.z)}`); };
+  const trouble = [], log = (what) => { if (trouble.length < 12) trouble.push(`${Math.round(clock)}s ${what} at ${Math.round(g.ride.state.x)},${Math.round(g.ride.state.z)}`); };
   const done = g.onComplete.bind(g), dist = Math.hypot;
   g.runner.events.onComplete = (m) => { note(); outcome = 'completed'; done(m); };
   g.runner.events.onFail = (_, reason) => { note(); outcome = `failed: ${reason}`; };
   const note = () => { if (step) steps.push(`${step.type}${step.place ? `:${step.place}` : ''} ${Math.round(clock - stepAt)}s${step.limit ? `/${step.limit}` : ''}`); };
   const blocker = () => {
-    const c = g.car.state, near = (list, r) => list.some((o) => dist(o.x - c.x, o.z - c.z) < r), w = g.world;
+    const c = g.ride.state, near = (list, r) => list.some((o) => dist(o.x - c.x, o.z - c.z) < r), w = g.world;
     const solid = [1.6, 0, -1.6].some((o) => w.collision.resolve(c.x + Math.sin(c.heading) * o, c.z + Math.cos(c.heading) * o, 1.2).hit), slope = w.field.slope(c.x, c.z).map((v) => v.toFixed(2));
     return [near(g.traffic.drivers.map((d) => d.car.state), 5.5) && 'traffic', near(g.police.active.map((u) => u.state), 5.5) && 'police', solid && 'solid', `slope ${slope}`, `keys ${[...held]}`, `want ${lastWant.toFixed(0)}`].filter(Boolean).join(' ');
   };
@@ -42,7 +42,7 @@ async function play({ id, maxSeconds }) {
     return [p[0] - ((b[1] - a[1]) / l) * LANE, p[1] + ((b[0] - a[0]) / l) * LANE];
   });
   const driveTo = (x, z, stop = true) => {
-    const s = g.car.state, v = g.car.speed, key = `${Math.round(x)},${Math.round(z)}`;
+    const s = g.ride.state, v = g.ride.speed, key = `${Math.round(x)},${Math.round(z)}`;
     if (key !== routeFor || clock > thinkAt) { routeFor = key; thinkAt = clock + 4; route = keepRight(g.world.graph.route([s.x, s.z], [x, z])); }
     while (route.length > 1 && dist(route[0][0] - s.x, route[0][1] - s.z) < 5 + v * 0.35) route.shift();
     const [tx, tz] = route[0] ?? [x, z], after = route[1] ?? route[0] ?? [x, z];
@@ -59,6 +59,14 @@ async function play({ id, maxSeconds }) {
     if ((reverse -= DT) > 0) press('KeyS', turn > 0 ? 'KeyD' : 'KeyA'); else press(v < want ? 'KeyW' : v > want + 1.5 ? 'KeyS' : '', steer);
   };
 
+  /** Blocks what it sees coming and hits back, as a careful player does. */
+  const fightRowdy = (id) => {
+    const npc = g.people.npcs.get(id), bout = g.brawl.bout;
+    if (g.inCar) { press('KeyS'); if (g.ride.speed < 1) g.driving.leave(); return; }
+    if (!bout) { press(); g.player.teleport(...g.world.free(npc.x + 1.3, npc.z)); const c = g.brawl.challenger(); if (c) void g.brawl.provoke(c.rowdy, c.npc); return; }
+    const foe = bout.fight.foe, swinging = foe.move.startsWith('punch') && !foe.landed; press(swinging ? 'KeyK' : ''); if (!swinging && Math.random() < 0.25) g.input.pressed.add('KeyJ');
+  };
+
   g.state = { ...g.state, mission: index }; g.goHome(); g.inCar = true; g.player.body.root.visible = false;
   void g.startMission();
   const t0 = performance.now();
@@ -72,6 +80,10 @@ async function play({ id, maxSeconds }) {
     }
     if (s !== step) { note(); step = s; stepAt = clock; }
     if (s?.type === 'goto' || s?.type === 'tour') { const [t] = g.runner.targets.map((p) => g.world.places[p]).sort((a, b) => dist(a[0] - g.player.x, a[1] - g.player.z) - dist(b[0] - g.player.x, b[1] - g.player.z)); driveTo(...t); }
+    else if (s?.type === 'film') { const t = g.world.places[s.place]; driveTo(...t); if (dist(t[0] - g.player.x, t[1] - g.player.z) < 25 && g.car.speed < 4) { g.phone.aim(true); g.phone.shoot(); g.phone.aim(false); } }
+    else if (s?.type === 'race') { const t = g.race?.target; if (t) driveTo(...t, false); }
+    else if (s?.type === 'borrow') { const [t] = g.targets(); if (t) { if (g.inCar) { press('KeyS'); if (g.ride.speed < 1) g.driving.leave(); } else { g.player.teleport(...g.world.free(t.x + 1.6, t.z)); g.driving.toggle(); } } }
+    else if (s?.type === 'fight') fightRowdy(s.rowdy);
     else if (s?.type === 'earn') { const d = g.activities.delivery, k = g.world.places.karak; if (d) driveTo(d.x, d.z); else if (dist(k[0] - g.player.x, k[1] - g.player.z) < 12) g.activities.startDelivery(); else driveTo(...k); }
     else if (s?.type === 'drift') { const v = g.car.speed; if (v < 13 && !(g.car.slip > 0.2 && v > 7)) press('KeyW'); else press('KeyW', 'KeyA', 'Space'); if (v < 0.7 && (stuck += DT) > 2) { const p = g.world.graph.snap(-160, -78); g.car.state = { ...p, vx: 0, vz: 0, steer: 0 }; stuck = 0; } }
     else if (s?.type === 'chase') { const goals = ['castle', 'fuel', 'mountain', 'home'].map((p) => g.world.places[p]); if (dist(goals[chaseGoal % 4][0] - g.player.x, goals[chaseGoal % 4][1] - g.player.z) < 40) chaseGoal++; driveTo(...goals[chaseGoal % 4], false); }

@@ -1,3 +1,4 @@
+import { rampAt } from '../world/ramps';
 import { wetGrip } from './weather';
 import { clamp, dist } from '../core/math';
 import { Car } from '../entities/car';
@@ -32,6 +33,8 @@ const NEAR_MISSES = ['يا ساتر! شوف قدامك!', 'رخصتك من وي�
 
 export type Candidate = { car: Car; from: 'own' | 'left' | 'traffic' } | { parked: ParkedCar; from: 'parked' };
 
+/** Shorter hops are not worth talking about. */
+const REAL_JUMP = 5;
 /** Everything about being behind a wheel: which car, how it grips, and what it leaves behind. */
 export class Driving {
   /** The car Haidozo drives now or drove last. */
@@ -81,7 +84,8 @@ export class Driving {
     g.world.parked.splice(i, 1); p.take();
     this.ride = new Car({ color: p.color, kind: p.kind }, p.x, p.z, p.yaw, g.world.field, g.world.collision); g.addToScene(this.ride.model.root); this.keep(this.ride);
     const seen = [...g.people.npcs.values()].some((n) => n.body.root.visible && dist(n.x, n.z, p.x, p.z) < WITNESS);
-    if (seen) { g.police.report(1); g.hud.toast('حد شافك!', 'واتصل على الشرطة قبل ما تلبس الحزام', 'bad'); } else g.hud.toast('استلفتها', 'محد شاف. ناوي ترجعها، صح؟');
+    const lent = g.runner.step?.type === 'borrow' && g.runner.step.kind === p.kind;
+    if (lent) g.hud.toast('المفتاح تحت الدعّاسة', 'وراعيه يدري. تقريبًا.'); else if (seen) { g.police.report(1); g.hud.toast('حد شافك!', 'واتصل على الشرطة قبل ما تلبس الحزام', 'bad'); } else g.hud.toast('استلفتها', 'محد شاف. ناوي ترجعها، صح؟');
   }
   private takeFromDriver(car: Car) {
     const { g } = this, s = car.state, x = s.x + Math.cos(s.heading) * 2.1, z = s.z - Math.sin(s.heading) * 2.1;
@@ -105,11 +109,12 @@ export class Driving {
   simulate(dt: number, throttle: number, side: number): void {
     const { g } = this, own = !this.borrowed, car = this.ride, before = car.state, onTarmac = g.world.tarmac.has(before.x, before.z), handbrake = g.input.down('Space');
     const spec = roadSpec(own ? carSpec(g.state.upgrades) : BORROWED[car.kind], car.kind, onTarmac, car.damage), wading = g.world.weathering.floods(g.air, before.x, before.z), slow = wading ? WADING : 1;
-    car.drive({ throttle, steer: -side, handbrake }, { ...spec, grip: spec.grip * wetGrip(g.air), power: spec.power * slow, topSpeed: spec.topSpeed * slow }, dt);
+    car.ramp = rampAt; car.drive({ throttle, steer: -side, handbrake }, { ...spec, grip: spec.grip * wetGrip(g.air), power: spec.power * slow, topSpeed: spec.topSpeed * slow }, dt);
     if (wading && car.speed > 2) for (const s of [-1, 1]) g.effects.smoke(before.x + Math.cos(before.heading) * s, g.world.field.at(before.x, before.z), before.z - Math.sin(before.heading) * s, '#b9a68a');
+    if (car.landed) { g.chase.shake(Math.min(0.4, car.landed * 0.02)); g.audio.thud(4 + car.landed * 0.3); g.input.rumble(0.8); if (car.landed > REAL_JUMP) g.jobs.jumped(car.landed); }
     this.hitCars();
     const s = car.state; g.player.x = s.x; g.player.z = s.z;
-    if (car.impact > 2.5) { g.audio.thud(car.impact); g.input.rumble(car.impact / 16); g.runner.addImpact(car.impact); g.drift.crash(); g.chase.shake(car.impact * 0.03); if (car.impact > NOISY_CRASH) g.people.startle(s.x, s.z, CRASH_HEARD); if (car.impact > CLIP_CRASH) g.phone.film('crash'); }
+    if (car.impact > 2.5) { g.audio.thud(car.impact); g.input.rumble(car.impact / 16); g.runner.addImpact(car.impact); g.jobs.bump(car.impact); g.drift.crash(); g.chase.shake(car.impact * 0.03); if (car.impact > NOISY_CRASH) g.people.startle(s.x, s.z, CRASH_HEARD); if (car.impact > CLIP_CRASH) g.phone.film('crash'); }
     this.hitProps(); this.trail(dt, onTarmac, handbrake);
     const { gained, banked } = g.drift.update(car.slip, car.speed, dt);
     if (gained) g.runner.addDrift(gained);
@@ -139,7 +144,7 @@ export class Driving {
   }
   private hitCars() {
     const { g, ride } = this, heading = ride.state.heading;
-    for (const other of [...g.traffic.drivers.map((d) => d.car), ...g.police.active, ...this.standing]) {
+    for (const other of [...g.traffic.drivers.map((d) => d.car), ...g.police.active, ...(g.race ? [g.race.car] : []), ...this.standing]) {
       const o = other.state; if (other === ride || dist(o.x, o.z, ride.state.x, ride.state.z) > 5) continue;
       for (const a of [1.2, -1.2]) for (const b of [1.2, -1.2]) {
         const ax = ride.state.x + Math.sin(heading) * a, az = ride.state.z + Math.cos(heading) * a, bx = o.x + Math.sin(o.heading) * b, bz = o.z + Math.cos(o.heading) * b, d = dist(ax, az, bx, bz) || 0.01;

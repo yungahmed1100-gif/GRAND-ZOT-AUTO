@@ -14,7 +14,7 @@ So accuracy and real street objects come first, right after the frame rate.
 | 5. Phone | done: map and GPS, calls that do something, messages with jobs, camera, bank, a feed that films what you do |
 | 6. Living town and weather | done: daily routines, evening football, goats, reactions to horns and crashes, clear/cloud/dust/rain, wet roads, the real wadi runs, lamp light on the ground |
 | 7. Sound and controller | done: three original radio stations, layered engine and world sounds, controller with menus and hints. Levels were measured, nobody has listened yet |
-| 8. More missions and side jobs | |
+| 8. More missions and side jobs | done: 4 missions, taxi, races, penalties, photo contest, 5 jumps, hostel items; yard gates open for borrowed cars (605 of 979 parked cars had been trapped, now 35) |
 | 9. Looks | |
 
 ## Choices made without asking

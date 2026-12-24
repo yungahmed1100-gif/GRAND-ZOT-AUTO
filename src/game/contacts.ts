@@ -1,8 +1,9 @@
 import type { SpeakerId } from './cast';
 import type { GameState } from './state';
 import { MISSIONS } from './missions';
+import { nextPhoto } from './photoContest';
 
-export type CallEffect = 'car' | 'loan' | 'job' | 'mission' | 'tow' | null;
+export type CallEffect = 'car' | 'loan' | 'job' | 'mission' | 'tow' | 'taxi' | 'photo' | null;
 export interface Contact { id: SpeakerId; job: string; offer: string; effect: CallEffect; answers: readonly string[] }
 export const LOAN = 2;
 
@@ -26,6 +27,8 @@ export function inbox(s: GameState): Message[] {
   if (s.attendance < 70) out.push({ from: 'الدكتور صارم', text: 'حيدوزو، كرسيك يسلم عليك ويسأل عنك.' });
   if (s.stats.fines > 0) out.push({ from: 'خدمة المخالفات', text: `عندك في السجل ${s.stats.fines.toLocaleString('ar-OM-u-nu-arab')} مخالفة. شكرًا لولائك.` });
   out.push({ from: 'راعي الكرك', text: 'طلبات واجد اليوم والسواق راقد. تشتغل؟', action: { label: 'اقبل الطلب', effect: 'job' } });
+  out.push({ from: 'تطبيق وصّلني', text: 'راكب قريب منك. تقييمك الحالي: موجود.', action: { label: 'اشتغل تكسي', effect: 'taxi' } });
+  const photo = nextPhoto(s); if (photo) out.push({ from: 'مسابقة التصوير', text: `الصورة المطلوبة: ${photo.wish}`, ...(photo.place ? { action: { label: 'علّم المكان', effect: 'photo' as const } } : {}) });
   if (s.followers > 300) out.push({ from: 'خالتي', text: 'شفت مقاطعك. ولد جيراننا صار مهندس بالمناسبة.' });
   out.push({ from: 'الوالدة', text: s.money < 3 ? 'أكلت؟ لا تقول إيه وأنت ما أكلت.' : 'الله يوفقك يا ولدي. والبس شي دافي.' });
   if (s.rep > 40) out.push({ from: 'رقم غريب', text: 'أنت راعي الزيراتو الحمراء؟ ولدي يبغى صورة معها. معها هي.' });

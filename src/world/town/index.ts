@@ -21,7 +21,7 @@ const SQUARE = 200, SEEN = { facade: 1500, trim: 520, walls: 760, paving: 320, c
 
 export interface Town extends Omit<Swarm, 'hide'> { parked: ParkedCar[]; loose: Loose[]; setNight(amount: number): void }
 
-/** A parked car that can be driven away. `take` removes it from its bay. */
+/** A parked car that can be driven away. `take` removes it from its bay and opens the yard gate. */
 export interface ParkedCar { kind: ParkedKind; x: number; z: number; yaw: number; color: string; take(): void }
 
 /** Every walled house and shop row in Birkat Al Mouz. */
@@ -31,8 +31,9 @@ export function createTown(plots: readonly Plot[], field: HeightField, world: Co
   for (const p of plots) {
     const s = squares.at(p.x, p.z);
     world.addPolygon(footprint(p), field.at(p.x, p.z) + p.b.h);
+    yard.gate = undefined;
     if (p.t === 'shop') { buildShops(p, field, s.facade, s.trim, fronts); furnishForecourt(p, field, world, yard, s.paving); continue; }
-    buildVilla(p, field, s.facade, s.trim, parts); buildCompound(p, field, world, s[wallKind(p)], gates); furnishYard(p, field, world, yard, s.paving);
+    buildVilla(p, field, s.facade, s.trim, parts); buildCompound(p, field, world, s[wallKind(p)], gates); yard.gate = gates.car.length - 1; furnishYard(p, field, world, yard, s.paving);
   }
 
   const paint = surface('plaster', '#ffffff', 2.4, { vertexColors: true }), block = surface('block', '#ffffff', 2, { vertexColors: true }), slabs = pavementMaterial(), items: { object: THREE.Object3D; x: number; z: number; range: number }[] = [];
@@ -53,7 +54,7 @@ export function createTown(plots: readonly Plot[], field: HeightField, world: Co
   near(tankGeometry(), standard('#e4e2da', { roughness: 0.6 }), parts.tanks, 420, { cell: 160, shadow: true });
   near(dishGeometry(), standard('#d5d3cc', { metalness: 0.3, roughness: 0.6, side: THREE.DoubleSide }), parts.dishes, 260);
   near(coolerGeometry(), standard('#d9d6cd', { roughness: 0.55 }), parts.coolers, 170);
-  near(carGate(), enamel, gates.car.map((g) => g.m), 340, { shadow: true, color: (i) => gateColors[gates.car[i].color] });
+  const carGates = near(carGate(), enamel, gates.car.map((g) => g.m), 340, { shadow: true, color: (i) => gateColors[gates.car[i].color] });
   near(gateGeometry(DOOR_GATE, 1), enamel, gates.door.map((g) => g.m), 260, { shadow: true, color: (i) => gateColors[gates.door[i].color] });
 
   const atlas = signAtlas(), inside = shopInterior(), board = new THREE.MeshStandardMaterial({ map: atlas, emissive: '#ffffff', emissiveMap: atlas, emissiveIntensity: 0, roughness: 0.5 }), glass = new THREE.MeshPhysicalMaterial({ map: inside, emissive: '#ffe2b0', emissiveMap: inside, emissiveIntensity: 0.12, roughness: 0.08, clearcoat: 1 });
@@ -69,7 +70,7 @@ export function createTown(plots: readonly Plot[], field: HeightField, world: Co
     const model = parkedCar(kind), list = yard.cars[kind], places = list.map((c) => c.m);
     if (!model) continue;
     const paint = near(model.paint, body, places, SEEN.cars, { cell: 70, shadow: true, color: (i) => colors[list[i].paint] }), rest = near(model.rest, fittings, places, SEEN.cars, { cell: 70, shadow: true });
-    list.forEach((c, i) => parked.push({ kind, x: c.m.elements[12], z: c.m.elements[14], yaw: c.yaw, color: PARKED_PAINT[c.paint], take: () => { paint.hide(i); rest.hide(i); world.remove(c.solid); } }));
+    list.forEach((c, i) => parked.push({ kind, x: c.m.elements[12], z: c.m.elements[14], yaw: c.yaw, color: PARKED_PAINT[c.paint], take: () => { paint.hide(i); rest.hide(i); world.remove(c.solid); if (c.gate !== undefined) { carGates.hide(c.gate); world.remove(gates.car[c.gate].solid); } } }));
   }
 
   const show = ranged(items);

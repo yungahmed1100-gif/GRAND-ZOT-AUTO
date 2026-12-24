@@ -6,6 +6,7 @@ import { NAMES } from './cast';
 import type { Game } from './game';
 import { PLACE_NAMES } from '../world/createWorld';
 import type { PlaceId } from './missions';
+import { nextPhoto } from './photoContest';
 import { publish, type Moment } from './social';
 import { addStat, applyReward, type Post } from './state';
 
@@ -50,7 +51,7 @@ export class Phone {
 
   aim(on: boolean) { this.shooting = on; this.finder.hidden = !on; this.g.hud.root.hidden = on; }
   shoot() {
-    const { g } = this; this.film('photo'); g.update((s) => addStat(s, 'photos')); g.audio.shutter();
+    const { g } = this; this.film('photo'); g.update((s) => addStat(s, 'photos')); g.audio.shutter(); g.happened({ type: 'photo' }); g.jobs.photo();
     this.finder.classList.remove('flash'); void this.finder.offsetWidth; this.finder.classList.add('flash');
   }
   private guide(id: PlaceId) { const [x, z] = this.g.world.places[id]; this.g.guideTo({ x, z, name: PLACE_NAMES[id] }); this.g.hud.toast('الخريطة', `الطريق إلى ${PLACE_NAMES[id]}`); }
@@ -70,8 +71,10 @@ export class Phone {
     const { g } = this;
     if (effect === 'car') this.fetchCar();
     if (effect === 'loan') { g.update((s) => ({ ...applyReward(s, { money: LOAN }), debt: LOAN })); g.audio.fanfare(); }
-    if (effect === 'job') { if (g.runner.mission || g.activities.delivery) g.hud.toast('مشغول', 'خلّص اللي في يدك أول'); else g.activities.startDelivery(); }
+    if (effect === 'job') { if (g.runner.mission || g.jobs.busy) g.hud.toast('مشغول', 'خلّص اللي في يدك أول'); else g.activities.startDelivery(); }
     if (effect === 'mission') { if (g.runner.mission) g.hud.toast('أنت فيها الحين', 'تابع الخط على الخريطة'); else g.guideTo({ x: g.missionSpot[0], z: g.missionSpot[1], name: 'مهمة' }); }
+    if (effect === 'taxi') g.jobs.startTaxi();
+    if (effect === 'photo') { const place = nextPhoto(g.state)?.place; if (place) this.guide(place); }
     if (effect === 'tow') this.tow();
   }
   private fetchCar() {

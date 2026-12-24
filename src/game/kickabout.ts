@@ -11,6 +11,8 @@ export class Kickabout {
   private x: number; private z: number; private y = SIZE;
   private vx = 0; private vz = 0; private vy = 0;
   private wait = 0;
+  /** Where the ball is while somebody else decides, such as during penalties. */
+  held: { x: number; y: number; z: number } | null = null;
   constructor(private readonly world: GameWorld) {
     [this.x, this.z] = HAUNTS.pitch.at;
     const skin = canvasTexture(128, 64, (g) => { g.fillStyle = '#f4f2ec'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#22252b'; for (let i = 0; i < 12; i++) { g.beginPath(); g.arc((i % 4) * 32 + (Math.floor(i / 4) % 2) * 16 + 8, Math.floor(i / 4) * 21 + 11, 6.5, 0, 7); g.fill(); } });
@@ -19,6 +21,7 @@ export class Kickabout {
   private kick(angle: number, power: number) { this.vx = Math.sin(angle) * power; this.vz = Math.cos(angle) * power; this.vy = power * 0.22; this.wait = 0.45; }
 
   update(dt: number, team: readonly Npc[], player: { x: number; z: number; heading: number; speed: number } | null): void {
+    if (this.held) { const { x, y, z } = this.held; Object.assign(this, { x, z, y: SIZE, vx: 0, vz: 0, vy: 0 }); for (const n of team) n.chase = undefined; this.ball.position.set(x, this.world.field.at(x, z) + SIZE + y, z); this.ball.rotation.x += dt * 9; return; }
     const [cx, cz] = HAUNTS.pitch.at, away = Math.hypot(this.x - cx, this.z - cz);
     this.wait -= dt;
     const close = [...team].sort((a, b) => Math.hypot(a.x - this.x, a.z - this.z) - Math.hypot(b.x - this.x, b.z - this.z));

@@ -34,6 +34,8 @@ export class Brawl {
   constructor(private readonly g: Game) {
     for (const r of ROWDIES) { const [x, z] = g.world.free(...r.near); g.people.join(r.id, r.look, x, z, Math.random() * 6); }
   }
+  /** Everybody has calmed down. */
+  forgive(): void { this.rested.clear(); }
   get active() { return this.bout !== null; }
   /** A rowdy close enough to answer back, unless he is still sulking. */
   challenger(): { rowdy: Rowdy; npc: Npc } | null {
@@ -74,10 +76,11 @@ export class Brawl {
     if (bout.rowdy && g.police.watching && !g.police.stars) { g.police.report(1); g.hud.toast('الدورية شافت الهوشة!', '', 'bad'); }
   }
   private async end(won: boolean, bout: Bout) {
+    const settle = () => { if (bout.rowdy) this.g.happened({ type: 'fight', rowdy: bout.rowdy.id, won }); };
     const { g } = this; if (bout.rowdy) g.phone.film(won ? 'fightWon' : 'fightLost');
     await g.dialog.line(bout.name, won ? bout.gaveUp : bout.won); this.finish();
-    if (won) { g.audio.fanfare(); g.update((s) => { const next = addStat(applyReward(s, { money: bout.rowdy?.pay ?? 0, rep: bout.rowdy ? 3 : 1 }), 'fights'); return bout.rowdy ? addUnique(next, 'visited', `beat:${bout.rowdy.id}`) : next; }); g.hud.toast(bout.rowdy ? 'كسبت الهوشة' : 'كسبت التحدي', bout.rowdy ? 'والناس بدت تعرفك. السمعة +٣' : 'والعشا على الخسران', 'win'); return; }
-    g.audio.fail(); if (bout.rowdy) g.update((s) => applyReward(s, { money: -Math.min(LOST_MONEY, s.money), rep: -1 })); g.hud.toast('انهزمت بشرف', bout.rowdy ? 'ودفعت ريال حق اللصقات' : 'الشباب ما بينسوها', 'bad');
+    if (won) { g.audio.fanfare(); g.update((s) => { const next = addStat(applyReward(s, { money: bout.rowdy?.pay ?? 0, rep: bout.rowdy ? 3 : 1 }), 'fights'); return bout.rowdy ? addUnique(next, 'visited', `beat:${bout.rowdy.id}`) : next; }); g.hud.toast(bout.rowdy ? 'كسبت الهوشة' : 'كسبت التحدي', bout.rowdy ? 'والناس بدت تعرفك. السمعة +٣' : 'والعشا على الخسران', 'win'); settle(); return; }
+    g.audio.fail(); if (bout.rowdy) g.update((s) => applyReward(s, { money: -Math.min(LOST_MONEY, s.money), rep: -1 })); g.hud.toast('انهزمت بشرف', bout.rowdy ? 'ودفعت ريال حق اللصقات' : 'الشباب ما بينسوها', 'bad'); settle();
   }
   private finish() {
     const { bout, g } = this; if (!bout) return;

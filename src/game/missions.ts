@@ -1,4 +1,5 @@
 import type { HomieId, SpeakerId } from './cast';
+import type { VehicleKind } from '../entities/carModel';
 import type { Reward } from './state';
 
 export type PlaceId = 'home' | 'lecture' | 'gate' | 'karak' | 'fuel' | 'castle' | 'falaj' | 'mud' | 'bus' | 'council' | 'mountain' | 'pitch';
@@ -11,6 +12,14 @@ export type Step =
   | { type: 'drift'; points: number; text: string }
   | { type: 'chase'; stars: number; text: string }
   | { type: 'earn'; money: number; text: string }
+  /** Win a fist fight against one of the ROWDIES. */
+  | { type: 'fight'; rowdy: string; text: string }
+  /** Take a picture close to a place. */
+  | { type: 'film'; place: PlaceId; text: string }
+  /** Get into somebody else's car of this kind. */
+  | { type: 'borrow'; kind: VehicleKind; text: string }
+  /** Pass every place in order before the rival reaches the last one. */
+  | { type: 'race'; places: PlaceId[]; pace: number; text: string }
   | { type: 'quiz'; pass: number; questions: Question[] };
 export interface Mission { id: string; title: string; from: SpeakerId; brief: string; startHour?: number; passengers?: HomieId[]; steps: Step[]; reward: Reward; ending?: boolean }
 
@@ -30,6 +39,11 @@ export const MISSIONS: Mission[] = [
     { type: 'goto', place: 'fuel', text: 'روح جيب طناح من محطة البترول', needsCar: true },
     { type: 'goto', place: 'lecture', text: 'وصّل طناح الجامعة قبل الكويز', limit: 125, needsCar: true },
     { type: 'say', lines: [['tannah', 'أنقذتني! بس... الكويز على أي مادة؟'], ['haidozo', 'انزل يا طناح.']] }] },
+  { id: 'parking', title: 'موقف بريال', from: 'abufarah', brief: 'سعيد زنبرك يبيع مواقف الشارع. والشارع ما حقه.', startHour: 17, reward: { money: 6, rep: 6 }, steps: [
+    { type: 'say', lines: [['abufarah', 'حيدوزو، سعيد زنبرك حط كرسي قدام كرك ٧٧ وياخذ ريال على كل سيارة.'], ['haidozo', 'والناس تدفع؟'], ['abufarah', 'أنا دفعت. وطلبت فاتورة، ضحك علي. الفاتورة يا حيدوزو!']] },
+    { type: 'goto', place: 'karak', text: 'روح كرك ٧٧، سعيد جالس على كرسيه', needsCar: true },
+    { type: 'fight', rowdy: 'rowdy-karak', text: 'انزل وتفاهم مع سعيد زنبرك' },
+    { type: 'say', lines: [['haidozo', 'هذا ريالك، وهذي الفاتورة. كتبها بخط يده.'], ['abufarah', 'فيها غلطة إملائية. بس مقبولة.']] }] },
   { id: 'jaddo-tour', title: 'جدو والفلج', from: 'jaddo', brief: 'جدو يبغى يعلّمك تاريخ البلاد، غصب.', startHour: 15.6, passengers: ['jaddo'], reward: { money: 8, gpa: 0.1, rep: 8 }, steps: [
     { type: 'say', lines: [['jaddo', 'يا ولدي، ساكن في بركة الموز وما تعرف فلج الخطمين؟ عيب!'], ['haidozo', 'أعرفه يا جدو، مريت عليه.'], ['jaddo', 'مرّيت! قوم شغّل السيارة، اليوم الدرس على حسابي.']] },
     { type: 'tour', places: ['falaj', 'castle', 'mud'], text: 'ودّي جدو يشوف: فلج الخطمين، حصن بيت الرديدة، حارة السيباني' },
@@ -39,16 +53,34 @@ export const MISSIONS: Mission[] = [
     { type: 'earn', money: 15, text: 'اجمع ١٥ ريال (اشتغل توصيل من كرك ٧٧)' },
     { type: 'goto', place: 'home', text: 'ارجع السكن وسدّد ابو فرح' },
     { type: 'say', lines: [['abufarah', 'مضبوط. وهذا وصل استلام بثلاث نسخ.']] }] },
+  { id: 'influencer', title: 'عريس الجنة بلوقر', from: 'arees', brief: 'عنده ١٢ متابع، منهم أمه بثلاث حسابات.', startHour: 16.2, passengers: ['arees'], reward: { money: 7, rep: 8 }, steps: [
+    { type: 'say', lines: [['arees', 'قررت أصير بلوقر. أبغى صورة عند الحصن قبل لا تغيب الشمس.'], ['haidozo', 'وأنا موه دخلي؟'], ['arees', 'أنت المصور. جوالي كاميرته انكسرت من كثر ما صورت.']] },
+    { type: 'film', place: 'castle', text: 'صوّر حصن بيت الرديدة: افتح الجوال (P) والكاميرا' },
+    { type: 'film', place: 'falaj', text: 'صوّر فلج الخطمين. وعبود برّع الصورة' },
+    { type: 'say', lines: [['arees', 'وريني... وين أنا في الصورة؟'], ['haidozo', 'أنت قلت صوّر الحصن.'], ['arees', 'صار عندي ثلاثة عشر متابع! لا، هذا حساب أمي الرابع.']] }] },
   { id: 'groom', title: 'كشخة العريس', from: 'arees', brief: 'عريس الجنة عنده عرس. ما عرسه، بس لا تقول له.', startHour: 16.9, passengers: ['arees'], reward: { money: 12, rep: 10 }, steps: [
     { type: 'say', lines: [['arees', 'حيدوزو، وصّلني المجلس العام. بس ها! المصر أخذ مني ساعتين.'], ['haidozo', 'ومن العريس؟'], ['arees', 'ولد عم جارنا. بس الناس بتشوفني أنا.']] },
     { type: 'goto', place: 'bus', text: 'مرّ محطة باصات الجبل، ولد عمه يعطيك البخور', needsCar: true, careful: 'الكشخة' },
     { type: 'goto', place: 'council', text: 'وصّل العريس المجلس العام بدون ما تخرب الكشخة', limit: 210, needsCar: true, careful: 'الكشخة' },
     { type: 'say', lines: [['arees', 'شايف؟ كلهم يطالعوني.'], ['haidozo', 'لأنك لابس خنجر على جنب يا عريس.']] }] },
+  { id: 'fridge', title: 'ثلاجة عبود', from: 'abboud', brief: 'ثلاجة السكن استقالت. عبود ما أكل من ساعة.', startHour: 10, reward: { money: 12, rep: 8 }, steps: [
+    { type: 'say', lines: [['abboud', 'الثلاجة ماتت. وقفت دقيقة صمت، وبعدها أكلت كل اللي فيها قبل ما يخرب.'], ['haidozo', 'الزيراتو ما تشيل ثلاجة.'], ['abboud', 'جارنا عنده بيكب. قال خذوه، بس رجّعوه وفيه بترول. يعني خذوه بس.']] },
+    { type: 'borrow', kind: 'pickup', text: 'استلف بيكب الجيران' },
+    { type: 'goto', place: 'fuel', text: 'روح المحطة، الأسطى عنده ثلاجة مستعملة', needsCar: true },
+    { type: 'say', lines: [['mechanic', 'ثلاجة ممتازة. تبرّد، وتدفّي بعد، حسب مزاجها.'], ['haidozo', 'والصوت هذا؟'], ['mechanic', 'هذا صوتها وهي تفكر. سوق على مهلك، بابها يفتح وحده.']] },
+    { type: 'goto', place: 'home', text: 'وصّل الثلاجة السكن وهي قطعة وحدة', limit: 200, needsCar: true, careful: 'الثلاجة' },
+    { type: 'say', lines: [['abboud', 'حطوها جنب فراشي.'], ['haidozo', 'المطبخ يا عبود.'], ['abboud', 'خلاص، انقلوا فراشي المطبخ.']] }] },
   { id: 'drift-night', title: 'ليلة التفحيط', from: 'tannah', brief: 'طناح مراهن عليك. ما سألك.', startHour: 21, reward: { money: 15, rep: 10 }, steps: [
     { type: 'say', lines: [['tannah', 'حيدوزو، قلت حال الشباب إن الزيراتو تفحط أحسن عن الكل.'], ['haidozo', 'الزيراتو؟ هذي تتعب من المطب!'], ['tannah', 'راهنت بعشاء عبود. يعني حياتنا في خطر.']] },
     { type: 'drift', points: 1500, text: 'اجمع ١٥٠٠ نقطة تفحيط (مسافة + لف)' },
     { type: 'chase', stars: 2, text: 'الشرطة شافتك! اهرب منهم' },
     { type: 'say', lines: [['tannah', 'هههههه! شفت وجه الشرطي؟'], ['haidozo', 'شفت مستقبلي يروح. آخر مرة يا طناح.']] }] },
+  { id: 'turbo', title: 'مازن تيربو', from: 'tannah', brief: 'طناح راهن مرة ثانية. وهذي المرة على الكنبة.', startHour: 20, reward: { money: 20, rep: 10 }, steps: [
+    { type: 'say', lines: [['tannah', 'أعرف إني قلت آخر مرة...'], ['haidozo', 'طناح.'], ['tannah', 'مازن تيربو قال الزيراتو تصلح حوش دجاج. راهنته على كنبة السكن!'], ['haidozo', 'عبود راقد على الكنبة!'], ['tannah', 'إيه، هو ضمن الرهان.']] },
+    { type: 'goto', place: 'fuel', text: 'مازن تيربو ينتظرك عند المحطة', needsCar: true },
+    { type: 'say', lines: [['racer', 'هذي هي؟ حسبتها أكبر. أو أجدد. أو سيارة.'], ['haidozo', 'أنت حاط ملصق نار على سيارة أبوك.'], ['racer', 'الملصق يزيد عشرين حصان! أول واحد يوصل الحصن.']] },
+    { type: 'race', places: ['karak', 'castle'], pace: 15, text: 'اسبق مازن: مرّ على كرك ٧٧ وبعده الحصن' },
+    { type: 'say', lines: [['racer', 'التواير باردة. والشمس في عيني.'], ['haidozo', 'الساعة ثمان الليل يا مازن.'], ['racer', 'القمر طيب! القمر في عيني!']] }] },
   { id: 'mountain', title: 'طريق الجبل', from: 'jaddo', brief: 'الجبل الأخضر ما يستقبل السيارات التعبانة.', startHour: 5.8, passengers: ['jaddo', 'abboud'], reward: { money: 18, rep: 10 }, steps: [
     { type: 'say', lines: [['jaddo', 'الشروق من طريق الجبل يا ولدي، هذا اللي ينسيك الفاينل.'], ['abboud', 'أنا جاي معكم. جبت الفطور... كان عندنا فطور.'], ['jaddo', 'لو السيارة ضعيفة، مرّ على الورشة أول.']] },
     { type: 'goto', place: 'mountain', text: 'اطلع بداية طريق الجبل الأخضر قبل الشروق', limit: 260, needsCar: true },
@@ -68,3 +100,14 @@ export const MISSIONS: Mission[] = [
     { type: 'goto', place: 'lecture', text: 'كمّل حفل التخرج', needsCar: true },
     { type: 'say', lines: [['prof', 'والآن... حيدوزو. مبروك يا ولدي، رفعت راسنا.'], ['tannah', 'حيدوزووووو!'], ['haidozo', 'من كنبة قدّام السكن إلى منصة التخرج. ما نسيت حد منكم.']] }] },
 ];
+
+/** The story as it was before these missions were added; old saves count along this list. */
+const FIRST_STORY = ['wake-up', 'karak-run', 'stranded', 'jaddo-tour', 'debt', 'groom', 'drift-night', 'mountain', 'final', 'graduation'];
+/** Which story an index in a save belongs to. */
+export const STORY = 2;
+/** Finds the same mission again for a save from an older story. A finished story stays finished. */
+export function resumeAt(index: number, story: number | undefined): number {
+  if (story === STORY) return index;
+  const id = FIRST_STORY[index], at = MISSIONS.findIndex((m) => m.id === id);
+  return at < 0 ? MISSIONS.length : at;
+}

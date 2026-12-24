@@ -29,6 +29,7 @@ export class People {
     HOMIES.forEach((id, i) => this.add(id, LOOKS[id], ...home.spots[i], home.facing + (i - 2) * 0.35));
     this.add('karak', LOOKS.karak, ...sites.karak.toWorld(3.3, 1.9), sites.karak.yaw);
     this.add('mechanic', LOOKS.mechanic, ...sites.fuel.toWorld(-3, -5.6), sites.fuel.yaw);
+    this.add('racer', LOOKS.racer, ...free(places.fuel[0] + 5, places.fuel[1] + 5), 2);
     this.add('prof', LOOKS.prof, ...free(places.lecture[0] - 6, places.lecture[1] + 3), Math.PI / 2);
     for (const c of CRUSHES) this.add(c.id, c.look, ...free(...c.near), Math.random() * 6);
     const rnd = createRng(404), pick = <T>(list: readonly T[]) => list[Math.floor(rnd() * list.length)];
@@ -50,7 +51,7 @@ export class People {
   stranger(x: number, z: number, heading: number): Npc {
     const id = `stranger${this.strangers++ % STRANGERS}`, known = this.npcs.get(id), [a, b] = this.world.free(x, z);
     const npc = known ?? this.add(id, { face: this.strangers % 2 ? 'calm' : 'slim', headgear: this.strangers % 3 ? 'kumma' : 'massar', robe: ROBES[this.strangers % ROBES.length], accent: ACCENTS[this.strangers % ACCENTS.length], skin: SKINS[this.strangers % SKINS.length] }, a, b, heading);
-    Object.assign(npc, { x: a, z: b, heading, rest: heading }); npc.wander = { x: a, z: b, radius: 14, tx: a, tz: b, wait: 5 };
+    Object.assign(npc, { x: a, z: b, heading, rest: heading, haunt: undefined }); npc.wander = { x: a, z: b, radius: 14, tx: a, tz: b, wait: 5 };
     return npc;
   }
   /** Everyone who is at a place right now. */

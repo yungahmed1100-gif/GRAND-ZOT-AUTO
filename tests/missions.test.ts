@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { DriftMeter } from '../src/game/drift';
 import { MissionRunner, type World } from '../src/game/missionRunner';
-import { MISSIONS, type Mission, type Step } from '../src/game/missions';
+import { eagerness, toGo } from '../src/game/race';
+import { MISSIONS, resumeAt, STORY, type Mission, type Step } from '../src/game/missions';
 import { CRUSHES, dealLines, LINES, ROUNDS, scoreLine, SUCCESS_SCORE } from '../src/game/rizz';
 
 const mission = (...steps: Step[]): Mission => ({ id: 't', title: '', from: 'prof', brief: '', reward: {}, steps });
@@ -39,6 +40,37 @@ describe('mission runner', () => {
     r.update(0.1, world()); expect(events.onComplete).not.toHaveBeenCalled();
     r.update(0.1, world({ stars: 2 })); r.update(0.1, world()); expect(events.onComplete).toHaveBeenCalled();
   });
+});
+
+describe('steps finished elsewhere in the game', () => {
+  const here = { x: 0, z: 0, at: () => [0, 0] as const };
+  test('only the right man counts, and losing to him fails the mission', () => {
+    r.start(mission({ type: 'fight', rowdy: 'a', text: '' }));
+    r.happened({ type: 'fight', rowdy: 'b', won: true }, here); expect(events.onComplete).not.toHaveBeenCalled();
+    r.happened({ type: 'fight', rowdy: 'a', won: false }, here); expect(events.onFail).toHaveBeenCalledWith(expect.anything(), 'beaten');
+  });
+  test('a photo counts only near the place', () => {
+    r.start(mission({ type: 'film', place: 'castle', text: '' }));
+    r.happened({ type: 'photo' }, { ...here, x: 90 }); expect(events.onComplete).not.toHaveBeenCalled();
+    r.happened({ type: 'photo' }, here); expect(events.onVisit).toHaveBeenCalledWith('castle'); expect(events.onComplete).toHaveBeenCalled();
+  });
+  test('borrowing waits for the right kind of car', () => {
+    r.start(mission({ type: 'borrow', kind: 'pickup', text: '' }));
+    r.update(0.1, world({ kind: 'saloon' })); expect(events.onComplete).not.toHaveBeenCalled();
+    r.update(0.1, world({ kind: 'pickup' })); expect(events.onComplete).toHaveBeenCalled();
+  });
+  test('losing the race fails', () => { r.start(mission({ type: 'race', places: ['castle'], pace: 9, text: '' })); r.happened({ type: 'race', won: false }, here); expect(events.onFail).toHaveBeenCalledWith(expect.anything(), 'outrun'); });
+  test('nothing happens to a step of another type', () => { r.start(mission(go)); r.happened({ type: 'photo' }, here); r.happened({ type: 'race', won: true }, here); expect(r.step).toBe(go); });
+});
+
+test('an older save continues with the same mission, and a finished story stays finished', () => {
+  expect(MISSIONS[resumeAt(5, undefined)].id).toBe('groom'); expect(MISSIONS[resumeAt(0, undefined)].id).toBe('wake-up');
+  expect(resumeAt(10, undefined)).toBe(MISSIONS.length); expect(resumeAt(5, STORY)).toBe(5);
+});
+
+test('the rival waits for a slow driver and hurries after a fast one', () => {
+  expect(eagerness(80)).toBeLessThan(1); expect(eagerness(-80)).toBeGreaterThan(1); expect(eagerness(5000)).toBeGreaterThan(0.7);
+  expect(toGo([[0, 0], [0, 10], [0, 30]], 1, 0, 5)).toBe(25);
 });
 
 test('mission data: unique ids, one ending, answerable quizzes', () => {
