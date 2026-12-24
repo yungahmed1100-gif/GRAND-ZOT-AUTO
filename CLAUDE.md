@@ -53,6 +53,10 @@ npm run map                                  # regenerate public/map.json from d
 
 **Driving.** `Driving` (`src/game/driving.ts`) owns whatever Haidozo drives: `game.car` is always the Cerato, `game.ride` is the car in use, which may be borrowed from `world.parked` or from `Traffic`. `roadSpec` lowers grip on sand (`world.tarmac`) and power with damage; a wreck must still be able to finish every mission. `Knockables` moves the small objects listed in `world.loose`, `Skids` draws tyre marks, and `People` make bystanders jump clear of moving cars, so nobody is ever hit. Missions with passengers accept only the Cerato.
 
+**Police.** `Pursuit` (`src/entities/pursuit.ts`) holds the rules of a chase without any cars: five stars, who has seen him and in what, the search area and the fine. `Police` drives the cars: one is always on patrol, more come with each star, and four stars bring roadblocks. Officers need a clear line of sight, and another car, going on foot or new paint makes him hard to recognise. Being chased must never add stars by itself, or `drift-night` cannot be won: check with `npm run playthrough -- drift-night --repeat=9`.
+
+**Fights.** `Fight` (`src/game/fight.ts`) is a pure state machine; `Brawl` connects it to people, input and sound, and `poseFighter` bends the arms on top of the captured motion. Only the grown men in `ROWDIES` and willing homies can be fought, and nobody gets hurt: the loser gives up with a joke.
+
 **State.** `GameState` is immutable and changes through `Game.update`, which is also where achievements are awarded; bypassing it skips them. It is saved to localStorage, so new fields need a default in `newGame()`.
 
 **Missions** are data in `missions.ts`, executed by `MissionRunner`, which knows nothing about rendering or UI. `say` and `quiz` steps wait for the UI to call `advance()`. The order of `MISSIONS` is the story order and the save stores an index into it. After changing missions, the map, car or police, run `npm run playthrough`.

@@ -18,6 +18,8 @@ export interface Vehicle {
   dent?(x: number, y: number, z: number, depth: number): void;
   repair?(): void;
   setDirt?(amount: number): void;
+  /** Leaves out plates, door signs and wheel trim, which nobody can make out from far away. */
+  simplify?(far: boolean): void;
   /** The two headlight beams of the player's car, which move to whatever he drives. */
   readonly lights?: THREE.Group;
 }
@@ -74,6 +76,8 @@ class CarModel implements Vehicle {
   readonly lights = new THREE.Group();
   private readonly wear = { uDents: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 1, 0)) }, uDirt: { value: 0 } };
   private nextDent = 0;
+  private readonly fine: THREE.Object3D[] = [];
+  private far = false;
   private readonly radius: number;
 
   constructor(style: CarStyle, body: Parts, wheel: Parts, own: boolean) {
@@ -84,7 +88,7 @@ class CarModel implements Vehicle {
     this.rim = new THREE.MeshStandardMaterial({ color: style.rims ?? '#c3c6ca', metalness: 0.9, roughness: 0.27 });
     const materials: Record<Layer, THREE.Material> = { paint: this.paint, glass: own ? clearGlass : tintedGlass, head: this.head, tail: this.tail, rim: this.rim, matte, shiny };
     const dress = (parts: Parts, to: THREE.Object3D) => { for (const [layer, g] of Object.entries(parts) as [Layer, THREE.BufferGeometry][]) { const m = new THREE.Mesh(g, materials[layer]); m.castShadow = layer === 'paint' || layer === 'matte' || layer === 'glass'; m.receiveShadow = layer !== 'glass'; to.add(m); } };
-    dress(body, this.shell);
+    dress(body, this.shell); this.root.add(this.shell);
     const plate = new THREE.MeshStandardMaterial({ map: plateTexture(style.plate ?? `${1000 + Math.floor(Math.random() * 8999)} ب`), roughness: 0.5 }), sheet = new THREE.PlaneGeometry(0.5, 0.115);
     for (const [[y, z], turn] of [[layout.front, 0], [layout.rear, Math.PI]] as const) { const m = new THREE.Mesh(sheet, plate); m.position.set(0, y, z); m.rotation.y = turn; this.shell.add(m); }
     layout.axles.forEach((z, i) => { for (const side of [1, -1]) {
@@ -93,6 +97,7 @@ class CarModel implements Vehicle {
       dress(wheel, mount); spin.add(mount); steer.add(spin); this.root.add(steer); this.wheels.push({ steer, spin, front: i === 0 });
     } });
     if (style.police) this.addPoliceKit();
+    this.root.traverse((o) => { if (o instanceof THREE.Mesh && (o.material === plate || o.material === this.rim || o.geometry instanceof THREE.PlaneGeometry)) this.fine.push(o); });
     if (own) for (const s of [-1, 1]) {
       const beam = new THREE.SpotLight('#fff0cf', 0, 75, 0.5, 0.6, 1.2);
       beam.position.set(s * 0.6, 0.7, 2.35); beam.target.position.set(s * 1.2, -0.4, 16);
@@ -102,7 +107,7 @@ class CarModel implements Vehicle {
     // Left-hand drive: with the nose along +z, the driver's side is +x.
     this.cabin.position.set(0.37, -0.02, 0.1); this.cabin.scale.setScalar(0.92); this.cabin.rotation.x = -0.08; this.shell.add(this.cabin); this.root.add(this.shell);
     const shade = new THREE.Mesh(new THREE.PlaneGeometry(2.6, layout.length + 0.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactShadow(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -30 }));
-    shade.position.y = 0.03; this.root.add(shade);
+    shade.position.y = 0.03; this.root.add(shade); this.fine.push(shade);
   }
 
   /** Dents, dust and, on police cars, a blue band along the doors: all done in the shader so they follow the bodywork. */
@@ -129,6 +134,7 @@ class CarModel implements Vehicle {
     for (const [s, c] of [[-1, '#ff2020'], [1, '#2a62ff']] as const) { const m = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0, roughness: 0.15 }); this.beacons.push(m); const lens = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.38, 4, 12).rotateZ(Math.PI / 2), m); lens.position.set(s * 0.27, 1.525, -0.3); this.shell.add(lens); }
   }
 
+  simplify(far: boolean) { if (far === this.far) return; this.far = far; for (const o of this.fine) o.visible = !far; }
   dent(x: number, y: number, z: number, depth: number) { this.wear.uDents.value[this.nextDent++ % DENTS].set(x, y, z, depth); }
   repair() { for (const d of this.wear.uDents.value) d.w = 0; this.wear.uDirt.value = 0; }
   setDirt(amount: number) { this.wear.uDirt.value = amount; }

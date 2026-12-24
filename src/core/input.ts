@@ -9,8 +9,9 @@ export class Input {
     addEventListener('blur', () => this.held.clear());
     target.addEventListener('click', () => { if (!document.pointerLockElement) target.requestPointerLock()?.catch?.(() => undefined); });
     let dragging = false;
-    target.addEventListener('pointerdown', () => { dragging = true; });
-    addEventListener('pointerup', () => { dragging = false; });
+    target.addEventListener('pointerdown', (e) => { dragging = true; if (document.pointerLockElement === target) this.pressed.add(`Mouse${e.button}`); this.held.add(`Mouse${e.button}`); });
+    addEventListener('pointerup', (e) => { dragging = false; this.held.delete(`Mouse${e.button}`); });
+    target.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('pointermove', (e) => { if (document.pointerLockElement === target || dragging) { this.lookX += e.movementX; this.lookY += e.movementY; } });
     target.addEventListener('wheel', (e) => { this.zoom += Math.sign(e.deltaY); }, { passive: true });
   }

@@ -10,7 +10,7 @@ So accuracy and real street objects come first, right after the frame rate.
 | 1. Steady 60 FPS | done: 60 FPS measured at 1080p, frame time 20 to 12 ms |
 | 2. Landmarks and real objects | done: fort to its real plan, hill tower, university arch, karak shop, station and machines, mosques, falaj, power lines, 11 kinds of street objects |
 | 3. Drive anything | done: borrow parked or traffic cars, own handling per kind, sand, tyre marks, dents, dirt, repair at the workshop, 609 loose objects, bystanders jump clear |
-| 4. Five stars and fists | |
+| 4. Five stars and fists | done: patrols that must see you, search area on the radar, roadblocks at four stars, hiding, changing car, repainting; fist fights with three troublemakers and sparring with four homies |
 | 5. Phone | |
 | 6. Living town and weather | |
 | 7. Sound and controller | |
@@ -23,8 +23,10 @@ So accuracy and real street objects come first, right after the frame rate.
 - Roadside boards carry invented jokes. No real shop names, people, plates or phone numbers from Street View are used.
 - Damage weakens the car only slightly, and the homies patch it up before each mission, so a wreck can never block the story.
 - Missions with passengers accept only the Cerato.
+- The workshop moved 2.6 m forward: its back wall stood on the road and trapped cars.
+- Grandpa (جدو) never fights. Losing a street fight costs one riyal.
 
 ## Known problems
 
-- `drift-night` is won by the bot in about half its attempts. Recheck after the police rebuild (stage 4).
+- `drift-night` is won by the bot in about half its attempts (14 of 27; before the police rebuild 14 of 47).
 - The shops view is at 3.15M of 3.2M triangles: new geometry there must be light.

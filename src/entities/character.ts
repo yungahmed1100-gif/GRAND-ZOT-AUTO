@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { FighterPose } from '../game/fight';
+import { poseFighter } from './fightPose';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { models } from '../core/assets';
 import { damp } from '../core/math';
@@ -43,6 +45,8 @@ export class Character {
   readonly root = new THREE.Group();
   /** Set while someone speaks or sits; walking always wins over both. */
   pose: 'stand' | 'talk' | 'sit' = 'stand';
+  /** Set during a fist fight. */
+  fighting?: FighterPose;
   private readonly simple?: SimpleFigure;
   private readonly mixer?: THREE.AnimationMixer;
   private readonly actions: Partial<Record<Clip, THREE.AnimationAction>> = {};
@@ -89,7 +93,9 @@ export class Character {
     const { walk, run: runAction } = this.actions, rate = airborne ? 0.15 : 1;
     if (walk) walk.timeScale = (Math.max(0.3, speed) / WALK_SPEED) * rate;
     if (runAction) runAction.timeScale = (Math.max(0.3, speed) / RUN_SPEED) * rate;
-    if (this.body) this.body.rotation.x = airborne ? 0.08 : 0;
     this.mixer?.update(dt);
+    if (!this.body) return;
+    this.body.rotation.x = airborne ? 0.08 : 0;
+    if (this.fighting) this.body.rotation.x = poseFighter(this.root, this.body, this.fighting);
   }
 }

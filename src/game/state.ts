@@ -2,10 +2,10 @@ import type { CarSpec } from '../entities/carPhysics';
 import { clamp } from '../core/math';
 
 export type UpgradeId = 'engine' | 'tyres' | 'brakes';
-export interface Stats { driven: number; topKmh: number; bestDrift: number; deliveries: number; onTime: number; late: number; numbers: number; roasts: number; fines: number; escapes: number; borrowed: number; props: number }
+export interface Stats { driven: number; topKmh: number; bestDrift: number; deliveries: number; onTime: number; late: number; numbers: number; roasts: number; fines: number; escapes: number; borrowed: number; props: number; fights: number }
 export interface GameState {
   version: 1; money: number; gpa: number; attendance: number; rep: number; day: number; hour: number; mission: number;
-  upgrades: Record<UpgradeId, number>; rims: string; stats: Stats;
+  upgrades: Record<UpgradeId, number>; rims: string; paint: string; stats: Stats;
   visited: string[]; cafes: string[]; dallahs: number[]; achievements: string[]; attended: string[]; talkedTo: string[];
 }
 export const MAX_LEVEL = 3;
@@ -14,8 +14,8 @@ const SAVE_KEY = 'grand-zot-auto';
 
 export const newGame = (): GameState => ({
   version: 1, money: 5, gpa: 2, attendance: 80, rep: 10, day: 1, hour: 7.4, mission: 0,
-  upgrades: { engine: 0, tyres: 0, brakes: 0 }, rims: '#8f9499',
-  stats: { driven: 0, topKmh: 0, bestDrift: 0, deliveries: 0, onTime: 0, late: 0, numbers: 0, roasts: 0, fines: 0, escapes: 0, borrowed: 0, props: 0 },
+  upgrades: { engine: 0, tyres: 0, brakes: 0 }, rims: '#8f9499', paint: '#b5121f',
+  stats: { driven: 0, topKmh: 0, bestDrift: 0, deliveries: 0, onTime: 0, late: 0, numbers: 0, roasts: 0, fines: 0, escapes: 0, borrowed: 0, props: 0, fights: 0 },
   visited: [], cafes: [], dallahs: [], achievements: [], attended: [], talkedTo: [],
 });
 

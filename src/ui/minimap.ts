@@ -33,10 +33,11 @@ export class MapView {
     g.save(); g.translate(x, y); g.rotate(angle); g.fillStyle = '#fff'; g.strokeStyle = '#7d1630'; g.lineWidth = size / 5;
     g.beginPath(); g.moveTo(0, -size); g.lineTo(size * 0.7, size * 0.8); g.lineTo(0, size * 0.4); g.lineTo(-size * 0.7, size * 0.8); g.closePath(); g.fill(); g.stroke(); g.restore();
   }
-  drawRadar(x: number, z: number, viewHeading: number, bodyHeading: number, blips: readonly Blip[], route: readonly Vec2[], zoom: number) {
+  drawRadar(x: number, z: number, viewHeading: number, bodyHeading: number, blips: readonly Blip[], route: readonly Vec2[], zoom: number, search: { x: number; z: number; r: number; hot: boolean } | null = null) {
     const g = this.radar.getContext('2d')!, c = 210, [px, py] = this.px(x, z), up = Math.PI + viewHeading;
     g.clearRect(0, 0, 420, 420); g.save(); g.beginPath(); g.arc(c, c, c - 6, 0, 7); g.clip(); g.fillStyle = '#4b3b3a'; g.fillRect(0, 0, 420, 420);
     g.translate(c, c); g.rotate(up); g.scale(zoom, zoom); g.drawImage(this.base, -px, -py);
+    if (search) { const [u, v] = this.px(search.x, search.z); g.fillStyle = search.hot ? 'rgba(255,70,80,0.3)' : 'rgba(90,150,255,0.34)'; g.strokeStyle = search.hot ? '#ff5a64' : '#8fb8ff'; g.lineWidth = 3; g.beginPath(); g.arc(u - px, v - py, search.r * SCALE, 0, 7); g.fill(); g.stroke(); }
     if (route.length) { g.strokeStyle = '#ff4f8b'; g.lineWidth = 9 / zoom + 3; g.lineCap = g.lineJoin = 'round'; g.beginPath(); route.forEach(([a, b], i) => { const [u, v] = this.px(a, b); if (i) g.lineTo(u - px, v - py); else g.moveTo(u - px, v - py); }); g.stroke(); }
     g.restore();
     for (const b of blips) {

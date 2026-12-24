@@ -5,7 +5,7 @@ import type { GameWorld } from '../world/createWorld';
 import { HOMIES, LOOKS, type HomieId } from './cast';
 import { CRUSHES } from './rizz';
 
-export interface Npc { id: string; body: Character; x: number; z: number; heading: number; rest: number; wander?: { x: number; z: number; radius: number; tx: number; tz: number; wait: number }; dodge?: { dx: number; dz: number; left: number } }
+export interface Npc { /** Taken over by a fight. */ busy?: boolean; walking?: number; id: string; body: Character; x: number; z: number; heading: number; rest: number; wander?: { x: number; z: number; radius: number; tx: number; tz: number; wait: number }; dodge?: { dx: number; dz: number; left: number } }
 export interface Mover { x: number; z: number; vx: number; vz: number }
 const DODGE_SPEED = 5.2, DODGE_TIME = 0.55, LOOK_AHEAD = 1.3, CLEARANCE = 1.75, STRANGERS = 4;
 const CROWD = 26, WALK = 1.25, SEEN = 95, TALKING = 5;
@@ -24,7 +24,7 @@ export class People {
     const { home, landmarks: { sites }, places, free } = world;
     HOMIES.forEach((id, i) => this.add(id, LOOKS[id], ...home.spots[i], home.facing + (i - 2) * 0.35));
     this.add('karak', LOOKS.karak, ...sites.karak.toWorld(3.3, 1.9), sites.karak.yaw);
-    this.add('mechanic', LOOKS.mechanic, ...sites.fuel.toWorld(-3, -8), sites.fuel.yaw);
+    this.add('mechanic', LOOKS.mechanic, ...sites.fuel.toWorld(-3, -5.6), sites.fuel.yaw);
     this.add('prof', LOOKS.prof, ...free(places.lecture[0] - 6, places.lecture[1] + 3), Math.PI / 2);
     for (const c of CRUSHES) this.add(c.id, c.look, ...free(...c.near), Math.random() * 6);
     const rnd = createRng(404), pick = <T>(list: readonly T[]) => list[Math.floor(rnd() * list.length)];
@@ -40,6 +40,8 @@ export class People {
     this.npcs.set(id, npc); this.homes.set(id, [x, z, heading]); this.group.add(npc.body.root);
     return npc;
   }
+  /** Adds a person with a fixed spot, such as a troublemaker. */
+  join(id: string, look: Look, x: number, z: number, heading: number): Npc { return this.add(id, look, x, z, heading); }
   /** Someone who was not here before, such as a driver without a car. The oldest one is reused. */
   stranger(x: number, z: number, heading: number): Npc {
     const id = `stranger${this.strangers++ % STRANGERS}`, known = this.npcs.get(id), [a, b] = this.world.free(x, z);
@@ -72,7 +74,8 @@ export class People {
       if (!root.visible) continue;
       let speed = 0;
       const w = n.wander;
-      if (this.evade(n, cars, dt)) speed = DODGE_SPEED;
+      if (n.busy) speed = n.walking ?? 0;
+      else if (this.evade(n, cars, dt)) speed = DODGE_SPEED;
       else if (w && near > 2.5) {
         if (w.wait > 0) w.wait -= dt;
         else if (dist(n.x, n.z, w.tx, w.tz) < 0.8) { const a = Math.random() * 6.3, r = Math.random() * w.radius; Object.assign(w, { tx: w.x + Math.cos(a) * r, tz: w.z + Math.sin(a) * r, wait: Math.random() < 0.4 ? 3 + Math.random() * 5 : 0 }); }
