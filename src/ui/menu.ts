@@ -2,7 +2,10 @@ import { ACHIEVEMENTS, type Category } from '../game/achievements';
 import type { GameState } from '../game/state';
 import { arabicNumber, el } from './dom';
 
-const CONTROLS = [['W A S D', 'المشي والسواقة'], ['الماوس', 'الكاميرا'], ['Shift', 'اركض'], ['Space', 'نط / فرامل يد'], ['F', 'اركب وانزل من السيارة'], ['E', 'سولف / تفاعل'], ['H', 'هرن'], ['R', 'الراديو'], ['T', 'رجّع السيارة جنبك'], ['P', 'الجوال'], ['J K Q', 'لكمة، صدّة، تفادي'], ['M', 'الخريطة'], ['Esc', 'القائمة']];
+const CONTROLS = [['W A S D', 'المشي والسواقة'], ['الماوس', 'الكاميرا'], ['Shift', 'اركض'], ['Space', 'نط / فرامل يد'], ['F', 'اركب وانزل من السيارة'], ['E', 'سولف / تفاعل'], ['H', 'هرن'], ['R', 'الراديو: ثلاث إذاعات'], ['T', 'رجّع السيارة جنبك'], ['P', 'الجوال'], ['J K Q', 'لكمة، صدّة، تفادي'], ['M', 'الخريطة'], ['Esc', 'القائمة']];
+
+const PAD = [['العصا اليسار', 'المشي والدركسون'], ['العصا اليمين', 'الكاميرا'], ['RT / LT', 'بنزين / بريك'], ['A', 'نط / فرامل يد'], ['X', 'سولف / لكمة'], ['Y', 'اركب وانزل'], ['B / LB', 'تفادي / صدّة'], ['RB', 'هرن'], ['▲ / ▶', 'الجوال / الراديو'], ['▼', 'رجّع السيارة جنبك']];
+const keyList = (title: string, keys: string[][]) => el('section', '', el('h3', '', title), el('dl', 'controls', ...keys.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v)))));
 
 export function titleScreen(hasSave: boolean) {
   return new Promise<{ fresh: boolean; close: () => void }>((resolve) => {
@@ -32,7 +35,7 @@ export class PauseMenu {
   hide() { this.root.hidden = true; }
   private select(i: number) {
     this.tab = i; this.tabs.forEach((t, k) => t.setAttribute('aria-current', String(k === i)));
-    this.body.replaceChildren([() => this.map, () => this.achievements(), () => el('dl', 'controls', ...CONTROLS.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v))))][this.tab]());
+    this.body.replaceChildren([() => this.map, () => this.achievements(), () => el('div', 'control-lists', keyList('الكيبورد', CONTROLS), keyList('يد التحكم', PAD))][this.tab]());
   }
   private achievements() {
     const groups = new Map<Category, HTMLElement[]>();

@@ -55,6 +55,8 @@ export class People {
   }
   /** Everyone who is at a place right now. */
   at(haunt: Haunt): Npc[] { return [...this.npcs.values()].filter((n) => n.haunt === haunt); }
+  /** How many people are close by. */
+  within(x: number, z: number, radius: number): number { let n = 0; for (const p of this.npcs.values()) if (p.body.root.visible && dist(p.x, p.z, x, z) < radius) n++; return n; }
   /** People near a loud noise stop and look. Returns how many did. */
   startle(x: number, z: number, radius: number): number {
     const heard = [...this.npcs.values()].filter((n) => n.body.root.visible && !n.busy && !n.chase && dist(n.x, n.z, x, z) < radius);

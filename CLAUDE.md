@@ -63,6 +63,10 @@ npm run map                                  # regenerate public/map.json from d
 
 **Town life.** `routines.ts` says where each kind of person is at each hour. `People.follow` moves them only while nobody can see. `Goats` ignore everything except a car in their way, and `Kickabout` runs the evening football.
 
+**Sound.** Everything is synthesised with Web Audio. `radioScore.ts` holds the three stations as data and `Radio` plays them ahead of time; `Ambience` mixes wind, rain, insects, birds, voices and steps from what `Soundscape` reads around the player. There is no call to prayer: a synthetic one would not be respectful.
+
+**Controller.** `Input.poll` turns a gamepad into the same key codes the keyboard uses. While buttons are on screen it moves through them instead. Hints on screen must use `input.name('E')`.
+
 **State.** `GameState` is immutable and changes through `Game.update`, which is also where achievements are awarded; bypassing it skips them. It is saved to localStorage, so new fields need a default in `newGame()`.
 
 **Missions** are data in `missions.ts`, executed by `MissionRunner`, which knows nothing about rendering or UI. `say` and `quiz` steps wait for the UI to call `advance()`. The order of `MISSIONS` is the story order and the save stores an index into it. After changing missions, the map, car or police, run `npm run playthrough`.

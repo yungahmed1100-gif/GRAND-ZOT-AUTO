@@ -1,6 +1,9 @@
+import { Ambience, type Surroundings } from './ambience';
 import { clamp } from './math';
+import { Radio } from './radio';
 
-const HIJAZ = [0, 1, 4, 5, 7, 8, 10, 12], ROOT = 146.8;
+/** The world's own sounds, against the engine and the radio. */
+const OUTDOORS = 2.4;
 
 /** Everything is synthesised, so the game ships no audio files. */
 export class GameAudio {
@@ -9,9 +12,9 @@ export class GameAudio {
   private engine!: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; gain: GainNode };
   private skid!: GainNode;
   private siren!: { osc: OscillatorNode; gain: GainNode };
-  private radioTimer = 0;
-  private beat = 0;
-  radioOn = false;
+  private rumble!: { noise: BiquadFilterNode; gain: GainNode };
+  private ambience?: Ambience;
+  radio?: Radio;
 
   start() {
     if (this.ctx) return;
@@ -25,23 +28,21 @@ export class GameAudio {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     const band = c.createBiquadFilter(); band.type = 'bandpass'; band.frequency.value = 1150; band.Q.value = 3.5; this.skid = gain(out); band.connect(this.skid);
     noise.buffer = buffer; noise.loop = true; noise.connect(band); noise.start();
+    const low = c.createBiquadFilter(), rg = gain(out); low.type = 'lowpass'; low.frequency.value = 180; noise.connect(low).connect(rg); this.rumble = { noise: low, gain: rg };
+    this.radio = new Radio(c, out); const outdoors = c.createGain(); outdoors.gain.value = OUTDOORS; outdoors.connect(out); this.ambience = new Ambience(c, outdoors);
     const sg = gain(out); this.siren = { osc: osc('triangle', sg), gain: sg };
   }
-  update(dt: number, o: { inCar: boolean; speed: number; throttle: number; slip: number; siren: boolean; time: number }) {
+  update(dt: number, o: { inCar: boolean; speed: number; throttle: number; slip: number; siren: boolean; time: number; around: Surroundings | null }): string | null {
     const c = this.ctx;
-    if (!c) return;
+    if (!c) return null;
     const t = c.currentTime, gear = Math.min(5, Math.floor(o.speed / 7.5)), rpm = 0.28 + ((o.speed - gear * 7.5) / 7.5) * 0.55 + gear * 0.035, f = 36 + rpm * 92;
     this.engine.a.frequency.setTargetAtTime(f, t, 0.05); this.engine.b.frequency.setTargetAtTime(f / 2, t, 0.05); this.engine.filter.frequency.setTargetAtTime(260 + rpm * 700 + Math.abs(o.throttle) * 500, t, 0.08);
     this.engine.gain.gain.setTargetAtTime(o.inCar ? 0.055 + Math.abs(o.throttle) * 0.06 : 0, t, 0.1);
     this.skid.gain.setTargetAtTime(o.inCar && o.speed > 6 ? clamp((o.slip - 0.15) * 0.9, 0, 0.3) : 0, t, 0.05);
     this.siren.osc.frequency.setTargetAtTime(700 + Math.sin(o.time * 4) * 280, t, 0.03); this.siren.gain.gain.setTargetAtTime(o.siren ? 0.035 : 0, t, 0.1);
-    if (this.radioOn && o.inCar && (this.radioTimer -= dt) <= 0) this.playBeat();
-  }
-  private playBeat() {
-    const pattern = [0, 4, 3, 2, 4, 5, 4, 3, 2, 1, 0, 2, 1, 0, 1, 0], step = this.beat % 32, note = pattern[step % 16] + (step >= 16 ? 2 : 0);
-    this.radioTimer = 0.21; this.beat++;
-    if (step % 2 === 0 || Math.random() < 0.45) this.pluck(ROOT * 2 ** (HIJAZ[note % 8] / 12), 0.22);
-    if ([0, 3, 4, 6].includes(step % 8)) this.tone(step % 8 === 0 ? 95 : 190, 0.16, step % 8 === 0 ? 0.3 : 0.12, 'sine', 45);
+    this.rumble.gain.gain.setTargetAtTime(o.inCar ? 0.05 + Math.abs(o.throttle) * 0.12 : 0, t, 0.12); this.rumble.noise.frequency.setTargetAtTime(110 + rpm * 260, t, 0.08);
+    if (o.around) this.ambience?.update(dt, o.around, o.time);
+    return this.radio?.update(dt, o.inCar) ?? null;
   }
   private pluck(freq: number, volume: number) { for (const [m, v] of [[1, 1], [2, 0.45], [3, 0.25]]) this.tone(freq * m, 0.55 / m, volume * v * 0.5, 'triangle'); }
   tone(freq: number, length: number, volume: number, type: OscillatorType = 'sine', to = freq) {

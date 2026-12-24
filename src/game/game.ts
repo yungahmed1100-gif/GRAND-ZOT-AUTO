@@ -29,6 +29,7 @@ import { MISSIONS, type Mission, type PlaceId, type Step } from './missions';
 import { People, type Mover } from './people';
 import { Phone } from './phone';
 import { Goats } from '../entities/goats';
+import { Soundscape } from './soundscape';
 import { Kickabout } from './kickabout';
 import { CALM, forecast, holdRain, SKY_NAMES, SKY_NEWS, stepAir, WADI_NEWS, type Air, type Sky } from './weather';
 import { Pipeline } from './pipeline';
@@ -60,6 +61,7 @@ export class Game {
   /** Set from the console to try a kind of weather; otherwise the forecast decides. */
   skyOverride: Sky | null = null;
   private skyNow: Sky = 'clear';
+  private readonly soundscape: Soundscape;
   private readonly goats: Goats;
   private readonly kickabout: Kickabout;
   /** A place picked on the phone. */
@@ -72,7 +74,7 @@ export class Game {
   private readonly scene = new THREE.Scene();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly pipeline: Pipeline;
-  private readonly sky: SkySystem;
+  readonly sky: SkySystem;
   readonly chase: ChaseCamera;
   readonly input: Input;
   readonly effects = new Effects();
@@ -104,7 +106,7 @@ export class Game {
     this.missionSpot = home.spots[3];
     this.scene.add(this.player.body.root, this.car.model.root, this.people.group, this.police.group, this.traffic.group, this.effects.group);
     this.phone = new Phone(this); this.brawl = new Brawl(this); this.driving = new Driving(this); this.scene.add(this.driving.skids.mesh, this.driving.props.group);
-    this.goats = new Goats(this.world); this.kickabout = new Kickabout(this.world); this.scene.add(this.goats.group, this.kickabout.ball);
+    this.goats = new Goats(this.world); this.kickabout = new Kickabout(this.world); this.soundscape = new Soundscape(this); this.scene.add(this.goats.group, this.kickabout.ball);
     this.makeDallahs(free);
     this.chase = new ChaseCamera(camera, field, collision); this.chase.snap(...home.spawn, home.facing + Math.PI);
     this.input = new Input(canvas);
@@ -183,6 +185,7 @@ export class Game {
 
   // ---- frame ----
   frame(dt: number) {
+    this.input.poll(this.inCar);
     const paused = !this.playing || this.menu.open || this.dialog.open || this.phone.open;
     this.time += dt;
     if (this.playing) this.keys();
@@ -203,7 +206,8 @@ export class Game {
     this.chase.update(dt, { x: at.x, z: at.z, heading: this.inCar ? this.ride.state.heading : this.player.heading, speed: this.inCar ? this.ride.speed : this.player.speed, inCar: this.inCar || !this.playing, lookX: paused ? 0 : this.input.lookX, lookY: paused ? 0 : this.input.lookY, zoom: paused ? 0 : this.input.zoom });
     const y = this.world.field.at(at.x, at.z);
     this.sky.update(this.playing ? this.state.hour : 17.35, at.x, y, at.z, this.air); this.world.weathering.update(this.air, this.time, this.sky.night); this.world.setNight(this.sky.night); this.world.focus(at.x, at.z);
-    this.audio.update(dt, { inCar: this.inCar && !paused, speed: this.ride.speed, throttle: this.throttle(), slip: this.ride.slip, siren: this.police.stars > 0 && !this.police.pursuit.searching && !paused, time: this.time });
+    const said = this.audio.update(dt, { around: this.playing ? this.soundscape.read(dt) : null, inCar: this.inCar && !paused, speed: this.ride.speed, throttle: this.throttle(), slip: this.ride.slip, siren: this.police.stars > 0 && !this.police.pursuit.searching && !paused, time: this.time });
+    if (said) this.hud.toast(this.audio.radio?.current?.name ?? '', said);
     this.present(step);
     this.pipeline.render(dt); this.phone.afterRender(this.renderer.domElement); this.input.endFrame();
   }
@@ -220,7 +224,7 @@ export class Game {
     if (i.hit('KeyP') && !this.brawl.active) { this.phone.view.show(); return; }
     if (i.hit('KeyF')) this.driving.toggle();
     if (i.hit('KeyH')) this.honk();
-    if (i.hit('KeyR') && this.inCar) { this.audio.radioOn = !this.audio.radioOn; this.hud.toast(this.audio.radioOn ? 'إذاعة عود السيباني' : 'الراديو مسكّر'); }
+    if (i.hit('KeyR') && this.inCar) { this.hud.toast(this.audio.radio?.turn()?.name ?? 'الراديو مسكّر'); }
     if (i.hit('KeyT') && !this.inCar) { const p = this.world.graph.snap(this.player.x, this.player.z); if (p.distance < 80) this.car.state = { x: p.x, z: p.z, heading: p.heading, vx: 0, vz: 0, steer: 0 }; else this.hud.toast('بعيد عن الشارع', 'قرّب من الشارع أول'); }
     if (i.hit('KeyE') && !this.inCar && !this.brawl.active) void this.activities.spots()[0]?.run();
   }
@@ -282,7 +286,7 @@ export class Game {
     const objective = delivery ? `وصّل الكرك: ${delivery.name}` : step && 'text' in step ? step.text + (step.type === 'tour' ? ` (باقي ${arabicNumber(r.remaining.length)})` : '') : null;
     this.hud.render({
       state: this.state, sky: SKY_NAMES[this.skyNow], stars: this.police.stars, kmh: this.inCar ? this.ride.kmh : null, objective, subtitle: null, timeLeft: delivery?.left ?? r.timeLeft, drift: this.drift.current, hidden: this.police.pursuit.searching ? this.police.pursuit.cooled : null, fight: this.brawl.bout ? { name: this.brawl.bout.name, you: this.brawl.bout.fight.playerHealth, foe: this.brawl.bout.fight.foeHealth } : null,
-      prompt: spot ? `E · ${spot.label}` : nearCar ? `F · ${this.driving.label(nearCar)}` : null,
+      prompt: spot ? `${this.input.name('E')} · ${spot.label}` : nearCar ? `${this.input.name('F')} · ${this.driving.label(nearCar)}` : null,
       meter: step?.type === 'goto' && step.careful ? { label: step.careful, value: 1 - r.damage / 100 } : step?.type === 'drift' ? { label: 'التفحيط', value: Math.min(1, r.drift / step.points) } : null,
     });
     const blips: Blip[] = [...targets.map((t) => ({ x: t.x, z: t.z, color: '#ff4f8b', label: t.name, edge: true })), ...(this.police.stars ? this.police.active : []).map((c) => ({ x: c.state.x, z: c.state.z, color: Math.sin(this.time * 12) > 0 ? '#ff3b3b' : '#3b7bff' }))];

@@ -109,7 +109,7 @@ export class Driving {
     if (wading && car.speed > 2) for (const s of [-1, 1]) g.effects.smoke(before.x + Math.cos(before.heading) * s, g.world.field.at(before.x, before.z), before.z - Math.sin(before.heading) * s, '#b9a68a');
     this.hitCars();
     const s = car.state; g.player.x = s.x; g.player.z = s.z;
-    if (car.impact > 2.5) { g.audio.thud(car.impact); g.runner.addImpact(car.impact); g.drift.crash(); g.chase.shake(car.impact * 0.03); if (car.impact > NOISY_CRASH) g.people.startle(s.x, s.z, CRASH_HEARD); if (car.impact > CLIP_CRASH) g.phone.film('crash'); }
+    if (car.impact > 2.5) { g.audio.thud(car.impact); g.input.rumble(car.impact / 16); g.runner.addImpact(car.impact); g.drift.crash(); g.chase.shake(car.impact * 0.03); if (car.impact > NOISY_CRASH) g.people.startle(s.x, s.z, CRASH_HEARD); if (car.impact > CLIP_CRASH) g.phone.film('crash'); }
     this.hitProps(); this.trail(dt, onTarmac, handbrake);
     const { gained, banked } = g.drift.update(car.slip, car.speed, dt);
     if (gained) g.runner.addDrift(gained);

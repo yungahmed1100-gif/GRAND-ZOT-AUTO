@@ -9,13 +9,13 @@ const WALK = 2.1, RUN = 6.2, JUMP = 4.4, GRAVITY = 12, RADIUS = 0.34;
 export class Player {
   readonly body = new Character(HAIDOZO);
   x = 0; z = 0; heading = 0; speed = 0;
-  private lift = 0;
+  lift = 0;
   private fall = 0;
   constructor(private readonly field: HeightField, private readonly world: CollisionWorld) {}
 
   teleport(x: number, z: number, heading = this.heading) { Object.assign(this, { x, z, heading, speed: 0, lift: 0, fall: 0 }); }
   move(dt: number, side: number, forward: number, viewHeading: number, run: boolean, jump: boolean) {
-    const moving = side !== 0 || forward !== 0, target = moving ? (run ? RUN : WALK) : 0;
+    const moving = side !== 0 || forward !== 0, target = moving ? (run ? RUN : WALK) * Math.min(1, Math.hypot(side, forward)) : 0;
     this.speed += (target - this.speed) * damp(9, dt);
     if (moving) this.heading += wrapAngle(viewHeading + Math.atan2(-side, forward) - this.heading) * damp(11, dt);
     if (jump && this.lift === 0) this.fall = JUMP;
