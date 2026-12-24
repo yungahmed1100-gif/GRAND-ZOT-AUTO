@@ -1,6 +1,7 @@
 import type { VehicleKind } from '../entities/carModel';
 import type { RoomId } from '../world/rooms';
 import type { Mission, PlaceId, Step } from './missions';
+import { STOPPED } from './nextStep';
 
 export type FailReason = 'timeout' | 'damage' | 'busted' | 'quiz' | 'beaten' | 'outrun';
 export const FAIL_TEXT: Record<FailReason, string> = { timeout: 'خلص الوقت!', damage: 'خربت كل شي!', busted: 'مسكتك الشرطة!', quiz: 'رسبت... راجع وارجع.', beaten: 'الأرض باردة، صح؟', outrun: 'سبقك، وهرّن لك بعد.' };
@@ -8,7 +9,9 @@ export interface World { x: number; z: number; inCar: boolean; speed: number; mo
 export interface RunnerEvents { onStep(step: Step): void; onComplete(m: Mission): void; onFail(m: Mission, reason: FailReason): void; onVisit(place: PlaceId): void }
 /** Things that happen elsewhere in the game and may finish a step. */
 export type Happening = { type: 'fight'; rowdy: string; won: boolean } | { type: 'photo' } | { type: 'throw'; metres: number } | { type: 'topple'; count: number } | { type: 'race'; won: boolean } | { type: 'enter'; room: RoomId };
-const ARRIVE_CAR = 9, ARRIVE_FOOT = 5, MAX_DAMAGE = 100, DAMAGE_PER_IMPACT = 3.5, HARMLESS_IMPACT = 2, IN_FRAME = 60;
+/** How close counts as there, by car and on foot. */
+export const ARRIVE_CAR = 9, ARRIVE_FOOT = 5;
+const MAX_DAMAGE = 100, DAMAGE_PER_IMPACT = 3.5, HARMLESS_IMPACT = 2, IN_FRAME = 60;
 
 /** Walks through a mission's steps. Knows nothing about rendering or UI. */
 export class MissionRunner {
@@ -25,6 +28,8 @@ export class MissionRunner {
   choices: readonly string[] = [];
   constructor(private readonly events: RunnerEvents) {}
 
+  /** Which step he is at. */
+  get at(): number { return this.index; }
   get step(): Step | null { return this.mission?.steps[this.index] ?? null; }
   get targets(): PlaceId[] { const s = this.step; return s?.type === 'goto' || s?.type === 'film' ? [s.place] : s?.type === 'tour' ? this.remaining : s?.type === 'earn' ? ['karak'] : []; }
 
@@ -68,7 +73,7 @@ export class MissionRunner {
     const s = this.step;
     if (!s) return;
     if (this.timeLeft !== null && (this.timeLeft -= dt) <= 0) { this.fail('timeout'); return; }
-    const reached = (p: PlaceId) => { const [x, z] = w.at(p); return Math.hypot(x - w.x, z - w.z) < (w.inCar ? ARRIVE_CAR : ARRIVE_FOOT) && w.speed < 7; };
+    const reached = (p: PlaceId) => { const [x, z] = w.at(p); return Math.hypot(x - w.x, z - w.z) < (w.inCar ? ARRIVE_CAR : ARRIVE_FOOT) && w.speed < STOPPED; };
     if (s.type === 'goto' && reached(s.place) && (!s.needsCar || w.inCar)) { this.events.onVisit(s.place); this.advance(); }
     else if (s.type === 'tour') {
       const hit = this.remaining.find(reached);

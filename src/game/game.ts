@@ -26,6 +26,7 @@ import { ChaseCamera, type Shot } from './camera';
 import { DriftMeter } from './drift';
 import { Driving } from './driving';
 import { Effects } from './effects';
+import { Guidance } from './guidance';
 import { FAIL_TEXT, MissionRunner, type Happening } from './missionRunner';
 import { NAMES } from './cast';
 import { calling, taleOf } from './tales';
@@ -87,7 +88,7 @@ export class Game {
   readonly goats: Goats;
   readonly kickabout: Kickabout;
   /** A place picked on the phone. */
-  private waypoint: { x: number; z: number; name: string } | null = null;
+  waypoint: { x: number; z: number; name: string } | null = null;
   inCar = false;
   /** Haidozo as seen through the windscreen; the walking figure hides while he drives. */
   readonly driver = new Character(HAIDOZO);
@@ -100,6 +101,7 @@ export class Game {
   readonly chase: ChaseCamera;
   readonly input: Input;
   readonly effects = new Effects();
+  readonly guidance: Guidance;
   readonly activities: Activities;
   private readonly mapView: MapView;
   private readonly menu: PauseMenu;
@@ -144,7 +146,7 @@ export class Game {
     this.car = new Car({ color: OWN_PAINT, kind: 'echo', plate: '٧٧ ح ز', rims: this.state.rims }, ...home.carSpot, home.carHeading, field, collision, true);
     this.driver.root.visible = false; this.driver.ride(false); this.car.model.seat().add(this.driver.root);
     this.people = new People(this.world); this.police = new Police(graph, field, collision); this.traffic = new Traffic(graph, field, collision);
-    this.missionSpot = home.spots[3];
+    this.missionSpot = home.spots[3]; this.guidance = new Guidance(this); this.effects.group.add(this.guidance.beacons.group);
     this.scene.add(this.player.body.root, this.car.model.root, this.people.group, this.police.group, this.traffic.group, this.effects.group);
     this.tumbles = new Tumbles((x, z) => field.at(x, z));
     this.phone = new Phone(this); this.brawl = new Brawl(this); this.pleading = new Pleading(this); this.driving = new Driving(this); this.scene.add(this.driving.skids.mesh, this.driving.props.group);
@@ -227,7 +229,7 @@ export class Game {
     this.indoors.refresh(); this.runner.start(m, choices);
   }
   private async onStep(step: Step) {
-    this.routeClock = 0;
+    this.routeClock = 0; if (!['say', 'choose', 'quiz'].includes(step.type)) this.audio.blip();
     this.stories.prepare(step);
     if (step.type === 'enter' && this.indoors.room?.id === step.room) { this.runner.advance(); return; }
     if (step.type === 'say') { await this.dialog.talk(step.lines, (l) => this.stories.act(l)); this.stories.calm(); this.runner.advance(); }
@@ -386,7 +388,8 @@ export class Game {
     if ((this.saveClock += dt) > AUTOSAVE) { this.saveClock = 0; save(this.state); }
     if ((this.routeClock -= dt) <= 0) { this.routeClock = 1.5; const t = this.nearestTarget(); this.route = t ? this.world.graph.route([this.player.x, this.player.z], t) : []; }
   }
-  private targets(): { x: number; z: number; name: string }[] {
+  /** Everything the present task is about; `guidance` adds the detours. */
+  targets(): { x: number; z: number; name: string }[] {
     const d = this.activities.delivery;
     if (d) return [d];
     if (this.jobs.targets) return this.jobs.targets;
@@ -398,19 +401,18 @@ export class Game {
     if (step?.type === 'throw' || step?.type === 'topple') return [{ x: MEET[0], z: MEET[1], name: 'ساحة الشباب' }];
     if (this.runner.mission) return ids.map((id) => ({ x: this.world.places[id][0], z: this.world.places[id][1], name: PLACE_NAMES[id] }));
     if (this.waypoint) return [this.waypoint];
-    return MISSIONS[this.state.mission] ? [{ x: this.missionSpot[0], z: this.missionSpot[1], name: 'مهمة' }] : [];
+    return MISSIONS[this.state.mission] ? [{ x: this.missionSpot[0], z: this.missionSpot[1], name: 'ابدا المهمة' }] : [];
   }
-  private nearestTarget(): Vec2 | null { const t = this.targets().sort((a, b) => dist(a.x, a.z, this.player.x, this.player.z) - dist(b.x, b.z, this.player.x, this.player.z))[0]; return t && dist(t.x, t.z, this.player.x, this.player.z) > 30 ? [t.x, t.z] : null; }
+  private nearestTarget(): Vec2 | null { const t = this.guidance.aims()[0]; return t && !this.indoors.room && dist(t.x, t.z, this.player.x, this.player.z) > 30 ? [t.x, t.z] : null; }
 
   private present(dt: number) {
-    const targets = this.playing ? this.targets() : [], r = this.runner, step = r.step, delivery = this.activities.delivery;
-    this.effects.update(dt, this.time, targets.map((t) => ({ x: t.x, y: this.world.field.at(t.x, t.z), z: t.z, color: r.mission || delivery || this.jobs.busy ? '#ff4f8b' : '#ffb469' })));
+    const r = this.runner, step = r.step, delivery = this.activities.delivery; this.effects.update(dt);
     if (!this.playing) return;
     const { x: mapX, z: mapZ } = this.indoors.townSpot, spot = this.inCar || this.pleading.active || this.dialog.open || this.brawl.active || this.jobs.shootout ? undefined : this.activities.spots()[0], nearCar = this.inCar || this.pleading.active || this.jobs.shootout ? null : this.driving.nearest();
-    const objective = delivery ? `وصّل الكرك: ${delivery.name}` : this.jobs.objective ?? this.surprises.objective ?? (step && 'text' in step && step.type !== 'choose' ? step.text + (step.type === 'tour' ? ` (باقي ${arabicNumber(r.remaining.length)})` : '') : null);
     const quiet = this.dialog.open || this.menu.open || this.phone.open || this.pleading.active;
+    const { task, marker } = this.guidance.update(dt, this.time, quiet), targets = this.indoors.room ? [] : this.guidance.aims();
     this.hud.render({
-      hint: quiet ? null : this.hint(dt, spot ? 1 : 0, Boolean(nearCar && 'car' in nearCar && nearCar.car === this.car)), state: this.state, sky: SKY_NAMES[this.skyNow], stars: this.police.stars, kmh: this.inCar ? this.ride.kmh : null, objective, subtitle: null, timeLeft: delivery?.left ?? this.jobs.left ?? this.surprises.left ?? r.timeLeft, drift: this.drift.current, hidden: this.police.pursuit.searching ? this.police.pursuit.cooled : null, fight: this.brawl.bout ? { name: this.brawl.bout.name, you: this.brawl.bout.fight.playerHealth, foe: this.brawl.bout.fight.foeHealth } : null,
+      hint: quiet ? null : this.hint(dt, spot ? 1 : 0, Boolean(nearCar && 'car' in nearCar && nearCar.car === this.car)), state: this.state, sky: SKY_NAMES[this.skyNow], stars: this.police.stars, kmh: this.inCar ? this.ride.kmh : null, task, marker, timeLeft: delivery?.left ?? this.jobs.left ?? this.surprises.left ?? r.timeLeft, drift: this.drift.current, hidden: this.police.pursuit.searching ? this.police.pursuit.cooled : null, fight: this.brawl.bout ? { name: this.brawl.bout.name, you: this.brawl.bout.fight.playerHealth, foe: this.brawl.bout.fight.foeHealth } : null,
       prompt: spot ? `${this.input.name('E')} · ${spot.label}` : nearCar ? `${this.input.name('F')} · ${this.driving.label(nearCar)}` : this.pleading.active || this.dialog.open ? null : this.hands.prompt(),
       meter: step?.type === 'goto' && step.careful ? { label: step.careful, value: 1 - r.damage / 100 } : this.race ? { label: this.race.lead > 0 ? `${NAMES[this.race.rival]} قدّامك` : 'أنت قدّام', value: Math.max(0.04, Math.min(1, 0.5 - this.race.lead / 160)) } : step?.type === 'topple' ? { label: 'الكركبة', value: r.toppled / step.count } : step?.type === 'drift' ? { label: 'التفحيط', value: Math.min(1, r.drift / step.points) } : this.jobs.meter ?? this.surprises.meter,
     });

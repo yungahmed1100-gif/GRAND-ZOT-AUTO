@@ -72,3 +72,10 @@ So accuracy and real street objects come first, right after the frame rate.
 - First tried now, and working: knocking a camera over, driving off from an officer, taking walled-in cars, and lifting, throwing, settings and phone with a (simulated) controller.
 - Measured at 1080p on the M2: 58 to 60 FPS; with the processor slowed four times 41 to 60.
 - Not tested: Windows, a really weak computer, a phone, Safari, and any sound by ear.
+
+## 24 December 2026, clearer missions
+
+- A panel at the top right shows the mission, the step (١ من ٣), the goal and one exact instruction with its key and the distance.
+- The place carries its name and distance on the screen, with an arrow at the edge when it is out of view. The stop is a pink circle as large as the area that counts, with a beam seen from far away.
+- Detours come first: to the Echo, out of a room, to the karak man. Arriving too fast or in the wrong car is said instead of silently doing nothing.
+- After 25 seconds without getting closer the panel moves to call attention. Between missions it shows how to start the next one.
