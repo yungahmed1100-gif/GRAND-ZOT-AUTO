@@ -22,7 +22,7 @@ import { createWorld, PLACE_NAMES, type GameWorld } from '../world/createWorld';
 import { newlyEarned } from './achievements';
 import { Activities } from './activities';
 import { Brawl } from './brawl';
-import { ChaseCamera } from './camera';
+import { ChaseCamera, type Shot } from './camera';
 import { DriftMeter } from './drift';
 import { Driving } from './driving';
 import { Effects } from './effects';
@@ -61,6 +61,8 @@ const MAX_STEP = 1 / 60, MAX_FRAME = 0.1, HOURS_PER_SECOND = 1 / 60, SPEED_LIMIT
 
 const BUSTED = ['سوق بهدوء يا حيدوزو.', 'الشرطي طلب سيلفي مع الإيكو.', 'قال لك: أعرف أبوك.', 'والرخصة صورتك فيها راقد.'] as const;
 
+/** How far away somebody may stand and still be in the picture of a conversation, and how much lower a seated face is. */
+const TALK_RANGE = 4.5, SEATED = 0.42, LAMP_REACH = 24;
 export class Game {
   state: GameState = newGame();
   readonly world: GameWorld;
@@ -287,18 +289,32 @@ export class Game {
     if (!inside) this.traffic.update(step, night, at, this.inCar ? solid : [...solid, { x: this.player.x, z: this.player.z, r: 0.5 }]);
     const riding = new Set<string>(this.runner.mission?.passengers && this.inCar && !this.isAwaitingPickup() ? this.runner.mission.passengers : []); if (this.race) riding.add(this.race.rival);
     const movers = [...cars, ...this.traffic.drivers.map((d) => d.car)].map((c) => ({ ...c.state, long: Math.max(0, c.body.half - 2.4), wide: Math.max(0, c.body.width - 0.98) }));
-    this.people.update(step, this.player, riding, inside ? [] : movers); if (this.dialog.open) this.people.talking(dt, this.player, this.inCar ? null : this.player.body); if (step && !inside) this.townLife(step, movers);
+    this.people.update(step, this.player, riding, inside ? [] : movers); if (this.dialog.open) this.people.talking(dt, this.player, this.inCar ? null : this.player.body, this.partner); else this.partner = null; if (step && !inside) this.townLife(step, movers);
     if (step) this.live(step);
     if (!this.playing) { const a = this.time * 0.04; this.chase.yaw = this.world.home.facing + Math.PI + Math.sin(a) * 0.5; }
-    this.chase.update(dt, { x: at.x, z: at.z, heading: this.inCar ? this.ride.state.heading : this.player.heading, speed: this.inCar ? this.ride.speed : this.player.speed, inCar: this.inCar || !this.playing, seat: this.inCar ? this.ride.body.camera : undefined, lookX: paused ? 0 : this.input.lookX, lookY: paused ? 0 : this.input.lookY, zoom: paused ? 0 : this.input.zoom });
+    this.chase.update(dt, { x: at.x, z: at.z, heading: this.inCar ? this.ride.state.heading : this.player.heading, speed: this.inCar ? this.ride.speed : this.player.speed, inCar: this.inCar || !this.playing, seat: this.inCar ? this.ride.body.camera : undefined, lookX: paused ? 0 : this.input.lookX, lookY: paused ? 0 : this.input.lookY, zoom: paused ? 0 : this.input.zoom, talk: this.dialog.open && !this.inCar && this.playing ? this.conversation() : null });
     this.pleading.frame(dt);
     const y = this.world.field.at(at.x, at.z);
-    this.sky.update(this.playing ? this.state.hour : 17.35, at.x, y, at.z, this.air); this.world.weathering.update(this.air, this.time, this.sky.night); PEOPLE_TIME.value = this.time; this.world.birds.update(this.time, at.x, at.z, this.sky.night, Math.max(this.air.rain, this.air.dust)); this.pipeline.heat = shimmer(this.playing ? this.state.hour : 17.35, this.air); this.world.setNight(this.sky.night);
+    this.sky.update(this.playing ? this.state.hour : 17.35, at.x, y, at.z, this.air); this.world.weathering.update(this.air, this.time, this.sky.night); PEOPLE_TIME.value = this.time; this.world.birds.update(this.time, at.x, at.z, this.sky.night, Math.max(this.air.rain, this.air.dust)); this.pipeline.heat = shimmer(this.playing ? this.state.hour : 17.35, this.air); this.world.setNight(this.sky.night); this.lightTalk();
     if (inside) { this.sky.shelter(at.x, y, at.z); this.pipeline.heat = 0; inside.update?.(this.time, this.state.hour); } else this.world.focus(at.x, at.z);
     const said = this.audio.update(dt, { around: this.playing ? this.soundscape.read(dt) : null, inCar: this.inCar && !paused, speed: this.ride.speed, throttle: this.throttle(), slip: this.ride.slip, siren: this.police.stars > 0 && !this.police.pursuit.searching && !paused, time: this.time, voice: this.ride.body.voice });
     if (said) this.hud.toast(this.audio.radio?.current?.name ?? '', said);
     this.present(step);
     this.pipeline.render(dt); this.phone.afterRender(this.renderer.domElement); this.input.endFrame();
+  }
+  /** Who is filmed while people talk: whoever speaks, over the other one's shoulder. */
+  private conversation(): Shot | null {
+    const { player, people } = this, told = this.stories.speaker, near = (id: string) => { const n = people.npcs.get(id); return n?.body.root.visible && !n.hosted?.lie && dist(n.x, n.z, player.x, player.z) < TALK_RANGE ? n : undefined; };
+    if (told && told !== 'haidozo') this.partner = told; if (!this.partner || !near(this.partner)) this.partner = [...people.npcs.values()].filter((n) => near(n.id)).sort((a, b) => dist(a.x, a.z, player.x, player.z) - dist(b.x, b.z, player.x, player.z))[0]?.id ?? null;
+    const other = this.partner ? near(this.partner) : undefined; if (!other) return null;
+    const low = other.seat ? SEATED : 0; return told === 'haidozo' && !low ? { from: other, to: { x: player.x, z: player.z, drop: 0 } } : { from: player, to: { x: other.x, z: other.z, drop: low } };
+  }
+  private partner: string | null = null;
+  private lent = false;
+  /** A little warm light on the faces of people who talk at night. */
+  private lightTalk(): void {
+    const { home } = this.world, shot = !this.indoors.room && this.sky.night > 0.3 && this.dialog.open && !this.inCar && dist(this.player.x, this.player.z, ...home.spawn) > LAMP_REACH ? this.conversation() : null;
+    if (shot) { const { camera } = this.chase, { to } = shot; home.lend({ x: to.x + (camera.position.x - to.x) * 0.6, y: this.world.field.at(to.x, to.z) + 2.5, z: to.z + (camera.position.z - to.z) * 0.6 }, this.sky.night); this.lent = true; } else if (this.lent) { home.lend(null); this.lent = false; }
   }
   private isAwaitingPickup() { return this.runner.awaiting || (this.runner.mission?.id === 'stranded' && this.runner.targets[0] === 'fuel'); }
   private throttle() { return this.input.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']); }

@@ -1,5 +1,5 @@
 import { dist } from '../core/math';
-import type { RoomId } from '../world/rooms';
+import type { RoomId, Stand } from '../world/rooms';
 import { NAMES, type SpeakerId } from './cast';
 import type { Message } from './contacts';
 import type { Game } from './game';
@@ -8,7 +8,7 @@ import { applyReward } from './state';
 import { calling, closeChapter, endingOf, progressOf, taleOf } from './tales';
 
 /** Metres at which nobody notices that somebody has gone, and how often the phone looks for new stories. */
-const UNSEEN = 70, LOOK_EVERY = 3, SPREAD = 1.1, IN_FRONT = 2.2, BESIDE = 3.4;
+const UNSEEN = 70, LOOK_EVERY = 3, APART = 0.8, IN_FRONT = 2.1, BESIDE = 3.4;
 const LATER = ['على راحتك. القصة ما بتهرب.', 'طيب، بس لا تتأخر.', 'عادي. بكمل السالفة مع الجدار.'];
 
 /** Plays the personal stories: brings people to where a part needs them, and closes it with its ending. */
@@ -45,25 +45,37 @@ export class Stories {
   prepare(step: Step): void {
     const { g } = this; if (step.type === 'enter' && g.indoors.room?.id === step.room) this.gather(step.room);
     if (step.type !== 'goto' || !step.meet) return;
-    const [x, z] = g.world.places[step.place];
-    step.meet.forEach((who, i) => { if (who === 'haidozo' || !g.people.npcs.has(who)) return; this.away.add(who); const a = i * 2.1 + 0.6; g.people.bring(who, x + Math.sin(a) * BESIDE, z + Math.cos(a) * BESIDE, a + Math.PI); });
+    const { fuel, karak } = g.world.landmarks.sites, [x, z] = step.place === 'fuel' ? fuel.toWorld(0, 4) : step.place === 'karak' ? karak.toWorld(-2.4, 7) : g.world.places[step.place];
+    step.meet.forEach((who, i) => { if (who === 'haidozo' || !g.people.npcs.has(who)) return; this.away.add(who); const a = i * 2.1 + 0.6; g.people.bring(who, x + Math.sin(a) * BESIDE, z + Math.cos(a) * BESIDE, a + Math.PI, step.place === 'fuel' || step.place === 'karak'); });
   }
   /** Seats the guests of the current step inside a room, facing the door. */
   gather(room: RoomId): void {
     const { g } = this, s = g.runner.step; if (s?.type !== 'enter' || s.room !== room || !s.meet) return;
-    const { inside } = g.world.rooms[room], ahead = [Math.sin(inside.heading), Math.cos(inside.heading)];
-    s.meet.forEach((who, i) => {
-      const side = (i - (s.meet!.length - 1) / 2) * SPREAD, [x, z] = g.world.free(inside.x + ahead[0] * IN_FRONT + ahead[1] * side, inside.z + ahead[1] * IN_FRONT - ahead[0] * side, 0.3);
+    const { inside } = g.world.rooms[room], taken: { x: number; z: number }[] = [];
+    s.meet.forEach((who) => {
+      const { x, z } = this.standing(inside, taken); taken.push({ x, z });
       g.people.host(who, { x, z, heading: Math.atan2(inside.x - x, inside.z - z) }); this.away.add(who);
     });
   }
+  /** Free floor in front of the door that he can see from there, apart from the others. */
+  private standing(door: Stand, taken: readonly { x: number; z: number }[]): { x: number; z: number } {
+    const { collision } = this.g.world;
+    for (const far of [IN_FRONT, IN_FRONT + 0.6, IN_FRONT - 0.5, IN_FRONT + 1.3]) for (const turn of [0, 0.42, -0.42, 0.8, -0.8]) {
+      const a = door.heading + turn, at = (d: number) => ({ x: door.x + Math.sin(a) * d, z: door.z + Math.cos(a) * d }), spot = at(far);
+      if (taken.some((t) => dist(t.x, t.z, spot.x, spot.z) < APART) || collision.resolve(spot.x, spot.z, 0.32).hit || [0.4, 0.7, 0.9].some((t) => collision.resolve(at(far * t).x, at(far * t).z, 0.1).hit)) continue;
+      return spot;
+    }
+    return { x: door.x + Math.sin(door.heading), z: door.z + Math.cos(door.heading) };
+  }
   /** The gesture that goes with a line. */
   act([who, , gesture]: Line): void {
-    const { g } = this; this.calm(); if (!gesture) return;
+    const { g } = this; this.calm(); this.speaker = who; if (!gesture) return;
     const body = who === 'haidozo' ? (g.inCar ? undefined : g.player.body) : g.people.npcs.get(who)?.body; if (body) { body.gesture = gesture; this.acting = body; }
   }
+  /** Who says the line on screen. */
+  speaker: SpeakerId | null = null;
   private acting?: { gesture?: unknown };
-  calm(): void { if (this.acting) this.acting.gesture = undefined; this.acting = undefined; }
+  calm(): void { this.speaker = null; if (this.acting) this.acting.gesture = undefined; this.acting = undefined; }
 
   /** The end of a part: progress, reward, and after the last one the ending. False when it was not a story. */
   async finish(m: Mission): Promise<boolean> {

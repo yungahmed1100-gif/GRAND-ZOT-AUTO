@@ -11,7 +11,7 @@ const woman = (more: Partial<Look>): Look => ({ headgear: 'hijab', robe: '#17161
 export const DOCTOR = 'badriya';
 export const TOWNSWOMEN: readonly Townswoman[] = [
   {
-    id: DOCTOR, name: 'د. بدرية', about: 'طبيبة العيادة، عمرها ٤١', offer: 'راجع د. بدرية', look: woman({ face: 'mona', outfit: 'coat', robe: '#eef1f2', accent: '#4f7d86' }), near: [-417, 84], habit: 'phone',
+    id: DOCTOR, name: 'د. بدرية', about: 'طبيبة العيادة، عمرها ٤١', offer: 'راجع د. بدرية', look: woman({ face: 'mona', outfit: 'coat', robe: '#eef1f2', accent: '#4f7d86' }), near: [-428, 66], habit: 'phone',
     visits: [
       { says: 'أنت سليم. ليش جاي؟', answers: [{ label: 'عندي عذر طبي ناقصه مرض.', back: 'عندك مرض: كثرة الأعذار. ما له دوا.' }, { label: 'أسلم بس. وأسأل عن ضغط عبود.', back: 'ضغطه زين. ضغطي أنا يرتفع يوم أشوف غداه.', reward: { rep: 1 } }] },
       { says: 'كم ساعة رقدت أمس؟', answers: [{ label: 'ثلاث. وساعة في المحاضرة.', back: 'المحاضرة ما تنحسب. ارقد سبع، وخفف الكرك.', reward: { rep: 1 } }, { label: 'الرقاد للضعفاء.', back: 'والسيروم للأقوياء. أشوفك باكر.' }] },

@@ -64,7 +64,9 @@ export function createHome(field: HeightField, world: CollisionWorld, graph: Roa
   g.add(bulb, new THREE.Mesh(new THREE.SphereGeometry(0.09), new THREE.MeshBasicMaterial({ color: '#ffe0a8' })).translateX(0.6 * E).translateY(2.75).translateZ(0.3));
 
   const at = (east: number, front: number) => placed.toWorld(east * E, front);
-  return { group: g, setNight: (n: number) => { bulb.intensity = n * 22; }, spawn: at(1, 3), carSpot: at(6.5, 5), carHeading: Math.PI / 2 - along, facing: placed.yaw, at, spots: [at(-1.4, 2.4), at(-3.4, 2.6), at(4.7, 2.2), at(0.6, 4.4), at(-5.4, 3)] };
+  return { group: g, setNight: (n: number) => { bulb.intensity = n * 22; },
+    /** The lamp over the door follows a talk elsewhere in the dark, so that no light is ever added. Null puts it back. */
+    lend: (to: { x: number; y: number; z: number } | null, n = 0) => { if (to) { g.worldToLocal(bulb.position.set(to.x, to.y, to.z)); bulb.intensity = n * 7; } else bulb.position.set(0.6 * E, 2.8, 1.4); bulb.updateMatrixWorld(true); }, spawn: at(1, 3), carSpot: at(6.5, 5), carHeading: Math.PI / 2 - along, facing: placed.yaw, at, spots: [at(-1.4, 2.4), at(-3.4, 2.6), at(4.7, 2.2), at(0.6, 4.4), at(-5.4, 3)] };
 }
 
 /** Loose things along the house street: a thorny tree, a second one across the road, rubble, and cars on the gravel. */

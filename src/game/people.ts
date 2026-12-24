@@ -123,8 +123,8 @@ export class People {
     if ((d.left -= dt) <= 0) n.dodge = undefined;
     return true;
   }
-  /** Brings somebody to a place, facing a point. */
-  bring(id: string, x: number, z: number, heading: number) { const n = this.npcs.get(id)!; n.hosted = undefined; this.leaveSeat(n); n.body.root.rotation.x = 0; let reach = 0; [n.x, n.z] = this.offRoad(() => { const a = Math.random() * 6.3, r = reach++; return this.world.free(x + Math.cos(a) * r, z + Math.sin(a) * r); }); n.heading = n.rest = heading; }
+  /** Brings somebody to a place, facing a point; `paved` allows a forecourt, which otherwise counts as road. */
+  bring(id: string, x: number, z: number, heading: number, paved = false) { const n = this.npcs.get(id)!; n.hosted = undefined; this.leaveSeat(n); n.body.root.rotation.x = 0; let reach = 0; [n.x, n.z] = paved ? this.world.free(x, z) : this.offRoad(() => { const a = Math.random() * 6.3, r = reach++; return this.world.free(x + Math.cos(a) * r, z + Math.sin(a) * r); }); n.heading = n.rest = heading; }
   /** Back to where this person usually is. */
   release(id: string) { const n = this.npcs.get(id)!, [x, z, h] = this.homes.get(id)!; Object.assign(n, { x, z, heading: h, rest: h }); }
   send(id: HomieId, x: number, z: number) { const n = this.npcs.get(id)!; [n.x, n.z] = this.world.free(x, z); }
@@ -144,7 +144,8 @@ export class People {
     }
   }
   /** Lets those close by breathe, turn and gesture while a conversation holds the game. */
-  talking(dt: number, player: { x: number; z: number }, himself: Character | null): void {
+  talking(dt: number, player: { x: number; z: number; heading: number }, himself: Character | null, other: string | null): void {
+    const facing = other && himself && this.npcs.get(other); if (facing && himself.pose !== 'sit') { player.heading += wrapAngle(Math.atan2(facing.x - player.x, facing.z - player.z) - player.heading) * damp(5, dt); himself.root.rotation.y = player.heading; }
     himself?.animate(0, dt);
     for (const n of this.npcs.values()) {
       if (!n.body.root.visible || n.busy || dist(n.x, n.z, player.x, player.z) > EARSHOT) continue;
