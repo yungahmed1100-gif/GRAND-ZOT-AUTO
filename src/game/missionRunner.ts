@@ -1,4 +1,5 @@
 import type { VehicleKind } from '../entities/carModel';
+import type { RoomId } from '../world/rooms';
 import type { Mission, PlaceId, Step } from './missions';
 
 export type FailReason = 'timeout' | 'damage' | 'busted' | 'quiz' | 'beaten' | 'outrun';
@@ -6,7 +7,7 @@ export const FAIL_TEXT: Record<FailReason, string> = { timeout: 'خلص الوق
 export interface World { x: number; z: number; inCar: boolean; speed: number; money: number; stars: number; /** What he is driving. */ kind?: VehicleKind | null; at(place: PlaceId): readonly [number, number] }
 export interface RunnerEvents { onStep(step: Step): void; onComplete(m: Mission): void; onFail(m: Mission, reason: FailReason): void; onVisit(place: PlaceId): void }
 /** Things that happen elsewhere in the game and may finish a step. */
-export type Happening = { type: 'fight'; rowdy: string; won: boolean } | { type: 'photo' } | { type: 'throw'; metres: number } | { type: 'topple'; count: number } | { type: 'race'; won: boolean };
+export type Happening = { type: 'fight'; rowdy: string; won: boolean } | { type: 'photo' } | { type: 'throw'; metres: number } | { type: 'topple'; count: number } | { type: 'race'; won: boolean } | { type: 'enter'; room: RoomId };
 const ARRIVE_CAR = 9, ARRIVE_FOOT = 5, MAX_DAMAGE = 100, DAMAGE_PER_IMPACT = 3.5, HARMLESS_IMPACT = 2, IN_FRAME = 60;
 
 /** Walks through a mission's steps. Knows nothing about rendering or UI. */
@@ -50,6 +51,7 @@ export class MissionRunner {
     const s = this.step;
     if (e.type === 'fight' && s?.type === 'fight' && s.rowdy === e.rowdy) { if (e.won) this.advance(); else this.fail('beaten'); }
     else if (e.type === 'race' && s?.type === 'race') { if (e.won) this.advance(); else this.fail('outrun'); }
+    else if (e.type === 'enter' && s?.type === 'enter') { if (e.room === s.room) this.advance(); }
     else if (e.type === 'throw' && s?.type === 'throw') { if (e.metres >= s.metres) this.advance(); }
     else if (e.type === 'topple' && s?.type === 'topple') { this.toppled += e.count; if (this.toppled >= s.count) this.advance(); }
     else if (e.type === 'photo' && s?.type === 'film') { const [x, z] = w.at(s.place); if (Math.hypot(x - w.x, z - w.z) < IN_FRAME) { this.events.onVisit(s.place); this.advance(); } }

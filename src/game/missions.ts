@@ -1,5 +1,6 @@
 import type { HomieId, SpeakerId } from './cast';
 import type { VehicleKind } from '../entities/carModel';
+import type { RoomId } from '../world/rooms';
 import type { Reward } from './state';
 
 export type PlaceId = 'home' | 'lecture' | 'gate' | 'karak' | 'fuel' | 'castle' | 'falaj' | 'mud' | 'bus' | 'council' | 'mountain' | 'pitch';
@@ -24,6 +25,8 @@ export type Step =
   | { type: 'topple'; count: number; text: string }
   /** Pass every place in order before the rival reaches the last one. */
   | { type: 'race'; places: PlaceId[]; pace: number; text: string }
+  /** Walk into a room. */
+  | { type: 'enter'; room: RoomId; text: string }
   | { type: 'quiz'; pass: number; questions: Question[] };
 export interface Mission { id: string; title: string; from: SpeakerId; brief: string; startHour?: number; passengers?: HomieId[]; steps: Step[]; reward: Reward; ending?: boolean }
 

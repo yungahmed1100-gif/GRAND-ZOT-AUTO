@@ -36,6 +36,8 @@ try {
   const blocked = await page.evaluate(() => {
     const { graph, collision, places } = window.game.world, CAR = 0.98, out = [], hit = (x, z) => collision.resolve(x, z, CAR).hit;
     for (const [id, [x, z]] of Object.entries(places)) if (hit(x, z)) out.push(id);
+    // Both sides of every door, and every spot in a room that he walks to.
+    for (const r of Object.values(window.game.world.rooms)) for (const [name, s] of [['outside', r.outside], ['inside', r.inside], ...Object.entries(r.stands).filter(([n]) => !['nap', 'mat', 'server'].includes(n))]) if (collision.resolve(s.x, s.z, 0.34).hit) out.push(`${r.id} ${name}`);
     graph.nodes.forEach((a, i) => a.links.forEach((j) => {
       const b = graph.nodes[j], len = Math.hypot(b.x - a.x, b.z - a.z);
       if (j < i || !a.major || !b.major) return;
@@ -55,13 +57,14 @@ try {
   });
   if (!survived) errors.push('A stale dialog key listener closed an unanswered menu');
   // Views: [name, x, z, heading, hour, on foot?]
-  const VIEWS = { house: ['spawnBack'], road: [-60, -31, 1.1, 17.2], gate: [-445, -53, 1.55, 16.5], campus: [-350, 60, 0.2, 10], karak: [-1000, -1132, -1.6, 17.6], castle: [-1003, -1340, 2.6, 16.8], falaj: [-905, -1190, 1.2, 9], mud: [-200, -1322, -2.4, 8], fuel: [-745, -540, 0.7, 13], mountain: ['mountain'], night: [-900, -1160, -1.55, 20.5] };
+  const VIEWS = { house: ['spawnBack'], road: [-60, -31, 1.1, 17.2], gate: [-445, -53, 1.55, 16.5], campus: [-350, 60, 0.2, 10], karak: [-1000, -1132, -1.6, 17.6], castle: [-1003, -1340, 2.6, 16.8], falaj: [-905, -1190, 1.2, 9], mud: [-200, -1322, -2.4, 8], fuel: [-745, -540, 0.7, 13], mountain: ['mountain'], night: [-900, -1160, -1.55, 20.5], hostelin: ['room', 'hostel'], karakin: ['room', 'karak'], lecturein: ['room', 'lecture'] };
   // What one frame may cost anywhere in town, counted with shadows and every other pass. These hold whatever else the computer is doing.
   const MAX_CALLS = 900, MAX_TRIANGLES = 3.2e6, SHOPS = [-440, -1192, -1.35, 16.5], TOWN = [-1700, 306, 1.5, 9];
   for (const [name, v] of Object.entries({ ...VIEWS, shops: SHOPS, town: TOWN })) {
     if (only.length && !only.includes(name)) continue;
     await page.evaluate(([v]) => {
-      const g = window.game; g.runner.abort(); g.police.clear();
+      const g = window.game; g.runner.abort(); g.police.clear(); g.indoors.reset();
+      if (v[0] === 'room') { g.inCar = false; g.state = { ...g.state, hour: 9.2, hostel: ['plants', 'bulbs', 'carpet', 'ac', 'tv'] }; g.indoors.enter(v[1]); return; }
       if (v[0] === 'spawnBack') { const r = g.world.graph.snap(-24, -14); g.inCar = false; g.player.body.root.visible = true; g.player.teleport(r.x + 1, r.z - 1, Math.PI); g.chase.snap(r.x, r.z, -0.35); g.state = { ...g.state, hour: 16.9 }; return; }
       const [x, z, h, hour] = v[0] === 'mountain' ? [...g.world.places.mountain, Math.PI * 0.9, 6.6] : v;
       g.inCar = true; g.player.body.root.visible = false; g.car.state = { x, z, heading: h, vx: 0, vz: 0, steer: 0 }; g.chase.snap(x, z, h); g.state = { ...g.state, hour };

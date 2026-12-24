@@ -10,7 +10,7 @@ import { canvasTexture } from '../textures';
 import { lampGeometry } from '../town/streets';
 
 /** Ground in front of hand-made places that must stay open: x, z, radius. */
-const OPEN = [[-399, -53, 24], [-1015, -1115, 18], [-717, -512, 28], [-937, -1330, 16]] as const;
+const OPEN = [[-399, -53, 24], [-1015, -1115, 18], [-717, -512, 28], [-937, -1330, 16], /* the doors of the rooms: */ [-24.7, -2.5, 3.4], [-1012.6, -1115, 3.2], [-341.6, 88.4, 4]] as const;
 export const keptOpen = (x: number, z: number): boolean => OPEN.some(([a, b, r]) => Math.hypot(a - x, b - z) < r);
 
 /** Is this spot on the tarmac of any road, including ones that merely cross here? */

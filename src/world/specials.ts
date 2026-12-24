@@ -5,7 +5,7 @@ import { createRng, type Vec2 } from '../core/math';
 import type { CollisionWorld } from './collision';
 import type { HeightField } from './heightField';
 import { swarm, type Swarm } from './instances';
-import { onRoad } from './landmarks/lamps';
+import { keptOpen, onRoad } from './landmarks/lamps';
 import type { MapData } from './mapData';
 import type { RoadGraph } from './roadGraph';
 import type { ParkedCar } from './town';
@@ -26,7 +26,7 @@ export function roadside(kind: VehicleKind, near: Vec2, graph: RoadGraph, world:
   const body = BODIES[kind], fits = (x: number, z: number, yaw: number) => [...body.probes, body.half, -body.half].every((o) => { const px = x + Math.sin(yaw) * o, pz = z + Math.cos(yaw) * o; return !world.resolve(px, pz, body.radius + MARGIN).hit && !onRoad(map, px, pz, body.radius); });
   for (let r = 0; r < FAR; r += RING) for (let i = 0, n = Math.max(1, Math.round((r * 6.3) / RING)); i < n; i++) {
     const x = near[0] + Math.cos((i / n) * 6.283) * r, z = near[1] + Math.sin((i / n) * 6.283) * r, road = graph.snap(x, z);
-    if (road.distance > 14 || taken.some(([a, b]) => Math.hypot(a - x, b - z) < body.half + 3.5)) continue;
+    if (road.distance > 14 || keptOpen(x, z) || taken.some(([a, b]) => Math.hypot(a - x, b - z) < body.half + 3.5)) continue;
     if (fits(x, z, road.heading) && !map.plots.some((p) => Math.hypot(p.x - x, p.z - z) < 6)) return { x, z, yaw: road.heading };
   }
   return null;

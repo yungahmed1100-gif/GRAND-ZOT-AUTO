@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { clamp, lerp } from '../core/math';
 import { CALM, type Air } from '../game/weather';
 import { CLEAR_COVER, CLEAR_DENSITY, SkyDome, installHaze } from './atmosphere';
@@ -13,6 +14,8 @@ const MOODS: Mood[] = [
   { height: 0.3, zenith: '#4d7bb0', horizon: '#dcc4a4', glow: '#ffc98c', cloud: '#f6e2cf', sun: '#ffc489', power: 4.1, fill: 1.5, exposure: 1.0, haze: 0.0002 },
   { height: 0.7, zenith: '#3a74b5', horizon: '#c3d0d8', glow: '#fff0d8', cloud: '#f4f6f8', sun: '#fff1de', power: 4.6, fill: 1.2, exposure: 0.84, haze: 0.00015 },
 ];
+/** The light inside rooms. */
+const ROOM = { lamp: 1.5, fill: 1.1, glow: 0.55, exposure: 0.95 };
 const COLORS = MOODS.map((m) => ({ zenith: new THREE.Color(m.zenith), horizon: new THREE.Color(m.horizon), glow: new THREE.Color(m.glow), cloud: new THREE.Color(m.cloud), sun: new THREE.Color(m.sun) }));
 /** Colour of dust in the air and how thick each kind of weather makes the haze, per metre. */
 const DUST = new THREE.Color('#d2a873'), DUST_HAZE = 0.0034, RAIN_HAZE = 0.0016, CLOUD_HAZE = 0.0002, PROBE_STEP_AIR = 0.14;
@@ -37,6 +40,17 @@ export class SkySystem {
     const size = on ? SHADOW_MAP : SHADOW_MAP / 2, { shadow } = this.sun; if (shadow.mapSize.x === size) return;
     shadow.mapSize.set(size, size); shadow.map?.dispose(); shadow.map = null;
   }
+
+  /** Soft, even light under a roof, whatever the hour. Runs after `update`, which sets everything again next frame. */
+  shelter(x: number, y: number, z: number): void {
+    this.sun.color.set('#ffe9c8'); this.sun.intensity = ROOM.lamp; this.sun.target.position.set(x, y, z); this.sun.position.set(x + 26, y + 90, z + 18);
+    this.hemi.color.set('#fff3df'); this.hemi.groundColor.set('#8a7358'); this.hemi.intensity = ROOM.fill; this.fog.near = 0; this.stars.visible = false; this.dome.mesh.visible = false;
+    this.renderer.toneMappingExposure = ROOM.exposure; this.roomEnv ??= this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = this.roomEnv; this.scene.environmentIntensity = ROOM.glow;
+  }
+  /** Back under the sky. */
+  open(): void { this.dome.mesh.visible = true; this.envHour = -9; }
+  private roomEnv?: THREE.Texture;
 
   constructor(private readonly scene: THREE.Scene, private readonly renderer: THREE.WebGLRenderer) {
     installHaze();

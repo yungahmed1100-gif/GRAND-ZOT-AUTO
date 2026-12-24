@@ -11,6 +11,8 @@ import { publish, type Moment } from './social';
 import { addStat, applyReward, type Post } from './state';
 
 const THUMB = [216, 270] as const, QUIET = 25, CALL_RANGE = 80, PARKED_AHEAD = 6;
+/** Calls that send him back into town at once. */
+const OUTSIDE: readonly CallEffect[] = ['job', 'taxi', 'haulKarak', 'haulWater', 'outing'];
 /** Moments worth filming even right after another one. */
 const BIG: readonly Moment[] = ['busted', 'escape', 'fightWon', 'fightLost', 'mission', 'photo', 'outing'];
 
@@ -68,7 +70,7 @@ export class Phone {
     g.update((s) => ({ ...applyReward(s, { money: -debt, rep: 1 }), debt: 0 })); g.hud.toast('خلص الدين', 'ابو فرح شطبه بمسطرة', 'win');
   }
   private apply(effect: CallEffect, who?: string) {
-    const { g } = this;
+    const { g } = this; if (effect && OUTSIDE.includes(effect) && !g.runner.mission && !g.jobs.busy) g.indoors.reset();
     if (effect === 'outing' && who) { if (g.runner.mission || g.jobs.busy) g.hud.toast('مشغول', 'خلّص اللي في يدك أول'); else g.outing.accept(who); }
     if (effect === 'car') this.fetchCar();
     if (effect === 'loan') { g.update((s) => ({ ...applyReward(s, { money: LOAN }), debt: LOAN })); g.audio.fanfare(); }

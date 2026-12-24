@@ -2,12 +2,23 @@ import { clamp } from '../core/math';
 import type { HeightGrid } from './mapData';
 
 const CM = 0.01;
+/** A square of level floor around (x, z) with its ceiling, both as heights. */
+export interface Floor { x: number; z: number; half: number; y: number; ceiling: number }
 
 /** Height lookup that matches the rendered triangles exactly (diagonal runs from +x to +z). */
 export class HeightField {
-  constructor(readonly grid: HeightGrid) {}
+  /** Flat floors of the rooms, which lie beyond the eastern edge of the map. */
+  private readonly floors: Floor[] = [];
+  private readonly edge: number;
+  constructor(readonly grid: HeightGrid) { this.edge = grid.x0 + (grid.nx - 1) * grid.cell + 100; }
+
+  addFloor(floor: Floor): void { this.floors.push(floor); }
+  private floorAt(x: number, z: number): Floor | undefined { return x < this.edge ? undefined : this.floors.find((f) => Math.abs(x - f.x) < f.half && Math.abs(z - f.z) < f.half); }
+  /** Height of the ceiling over a point; endless outside. */
+  roof(x: number, z: number): number { return this.floorAt(x, z)?.ceiling ?? Infinity; }
 
   at(x: number, z: number) {
+    const floor = this.floorAt(x, z); if (floor) return floor.y;
     const { x0, z0, cell, nx, nz, h } = this.grid;
     const fx = clamp((x - x0) / cell, 0, nx - 1.001), fz = clamp((z - z0) / cell, 0, nz - 1.001);
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * nx + i;
@@ -23,6 +34,7 @@ export class HeightField {
   }
 
   contains(x: number, z: number, margin: number) {
+    if (this.floorAt(x, z)) return true;
     const { x0, z0, cell, nx, nz } = this.grid;
     return x > x0 + margin && z > z0 + margin && x < x0 + (nx - 1) * cell - margin && z < z0 + (nz - 1) * cell - margin;
   }

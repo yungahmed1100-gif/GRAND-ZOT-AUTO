@@ -90,6 +90,7 @@ button:focus-visible { outline: 3px solid var(--apricot); outline-offset: 3px; }
 .likes { display: flex; justify-content: space-between; padding: 8px 4px 2px; font-weight: 600; color: var(--rose); } .likes small { color: var(--cream); opacity: 0.75; font-weight: 400; } .comment { padding: 0 4px; font-size: 0.95rem; } .comment b { color: var(--apricot); }
 .finder { position: absolute; inset: 5vh 6vw; display: grid; align-items: end; justify-items: center; border: 3px solid rgb(255 242 220 / 0.85); border-radius: 8px 40px; box-shadow: 0 0 0 100vmax rgb(15 7 13 / 0.35); } .finder p { margin-bottom: 18px; padding: 8px 20px; background: var(--panel); border-radius: 4px 16px 4px 16px; font-weight: 600; } .finder.flash::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0; animation: snap 0.35s ease-out; }
 /* The speed camera: one short white blink, left out for people who asked for less motion. */
+.curtain { position: fixed; inset: 0; pointer-events: none; background: #0f070d; opacity: 0; }
 .radar-flash { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% 40%, #fff, rgb(214 230 255 / 0.55)); opacity: 0; } .radar-flash.on { animation: radar 0.38s ease-out; } @keyframes radar { from { opacity: 0.62; } }
 @keyframes snap { from { opacity: 0.85; } }
 @keyframes pulse { to { opacity: 0.45; } } @keyframes slide { from { opacity: 0; transform: translateX(60px); } } @keyframes rise { from { opacity: 0; transform: translateY(30px); } }

@@ -7,7 +7,9 @@ import { CRUSHES } from './rizz';
 import { HABITS, HAUNTS, UNIFORMS, whereabouts, type Habit, type Haunt, type Role } from './routines';
 import type { Seat } from '../world/instances';
 
-export interface Npc { /** Taken over by a fight. */ busy?: boolean; walking?: number; role?: Role; habit?: Habit | null; /** The chair he sits on. */ seat?: Seat; /** Who he talks to. */ mate?: Npc; /** Stays where he is: seated, or in the middle of a talk. */ still?: boolean; /** Time saved up while he is too far away to animate smoothly. */ owed?: number; /** Where this person is now; null is at home. */ haunt?: Haunt | null; /** Running after something. */ chase?: { x: number; z: number; speed: number }; /** Seconds left of staring at a noise. */ startled?: number; id: string; body: Character; x: number; z: number; heading: number; rest: number; wander?: { x: number; z: number; radius: number; tx: number; tz: number; wait: number }; dodge?: { dx: number; dz: number; left: number } }
+/** A place somebody takes in a room: standing, on a chair, or lying at this height. */
+export interface Hosted { x: number; z: number; heading: number; seat?: Seat; lie?: number }
+export interface Npc { /** Inside a room at the moment. */ hosted?: Hosted; /** Taken over by a fight. */ busy?: boolean; walking?: number; role?: Role; habit?: Habit | null; /** The chair he sits on. */ seat?: Seat; /** Who he talks to. */ mate?: Npc; /** Stays where he is: seated, or in the middle of a talk. */ still?: boolean; /** Time saved up while he is too far away to animate smoothly. */ owed?: number; /** Where this person is now; null is at home. */ haunt?: Haunt | null; /** Running after something. */ chase?: { x: number; z: number; speed: number }; /** Seconds left of staring at a noise. */ startled?: number; id: string; body: Character; x: number; z: number; heading: number; rest: number; wander?: { x: number; z: number; radius: number; tx: number; tz: number; wait: number }; dodge?: { dx: number; dz: number; left: number } }
 export interface Mover { x: number; z: number; vx: number; vz: number; /** Metres longer and wider on each side than a car. */ long?: number; wide?: number }
 const DODGE_SPEED = 5.2, DODGE_TIME = 0.55, LOOK_AHEAD = 1.3, CLEARANCE = 1.75, STRANGERS = 4;
 /** Who the crowd is made of; the first 18 study at the university. */
@@ -121,6 +123,21 @@ export class People {
   /** Back to where this person usually is. */
   release(id: string) { const n = this.npcs.get(id)!, [x, z, h] = this.homes.get(id)!; Object.assign(n, { x, z, heading: h, rest: h }); }
   send(id: HomieId, x: number, z: number) { const n = this.npcs.get(id)!; [n.x, n.z] = this.world.free(x, z); }
+  /** Puts somebody inside a room until `recall`. */
+  host(id: string, place: Hosted): void {
+    const n = this.npcs.get(id)!; if (n.busy) return;
+    if (n.mate) n.mate.still = false; this.leaveSeat(n); n.chase = undefined; n.dodge = undefined;
+    if (place.seat) { place.seat.taken = true; n.seat = place.seat; }
+    Object.assign(n, { x: place.x, z: place.z, heading: place.heading, rest: place.heading, still: true, hosted: place });
+  }
+  /** Everybody who was in a room goes back to where they would be at this hour. */
+  recall(hour: number): void {
+    for (const n of this.npcs.values()) {
+      if (!n.hosted) continue; n.hosted = undefined; this.leaveSeat(n); n.body.root.rotation.x = 0;
+      if (!n.role) { const [x, z, h] = this.homes.get(n.id)!; Object.assign(n, { x, z, heading: h, rest: h }); continue; }
+      const next = whereabouts(n.role, hour); if (next) this.settle(n, next, this.spotIn(next)); else n.haunt = null;
+    }
+  }
   sendHome() { for (const id of HOMIES) { const n = this.npcs.get(id)!, [x, z, h] = this.homes.get(id)!; Object.assign(n, { x, z, heading: h }); n.body.root.visible = true; } }
 
   update(dt: number, player: { x: number; z: number }, riding: ReadonlySet<string>, cars: readonly Mover[] = []) {
@@ -137,7 +154,7 @@ export class People {
       else if (n.chase) {
         const c = n.chase, far = dist(n.x, n.z, c.x, c.z); n.heading += wrapAngle(Math.atan2(c.x - n.x, c.z - n.z) - n.heading) * damp(8, dt);
         if (far > 0.55) { speed = c.speed; const p = this.world.collision.resolve(n.x + Math.sin(n.heading) * speed * dt, n.z + Math.cos(n.heading) * speed * dt, 0.35); n.x = p.x; n.z = p.z; }
-      } else if (n.still) n.heading += wrapAngle((!n.seat && near < 2.4 ? Math.atan2(player.x - n.x, player.z - n.z) : n.rest) - n.heading) * damp(4, dt);
+      } else if (n.still) n.heading += wrapAngle((!n.seat && !n.hosted?.lie && near < 2.4 ? Math.atan2(player.x - n.x, player.z - n.z) : n.rest) - n.heading) * damp(4, dt);
       else if (w && near > 2.5) {
         if (w.wait > 0) w.wait -= dt;
         else if (dist(n.x, n.z, w.tx, w.tz) < 0.8) { const [tx, tz] = this.offRoad(() => { const a = Math.random() * 6.3, r = Math.random() * w.radius; return [w.x + Math.cos(a) * r, w.z + Math.sin(a) * r]; }); Object.assign(w, { tx, tz, wait: n.habit ? 9 + Math.random() * 14 : Math.random() < 0.4 ? 3 + Math.random() * 5 : 0 }); }
@@ -148,9 +165,9 @@ export class People {
         }
       } else n.heading += wrapAngle((near < 6 ? Math.atan2(player.x - n.x, player.z - n.z) : n.rest) - n.heading) * damp(4, dt);
       const perch = n.seat?.seat ? n.seat.seat + n.seat.place.elements[13] - this.world.field.at(n.x, n.z) - HIPS : 0;
-      root.position.set(n.x, this.world.field.at(n.x, n.z) + 0.02 + perch, n.z); root.rotation.y = n.heading;
+      root.position.set(n.x, this.world.field.at(n.x, n.z) + 0.02 + perch, n.z); root.rotation.y = n.heading; if (n.hosted?.lie) { root.rotation.order = 'YXZ'; root.rotation.x = -Math.PI / 2; root.position.y += n.hosted.lie; }
       const idle = speed === 0 && !n.busy && !((n.startled ?? 0) > 0), greets = near < TALKING && !n.still;
-      n.body.pose = n.seat ? 'sit' : speed === 0 && (greets || (n.startled ?? 0) > 0 || (n.still && n.habit === 'talk')) ? 'talk' : idle && n.habit === 'phone' ? 'phone' : 'stand';
+      n.body.pose = n.seat ? 'sit' : speed === 0 && !n.hosted?.lie && (greets || (n.startled ?? 0) > 0 || (n.still && n.habit === 'talk')) ? 'talk' : idle && n.habit === 'phone' ? 'phone' : 'stand';
       n.body.chore = idle && near > 2.6 && (n.habit === 'sweep' || n.habit === 'photo') ? n.habit : undefined;
       n.body.shaded = near < SHADE; n.owed = (n.owed ?? 0) + dt; if (near > FAR && !n.busy && n.owed < FAR_STEP) continue;
       n.body.animate(speed, n.owed); n.owed = 0;

@@ -11,12 +11,12 @@ export class Soundscape {
   private key(x: number, z: number) { return `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; }
 
   read(dt: number): Surroundings {
-    const { g } = this, { x, z } = g.player, driving = g.inCar, speed = driving ? g.ride.speed : g.player.speed, tarmac = g.world.tarmac.has(x, z);
+    const { g } = this, { x, z } = g.player, driving = g.inCar, speed = driving ? g.ride.speed : g.player.speed, tarmac = Boolean(g.indoors.room) || g.world.tarmac.has(x, z);
     if ((this.clock -= dt) <= 0) {
       this.clock = REFRESH; this.green = clamp((this.palms.get(this.key(x, z)) ?? 0) / LUSH, 0, 1);
       const near = (lines: readonly (readonly (readonly [number, number])[])[]) => lines.reduce((m, l) => l.reduce((n, p) => Math.min(n, dist(p[0], p[1], x, z)), m), Infinity);
       this.water = Math.max(1 - near(g.world.map.falaj) / WATER_EARSHOT, g.air.flow * (1 - near(g.world.map.wadi) / (WATER_EARSHOT * 4)), 0); this.people = g.people.within(x, z, EARSHOT);
     }
-    return { night: g.sky.night, rain: g.air.rain, dust: g.air.dust, wind: driving ? speed : 0, tyres: driving ? speed : 0, gravel: !tarmac, people: this.people, green: this.green, water: this.water, steps: driving || g.player.lift > 0 ? 0 : speed, indoors: driving };
+    return { night: g.sky.night, rain: g.air.rain, dust: g.air.dust, wind: driving ? speed : 0, tyres: driving ? speed : 0, gravel: !tarmac, people: this.people, green: this.green, water: this.water, steps: driving || g.player.lift > 0 ? 0 : speed, indoors: driving || Boolean(g.indoors.room) };
   }
 }

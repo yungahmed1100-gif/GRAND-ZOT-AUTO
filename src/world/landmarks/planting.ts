@@ -5,7 +5,7 @@ import { swarm, type Swarm } from '../instances';
 import type { MapData } from '../mapData';
 import type { CollisionWorld } from '../collision';
 import { leafMaterial, treeGeometry } from '../town/trees';
-import { onRoad } from './lamps';
+import { keptOpen, onRoad } from './lamps';
 
 /** The university's own streets. tools/build-map.mjs plants palms along the same ones. */
 const CAMPUS = { x0: -412, x1: -300, z0: -36, z1: 96 }, STEP = 3.1, FROM_EDGE = 1.5, RANGE = 210;
@@ -20,7 +20,7 @@ export function campusHedges(map: MapData, field: HeightField, world: CollisionW
       const [ax, az] = r.p[i], [bx, bz] = r.p[i + 1], len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len;
       for (let t = STEP / 2; t < len; t += STEP) for (const side of [-1, 1]) {
         const off = r.w / 2 + FROM_EDGE, x = ax + dx * t - dz * off * side, z = az + dz * t + dx * off * side;
-        if (x < CAMPUS.x0 || x > CAMPUS.x1 || z < CAMPUS.z0 || z > CAMPUS.z1 || rnd() < 0.3 || world.resolve(x, z, 0.9).hit || onRoad(map, x, z, 0.9)) continue;
+        if (x < CAMPUS.x0 || x > CAMPUS.x1 || z < CAMPUS.z0 || z > CAMPUS.z1 || rnd() < 0.3 || keptOpen(x, z) || world.resolve(x, z, 0.9).hit || onRoad(map, x, z, 0.9)) continue;
         const size = 0.75 + rnd() * 0.4;
         places.push(new THREE.Matrix4().compose(new THREE.Vector3(x, field.at(x, z) - 0.25, z), new THREE.Quaternion().setFromAxisAngle(up, rnd() * 6.3), new THREE.Vector3(size, size * (0.85 + rnd() * 0.3), size)));
       }
