@@ -8,6 +8,7 @@ import bmesh, bpy, math
 import numpy as np
 from pathlib import Path
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -198,6 +199,7 @@ def strip_bones(arm):
 def copy_motion(arm, path, name, first, last):
     """Copies world rotations bone by bone, and keeps the hips over one spot. Returns the travel speed in m/s."""
     source, _, new = load(path)
+    last = min(last, int(source.animation_data.action.frame_range[1])) if source.animation_data and source.animation_data.action else last
     scene, frames = bpy.context.scene, []
     for f in range(first, last + 1):
         scene.frame_set(f)
@@ -243,6 +245,11 @@ def export(name, keep):
     OUT.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=str(OUT / name), export_format='GLB', export_image_format='WEBP', export_image_quality=82, export_animation_mode='NLA_TRACKS', export_skins=True, export_def_bones=False, export_tangents=False, export_optimize_animation_size=True)
 
+GESTURES = {'laugh': 'gestic_laugh_loud', 'shrug': 'gestic_shrug_01', 'sad': 'gestic_talk_sad_01', 'wave': 'wave_01', 'clap': 'claphands_01', 'drink': 'drink_drinking', 'think': 'gestic_thoughtful_01'}
+def gestures(arm, sex):
+    """Short expressive motions, cut at eight seconds."""
+    for name, file in {**GESTURES, 'angry': 'gestic_talk_angry_01' if sex == 'f' else 'gestic_listen_angry_01'}.items(): copy_motion(arm, SRC / 'motions' / f'{sex}_{file}.max.fbx', name, 1, 240)
+
 def men():
     reset()
     arm, thobe, _ = prepare('Male_Adult_21')
@@ -255,6 +262,7 @@ def men():
     big = part(robe, 'body-big', lambda m, c: True, arm); fatten(big)
     parts = [robe, big, part(kurta, 'body-kurta', lambda m, c: 'body' in m, arm), part(thobe, 'head-young', head, arm)]
     for folder, name in (('Male_Adult_19', 'head-stern'), ('Male_Adult_15', 'head-haidozo'), ('Male_Adult_17', 'head-slim'), ('Male_Adult_12', 'head-calm'), ('Male_Adult_05', 'head-old')): parts.append(part(others[folder], name, head, arm))
+    for folder, name in (('Business_Male_04', 'head-broad'), ('Business_Male_05', 'head-sharp'), ('Business_Male_07', 'head-uncle'), ('Medical_Male_01', 'head-soft')): parts.append(part(prepare(folder, size=512)[1], name, head, arm))
     # The thobe heads were made to sit under a headscarf and have no back, so they borrow this one.
     parts.append(part(kurta, 'scalp', lambda m, c: 'head' in m and c.z < CROWN and c.y > -0.05 and c.z > 1.56, arm))
     # Whole people in working clothes, with their own hair, helmets and tools.
@@ -265,16 +273,73 @@ def men():
     strip_bones(arm)
     for file, name, a, b in (('m_idle_breathe_01', 'idle', 1, 83), ('m_walk_neutral', 'walk', 1, 33), ('m_run_neutral', 'run', 1, 24), ('m_gestic_talk_neutral_01', 'talk', 1, 420), ('m_sit_chair_idle_neutral_01', 'sit', 1, 240), ('m_cell_phone_textmessage', 'phone', 1, 240)):
         copy_motion(arm, SRC / 'motions' / f'{file}.max.fbx', name, a, b)
+    gestures(arm, 'm')
     export('people-m.glb', [arm, *parts])
+
+# Every woman has the same skeleton and the same eye positions, so faces, scarves and outfits are interchangeable.
+FACES = {'layla': 'Female_Adult_10', 'salma': 'Female_Adult_06', 'hind': 'Business_Female_01', 'mona': 'Business_Female_04', 'zain': 'Medical_Female_01', 'ruqa': 'Female_Adult_09'}
+OUTFITS = {'coat': 'Medical_Female_02', 'suit': 'Business_Female_01', 'cardigan': 'Female_Adult_09', 'site': 'Construction_Female_01'}
+CHIN, BROW, EARS = 1.472, 1.7, 0.012  # the part of a head that shows inside a scarf
+
+def in_scarf(c): return CHIN < c.z < BROW and c.y < EARS + max(0, 1.56 - c.z) * 0.3
+
+def tuck_head(obj):
+    """Draws the crown and temples in, so that no hair comes through the scarf. The game paints them as an under-scarf."""
+    for v in obj.data.vertices:
+        x, y, z = v.co
+        k = max(0.0, min(1.0, (z - 1.648) / 0.02), min(1.0, (abs(x) - 0.054) / 0.012), min(1.0, (y + 0.005) / 0.02))
+        if z > 1.5: v.co = Vector((x * (1 - 0.1 * k), 0.03 + (y - 0.03) * (1 - 0.07 * k), z - 0.012 * k * max(0.0, min(1.0, (z - 1.64) / 0.03))))
+
+def tuck_under(obj, shawl, gap=0.012):
+    """Pushes clothes back under the shawl wherever they would come through it."""
+    tree = BVHTree.FromPolygons([v.co[:] for v in shawl.data.vertices], [p.vertices[:] for p in shawl.data.polygons])
+    moved = 0
+    for v in obj.data.vertices:
+        x, y, z = v.co
+        if z < 1.12 or abs(x) > 0.21: continue
+        axis = Vector((x * 0.55, 0.05, z)); out = v.co - axis; far = out.length
+        if far < 0.01: continue
+        hit = tree.ray_cast(axis + out * (0.35), out / far, 0.3)
+        if hit[0] is None: continue
+        room = (hit[0] - axis).length - gap
+        if far > room: v.co = axis + out / far * max(0.02, room); moved += 1
+    print('TUCK', obj.name, moved)
+
+def cloth_faces(mesh):
+    """Which polygons of the shawl model are cloth: they share a texture with the face, but are nearly white."""
+    material = next(i for i, m in enumerate(mesh.data.materials) if 'head' in m.name)
+    image = next(n.image for n in mesh.data.materials[material].node_tree.nodes if n.type == 'TEX_IMAGE' and 'color' in n.image.name)
+    w, h = image.size; px = np.empty(w * h * 4, np.float32); image.pixels.foreach_get(px); px = px.reshape(h, w, 4)
+    uv, found = mesh.data.uv_layers.active.data, set()
+    for p in mesh.data.polygons:
+        if p.material_index != material: continue
+        u, v = np.mean([uv[i].uv[:] for i in p.loop_indices], axis=0)
+        if u < 0.345 and v < 0.4 and p.center.y < 0.02 and p.center.z > 1.5: continue  # eyeballs and mouth
+        c = px[int(v % 1 * h) % h, int(u % 1 * w) % w, :3]
+        if c.max() > 0.25 and (c.max() - c.min()) / c.max() < 0.16: found.add(tuple(round(x, 4) for x in p.center))
+    return found
 
 def women():
     reset()
     arm, abaya, _ = prepare('Female_Adult_10')
-    parts = [part(abaya, 'woman-abaya', lambda m, c: True, arm)]
-    _, tunic, _ = prepare('Female_Adult_06')
-    parts.append(part(tunic, 'woman-tunic', lambda m, c: True, arm))
+    parts = [part(abaya, 'woman-abaya', lambda m, c: 'body' in m, arm)]
+    loaded = {'Female_Adult_10': abaya}
+    def source(folder, size=1024):
+        if folder not in loaded: loaded[folder] = prepare(folder, size)[1]
+        return loaded[folder]
+    tunic = source('Female_Adult_06'); cloth = cloth_faces(tunic); is_cloth = lambda c: tuple(round(x, 4) for x in c) in cloth
+    print('SHAWL', len(cloth), 'polygons')
+    parts += [part(tunic, 'woman-tunic', lambda m, c: 'body' in m, arm), part(tunic, 'shawl', lambda m, c: is_cloth(c) or ('opacity' in m and c.z < 1.55), arm)]
+    for name, folder in FACES.items():
+        whole = folder in ('Female_Adult_10', 'Female_Adult_06')
+        parts.append(part(source(folder), f'face-{name}', (lambda m, c: ('head' in m and not is_cloth(c)) or ('opacity' in m and c.z > 1.58)) if whole else (lambda m, c: ('head' in m and in_scarf(c)) or ('opacity' in m and 1.59 < c.z < 1.635 and c.y < -0.03 and abs(c.x) < 0.055)), arm))
+        if not whole: tuck_head(parts[-1])
+    for name, folder in OUTFITS.items(): parts.append(part(source(folder), f'woman-{name}', lambda m, c: 'body' in m, arm)); tuck_under(parts[-1], parts[2])
+    parts.append(part(source('Construction_Female_01'), 'helmet', lambda m, c: 'helmet' in m, arm))
     strip_bones(arm)
     for file, name, a, b in (('f_idle_breathe_01', 'idle', 1, 81), ('f_walk_neutral', 'walk', 1, 38), ('f_gestic_talk_neutral_01', 'talk', 1, 300), ('f_cell_phone_textmessage', 'phone', 1, 240), ('f_sit_chair_breathe_01', 'sit', 1, 120)): copy_motion(arm, SRC / 'motions' / f'{file}.max.fbx', name, a, b)
+    gestures(arm, 'f')
     export('people-f.glb', [arm, *parts])
 
-men(); women()
+if __name__ == '__main__':
+    men(); women()

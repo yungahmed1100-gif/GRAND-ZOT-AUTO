@@ -10,20 +10,29 @@ import { Ragdoll } from '../physics/ragdoll';
 import { headwear } from './headwear';
 import { SimpleFigure } from './simpleFigure';
 
-export type Face = 'haidozo' | 'young' | 'stern' | 'slim' | 'calm' | 'old' | 'office' | 'sporty' | 'courier' | 'gardener';
+export type Face = 'haidozo' | 'young' | 'stern' | 'slim' | 'calm' | 'old' | 'office' | 'sporty' | 'courier' | 'gardener' | 'broad' | 'sharp' | 'uncle' | 'soft';
+/** The women's faces fit under every scarf and hood. */
+export const WOMEN_FACES = ['layla', 'salma', 'hind', 'mona', 'zain', 'ruqa'] as const;
+export type WomanFace = typeof WOMEN_FACES[number];
+export const isWomanFace = (face: string | undefined): face is WomanFace => (WOMEN_FACES as readonly string[]).includes(face ?? '');
 /** People in working clothes: one scan from hair to shoes. */
 export type Whole = 'builder' | 'foreman' | 'courier' | 'gardener' | 'tourist' | 'office' | 'sporty';
-export interface Look { headgear: 'kumma' | 'massar' | 'hijab' | 'cap' | 'helmet' | 'none'; robe: string; accent: string; skin: string; face?: Face; outfit?: 'dishdasha' | 'kurta' | 'abaya' | 'tunic'; width?: number; height?: number; beard?: 'none' | 'short' | 'full' | 'grey'; glasses?: boolean; whole?: Whole }
+export interface Look { headgear: 'kumma' | 'massar' | 'hijab' | 'cap' | 'helmet' | 'none'; robe: string; accent: string; skin: string; face?: Face | WomanFace; outfit?: 'dishdasha' | 'kurta' | 'abaya' | 'tunic' | 'coat' | 'suit' | 'cardigan' | 'site'; width?: number; height?: number; beard?: 'none' | 'short' | 'full' | 'grey'; glasses?: boolean; whole?: Whole }
 export const HAIDOZO: Look = { face: 'haidozo', headgear: 'kumma', robe: '#f7f6f2', accent: '#8c1c2f', skin: '#b98260', beard: 'short' };
 
 /** Ground speed in m/s at which each captured clip was walked; playback is scaled so feet do not slide. */
 const WALK_SPEED = 1.4, RUN_SPEED = 3.1, BIG = 1.35, FADE = 9, RISE = 0.9;
 /** The skin colour the scans already have, so `Look.skin` can shift them lighter or darker. */
-const SCAN_SKIN = new THREE.Color('#a8714f'), PALE_SCANS: Partial<Record<Face | Whole, number>> = { old: 0.5, office: 0.62, sporty: 0.62, courier: 0.62, gardener: 0.62, builder: 0.62, tourist: 0.8 };
+const SCAN_SKIN = new THREE.Color('#a8714f'), PALE_SCANS: Partial<Record<Face | WomanFace | Whole, number>> = { mona: 0.66, ruqa: 0.7, broad: 0.62, uncle: 0.6, soft: 0.75, old: 0.5, office: 0.62, sporty: 0.62, courier: 0.62, gardener: 0.62, builder: 0.62, tourist: 0.8 };
+/** The same for the hands that belong to an outfit. */
+const HAND_TONE: Partial<Record<NonNullable<Look['outfit']>, number>> = { suit: 2.5, coat: 0.7, cardigan: 0.75 };
 /** Room for any pose, so nobody is culled while still in view. */
 const BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.3);
 const OPEN_BACK: Face[] = ['young', 'stern'];
-type Clip = 'idle' | 'walk' | 'run' | 'talk' | 'sit' | 'phone';
+/** Short acting for a scene, played while standing. */
+export type Gesture = 'laugh' | 'shrug' | 'sad' | 'wave' | 'clap' | 'drink' | 'think' | 'angry';
+const GESTURES: ReadonlySet<string> = new Set<Gesture>(['laugh', 'shrug', 'sad', 'wave', 'clap', 'drink', 'think', 'angry']);
+type Clip = 'idle' | 'walk' | 'run' | 'talk' | 'sit' | 'phone' | Gesture;
 
 const flat = (g: THREE.BufferGeometry, colour: string) => { const c = new THREE.Color(colour), n = g.getAttribute('position').count; return g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3)); };
 /** The broom and the camera are placed in the person's frame, the phone in the palm. */
@@ -47,8 +56,16 @@ const LID = /* glsl */`
   float lidded = step( distance( vec3( abs( vRest.x ), vRest.yz ), uEye.xyz ), uEye.w ) * step( uEye.y + uEye.w * ( 1.0 - 2.0 * vLid ), vRest.y ) * step( 0.02, vLid );
   diffuseColor.rgb = mix( diffuseColor.rgb, uLid, lidded );`;
 
+const PAINT = /* glsl */`
+  diffuseColor.rgb = mix( diffuseColor.rgb, uPaint * dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ) * 3.4, uPainted * step( abs( vRest.x ), 0.53 ) * step( 0.055, vRest.y ) );`;
+/** Everything above the forehead, behind the temples, or as pale as cloth is the band; eyes and mouth stay clear. */
+const BAND = /* glsl */`
+  float face = step( distance( vec3( abs( vRest.x ), vRest.yz ), uEye.xyz ), uEye.w * 1.25 );
+  float band = max( smoothstep( 1.6535, 1.6545, vRest.y + vRest.x * vRest.x * 9.0 ), max( smoothstep( 0.002, -0.002, vRest.z ), step( hi - lo, 0.09 * hi ) * step( 0.3, hi ) * step( 0.055, abs( vRest.x ) + step( vRest.y, 1.52 ) ) ) );
+  diffuseColor.rgb = mix( diffuseColor.rgb, uBand * ( 0.75 + 0.25 * smoothstep( 1.653, 1.66, vRest.y ) ), uBanded * band * ( 1.0 - face ) );`;
+
 const materials = new Map<string, THREE.MeshStandardMaterial>();
-interface Build { head: boolean; woman: boolean; robe: boolean; tone: string; /** Colourful clothes, which must not be taken for skin. */ dyed?: boolean }
+interface Build { head: boolean; woman: boolean; robe: boolean; tone: string; /** Colourful clothes, which must not be taken for skin. */ dyed?: boolean; /** Repaints a tunic, whose scan is olive green, leaving the hands alone. */ paint?: THREE.Color; /** Colour of the band under a woman's scarf, which hides the hairline. */ band?: THREE.Color }
 /** Tints cloth and skin separately: cloth in the scans is almost grey, skin never is. */
 function tinted(source: THREE.MeshStandardMaterial, key: string, skin: THREE.Color, cloth: THREE.Color, build: Build) {
   const id = `${source.name}|${key}`;
@@ -57,14 +74,14 @@ function tinted(source: THREE.MeshStandardMaterial, key: string, skin: THREE.Col
   m = source.clone();
   m.envMapIntensity = 0.9;
   if (source.name.includes('opacity')) { m.transparent = false; m.alphaTest = 0.4; m.side = THREE.DoubleSide; }
-  const uniforms = { uSkin: { value: skin }, uCloth: { value: cloth }, uTime: PEOPLE_TIME, uDyed: { value: build.dyed ? 1 : 0 }, uPhase: { value: (materials.size * 1.618) % 6.28 }, uLoose: { value: build.robe ? 1 : 0 }, uEye: { value: build.head ? EYES[build.woman ? 'woman' : 'man'] : new THREE.Vector4(0, 0, 0, 0) }, uLid: { value: new THREE.Color(build.tone).multiplyScalar(0.8) } };
+  const uniforms = { uSkin: { value: skin }, uCloth: { value: cloth }, uTime: PEOPLE_TIME, uDyed: { value: build.dyed ? 1 : 0 }, uPhase: { value: (materials.size * 1.618) % 6.28 }, uLoose: { value: build.robe ? 1 : 0 }, uEye: { value: build.head ? EYES[build.woman ? 'woman' : 'man'] : new THREE.Vector4(0, 0, 0, 0) }, uPaint: { value: build.paint ?? new THREE.Color(0) }, uPainted: { value: build.paint ? 1 : 0 }, uBand: { value: build.band ?? new THREE.Color(0) }, uBanded: { value: build.band ? 1 : 0 }, uLid: { value: new THREE.Color(build.tone).multiplyScalar(0.8) } };
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uPhase, uLoose; varying vec3 vRest; varying float vLid;')
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${MOVING_VERTEX}\nobjectNormal = normalize( objectNormal + vec3( position.z, 0.0, - position.x ) / max( length( position.xz ), 0.05 ) * cos( turn ) * loose * gust * 0.3 );`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * sin( turn ) * loose * gust * 0.011;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDyed; uniform vec3 uSkin, uCloth, uLid; uniform vec4 uEye; varying vec3 vRest; varying float vLid;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat hi = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), lo = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ); diffuseColor.rgb *= mix( uCloth, uSkin, smoothstep( 0.2, 0.42, ( hi - lo ) / max( hi, 0.001 ) ) * mix( 1.0, step( 0.45 * diffuseColor.r, diffuseColor.g ) * step( diffuseColor.b * 0.86, diffuseColor.g ) * step( diffuseColor.g, diffuseColor.r ), uDyed ) );' + LID);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDyed, uBanded, uPainted; uniform vec3 uPaint, uSkin, uCloth, uLid, uBand; uniform vec4 uEye; varying vec3 vRest; varying float vLid;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat hi = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), lo = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ); diffuseColor.rgb *= mix( uCloth, uSkin, smoothstep( 0.2, 0.42, ( hi - lo ) / max( hi, 0.001 ) ) * mix( 1.0, step( 0.45 * diffuseColor.r, diffuseColor.g ) * step( diffuseColor.b * 0.86, diffuseColor.g ) * step( diffuseColor.g, diffuseColor.r ), uDyed ) );' + PAINT + BAND + LID);
   };
   m.customProgramCacheKey = () => 'person';
   materials.set(id, m);
@@ -76,6 +93,17 @@ export class Character {
   readonly root = new THREE.Group();
   /** Set while someone speaks or sits; walking always wins over both. */
   pose: 'stand' | 'talk' | 'sit' | 'ride' | 'phone' = 'stand';
+  /** Acting that replaces the pose while he stands still. */
+  get gesture(): Gesture | undefined { return this.acting; }
+  set gesture(name: Gesture | undefined) {
+    if (name && name !== this.acting && this.mixer) {
+      const clip = (this.clips ?? []).find((c) => c.name === name), action = this.actions[name] ?? (clip && this.mixer.clipAction(clip));
+      if (action) { if (!this.actions[name]) action.weight = 0; action.reset().play(); this.actions[name] = action; }
+    }
+    this.acting = name;
+  }
+  private acting?: Gesture;
+  private clips?: THREE.AnimationClip[];
   /** Set during a fist fight. */
   fighting?: FighterPose;
   /** Set while standing at work. */
@@ -99,8 +127,8 @@ export class Character {
   constructor(look: Look) {
     const woman = look.headgear === 'hijab', source = models[woman ? 'people-f' : 'people-m'];
     if (!source) { this.simple = new SimpleFigure(look); this.root.add(this.simple.root); return; }
-    const face = look.face ?? 'calm', width = look.width ?? 1, outfit = look.outfit ?? (woman ? 'abaya' : 'dishdasha');
-    const wanted = new Set(look.whole ? [`man-${look.whole}`] : woman ? [`woman-${outfit}`] : [width > BIG && outfit === 'dishdasha' ? 'body-big' : `body-${outfit}`, `head-${face}`, ...(OPEN_BACK.includes(face) ? ['scalp'] : [])]);
+    const face = look.face ?? (woman ? 'layla' : 'calm'), width = look.width ?? 1, outfit = look.outfit ?? (woman ? 'abaya' : 'dishdasha');
+    const wanted = new Set(look.whole ? [`man-${look.whole}`] : woman ? [`woman-${outfit}`, `face-${isWomanFace(face) ? face : 'layla'}`, ...(outfit === 'abaya' ? [] : ['shawl']), ...(outfit === 'site' ? ['helmet'] : [])] : [width > BIG && outfit === 'dishdasha' ? 'body-big' : `body-${outfit}`, `head-${face}`, ...((OPEN_BACK as string[]).includes(face) ? ['scalp'] : [])]);
     const figure = clone(source.scene), extra: THREE.Object3D[] = [], skin = new THREE.Color(look.skin);
     skin.setRGB(skin.r / SCAN_SKIN.r, skin.g / SCAN_SKIN.g, skin.b / SCAN_SKIN.b);
     const faceSkin = skin.clone().multiplyScalar(PALE_SCANS[look.whole ?? face] ?? 1), white = new THREE.Color('#ffffff');
@@ -108,10 +136,10 @@ export class Character {
       if (!(o instanceof THREE.SkinnedMesh)) return;
       const part = o.parent?.name && wanted.has(o.parent.name) ? o.parent.name : o.name;
       if (!wanted.has(part)) { extra.push(o); return; }
-      const material = o.material as THREE.MeshStandardMaterial, head = part.startsWith('head') || part === 'scalp' || (look.whole !== undefined && /head|opacity/.test(material.name)), scarf = woman && !material.name.includes('body');
-      const cloth = look.whole ? white : woman ? (outfit === 'tunic' ? (scarf ? new THREE.Color(look.accent).lerp(white, 0.35) : white) : white) : head ? white : new THREE.Color(look.robe);
-      o.material = tinted(material, `${head ? 'h' : 'b'}${look.skin}${woman ? look.accent : look.robe}${look.whole ?? face}`, head || look.whole ? faceSkin : skin, cloth, { head: head || (woman && material.name.includes('head')), woman, robe: !head && !look.whole && outfit !== 'kurta' && outfit !== 'tunic', dyed: look.whole !== undefined && !head, tone: look.skin });
-      o.castShadow = o.receiveShadow = true;
+      const material = o.material as THREE.MeshStandardMaterial, head = part.startsWith('head') || part.startsWith('face') || part === 'scalp' || (look.whole !== undefined && /head|opacity/.test(material.name)), scarf = part === 'shawl';
+      const cloth = look.whole ? white : woman ? (scarf ? new THREE.Color(look.accent).lerp(white, 0.35) : white) : head ? white : new THREE.Color(look.robe);
+      o.material = tinted(material, `${head ? 'h' : scarf ? 's' : 'b'}${look.skin}${woman ? look.accent + look.robe : look.robe}${look.whole ?? face}${woman ? outfit : ''}`, head || look.whole ? faceSkin : skin.clone().multiplyScalar(HAND_TONE[outfit] ?? 1), cloth, { head, woman, robe: !head && !look.whole && (outfit === 'dishdasha' || outfit === 'abaya'), paint: outfit === 'tunic' && !head && !scarf ? new THREE.Color(look.robe) : undefined, band: woman && head ? (outfit === 'abaya' ? new THREE.Color('#0d0c0f') : new THREE.Color(look.accent).lerp(white, 0.2).multiplyScalar(0.55)) : undefined, dyed: !head && (look.whole !== undefined || ['coat', 'suit', 'cardigan', 'site'].includes(outfit)), tone: look.skin });
+      o.receiveShadow = true; o.castShadow = !(woman && head); o.userData.shadeless = woman && head; // a scarf already throws the head's shadow
       o.boundingSphere = BOUNDS; // three.js would measure this once, in whatever pose came first
     });
     for (const o of extra) o.removeFromParent();
@@ -123,8 +151,8 @@ export class Character {
     }
     if (width <= BIG) figure.scale.set(0.35 + width * 0.65, 1, 0.35 + width * 0.65);
     this.root.scale.setScalar(look.height ?? 1);
-    this.mixer = new THREE.AnimationMixer(figure);
-    for (const clip of source.animations) { const a = this.mixer.clipAction(clip); a.play(); a.weight = clip.name === 'idle' ? 1 : 0; this.actions[clip.name as Clip] = a; }
+    this.mixer = new THREE.AnimationMixer(figure); this.clips = source.animations;
+    for (const clip of source.animations) { if (GESTURES.has(clip.name)) continue; const a = this.mixer.clipAction(clip); a.play(); a.weight = clip.name === 'idle' ? 1 : 0; this.actions[clip.name as Clip] = a; }
     this.mixer.setTime(Math.random() * 8);
   }
 
@@ -138,7 +166,7 @@ export class Character {
     const broom = this.tools.sweep; if (broom?.visible) broom.rotation.set(-0.55, 0, Math.sin((PEOPLE_TIME.value + this.root.id) * 2.6) * 0.3);
   }
   /** People far away cast no shadow. */
-  set shaded(on: boolean) { if (on === this.casts) return; this.casts = on; this.root.traverse((o) => { if (o instanceof THREE.SkinnedMesh) o.castShadow = on; }); }
+  set shaded(on: boolean) { if (on === this.casts) return; this.casts = on; this.root.traverse((o) => { if (o instanceof THREE.SkinnedMesh) o.castShadow = on && !o.userData.shadeless; }); }
   private casts = true;
 
   /** Sits on a motorcycle, with a helmet over the kumma, or in a seat. */
@@ -169,9 +197,9 @@ export class Character {
   animate(speed: number, dt: number, airborne = false) {
     if (this.limp) { this.limp.apply(); return; }
     if (this.simple) { this.simple.animate(speed, dt, airborne); return; }
-    const run = this.actions.run ? THREE.MathUtils.smoothstep(speed, 1.9, 3.2) : 0, move = Math.min(1, speed / 0.6), rest: Clip = (this.pose === 'talk' || this.pose === 'phone') && this.actions[this.pose] ? this.pose : (this.pose === 'sit' || this.pose === 'ride') && this.actions.sit ? 'sit' : 'idle';
+    const run = this.actions.run ? THREE.MathUtils.smoothstep(speed, 1.9, 3.2) : 0, move = Math.min(1, speed / 0.6), rest: Clip = this.gesture && this.actions[this.gesture] && this.pose !== 'sit' && this.pose !== 'ride' ? this.gesture : (this.pose === 'talk' || this.pose === 'phone') && this.actions[this.pose] ? this.pose : (this.pose === 'sit' || this.pose === 'ride') && this.actions.sit ? 'sit' : 'idle';
     const target: Partial<Record<Clip, number>> = { walk: move * (1 - run), run: move * run, [rest]: 1 - move }, k = damp(FADE, dt);
-    for (const [name, a] of Object.entries(this.actions) as [Clip, THREE.AnimationAction][]) a.weight += ((target[name] ?? 0) - a.weight) * k;
+    for (const [name, a] of Object.entries(this.actions) as [Clip, THREE.AnimationAction][]) { a.weight += ((target[name] ?? 0) - a.weight) * k; a.enabled = a.weight > 0.002 || (target[name] ?? 0) > 0; }
     // Walk and run share one step rhythm, so blending between them never crosses the legs.
     const { walk, run: runAction } = this.actions, rate = airborne ? 0.15 : 1;
     if (walk) walk.timeScale = (Math.max(0.3, speed) / WALK_SPEED) * rate;

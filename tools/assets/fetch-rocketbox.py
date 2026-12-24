@@ -6,12 +6,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2] / 'assets-src' / 'rocketbox'
 BASE = 'https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/'
 AVATARS = ['Male_Adult_05', 'Male_Adult_12', 'Male_Adult_15', 'Male_Adult_17', 'Male_Adult_19', 'Male_Adult_21', 'Female_Adult_06', 'Female_Adult_10',
-           'Male_Adult_01', 'Male_Adult_08', 'Male_Adult_10', 'Construction_Male_01', 'Construction_Male_03', 'Delivery_Male_01', 'Gardener_Male_01', 'Female_Adult_03', 'Female_Adult_08']
-MOTIONS = ['m_idle_breathe_01', 'm_idle_neutral_01', 'm_walk_neutral', 'm_run_neutral', 'm_gestic_talk_neutral_01', 'm_sit_chair_idle_neutral_01', 'f_idle_breathe_01', 'f_walk_neutral', 'f_gestic_talk_neutral_01', 'f_cell_phone_textmessage', 'm_cell_phone_textmessage', 'f_sit_chair_breathe_01']
+           'Male_Adult_01', 'Male_Adult_08', 'Male_Adult_10', 'Construction_Male_01', 'Construction_Male_03', 'Delivery_Male_01', 'Gardener_Male_01',
+           'Business_Female_01', 'Business_Female_04', 'Medical_Female_01', 'Medical_Female_02', 'Female_Adult_09', 'Construction_Female_01',
+           'Business_Male_04', 'Business_Male_05', 'Business_Male_07', 'Medical_Male_01']
+MOTIONS = ['m_idle_breathe_01', 'm_idle_neutral_01', 'm_walk_neutral', 'm_run_neutral', 'm_gestic_talk_neutral_01', 'm_sit_chair_idle_neutral_01', 'f_idle_breathe_01', 'f_walk_neutral', 'f_gestic_talk_neutral_01', 'f_cell_phone_textmessage', 'm_cell_phone_textmessage', 'f_sit_chair_breathe_01',
+           *(f'{sex}_{name}' for sex in 'mf' for name in ('gestic_laugh_loud', 'gestic_shrug_01', 'gestic_talk_sad_01', 'wave_01', 'claphands_01', 'drink_drinking', 'gestic_thoughtful_01')), 'm_gestic_listen_angry_01', 'f_gestic_talk_angry_01']
 
 def wanted(entry):
     path = entry['path']
-    if entry['type'] != 'blob': return False
+    if entry['type'] != 'blob' or not path.startswith('Assets/'): return False
     name = path.rsplit('/', 1)[-1]
     if any(f'/{a}/' in path for a in AVATARS):
         return name in {f'{a}.fbx' for a in AVATARS} or (name.endswith('.tga') and 'specular' not in name)

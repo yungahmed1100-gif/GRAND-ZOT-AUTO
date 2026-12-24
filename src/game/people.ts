@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createRng, damp, dist, wrapAngle } from '../core/math';
-import { Character, type Look } from '../entities/character';
+import { Character, WOMEN_FACES, type Look } from '../entities/character';
 import type { GameWorld } from '../world/createWorld';
 import { HOMIES, LOOKS, type HomieId } from './cast';
 import { CRUSHES } from './rizz';
@@ -15,7 +15,10 @@ const ROLES: readonly (readonly [Role, number])[] = [['student', 11], ['player',
 const CROWD = ROLES.flatMap(([role, n]) => Array.from({ length: n }, (_, k) => ({ role, k }))), STARE = 2.6;
 /** Roles in which women take part as well. */
 const MIXED: readonly Role[] = ['student', 'regular', 'tourist', 'shopper'];
-const FACES = ['haidozo', 'young', 'stern', 'slim', 'calm', 'office', 'sporty', 'courier', 'gardener'] as const, FAR = 38, SHADE = 45, HIPS = 0.5, FAR_STEP = 0.045, APART = 1.05;
+const FACES = ['haidozo', 'young', 'stern', 'slim', 'calm', 'office', 'sporty', 'courier', 'gardener', 'broad', 'sharp', 'uncle', 'soft'] as const, FAR = 38, SHADE = 45, HIPS = 0.5, FAR_STEP = 0.045, APART = 1.05;
+const TUNICS = ['#6f7a4a', '#4a5f7a', '#7a4a55', '#8a6a4a', '#3f6a62', '#6a5a7a'];
+/** What a woman in the crowd wears: mostly the abaya, on campus and at the shops also a tunic, a cardigan or an office suit. */
+function dress(role: Role, luck: number): Pick<Look, 'outfit' | 'robe'> { const robe = TUNICS[Math.floor(luck * 97) % TUNICS.length]; return luck < 0.5 ? { outfit: 'abaya', robe: '#1a181d' } : luck < 0.78 ? { outfit: 'tunic', robe } : luck < 0.92 || role === 'tourist' ? { outfit: 'cardigan', robe } : { outfit: 'suit', robe }; }
 const WALK = 1.25, SEEN = 95, TALKING = 5;
 const ROBES = ['#ffffff', '#f3efe5', '#dfe5ea', '#d9cdb9', '#c9d2c0'], ACCENTS = ['#8c1c2f', '#1f5f8b', '#3a7d44', '#6a2c91', '#a5552a', '#2f4858'], SKINS = ['#b98260', '#a9714f', '#c4936f', '#8f5f43'];
 
@@ -40,7 +43,7 @@ export class People {
     CROWD.forEach(({ role, k }, i) => {
       const haunt = whereabouts(role, 10), woman = rnd() < 0.42 && MIXED.includes(role), uniforms = UNIFORMS[role], whole = role === 'tourist' ? 'tourist' as const : uniforms?.[k];
       const shared = { skin: pick(SKINS), accent: pick(ACCENTS), height: 0.96 + rnd() * 0.08 }, local = { face: pick(FACES), headgear: rnd() < 0.7 ? 'kumma' as const : 'massar' as const, robe: pick(ROBES), width: 0.86 + rnd() * 0.45, glasses: rnd() < 0.2 };
-      const look: Look = woman ? { ...shared, headgear: 'hijab', outfit: rnd() < 0.55 ? 'abaya' : 'tunic', robe: '#1a181d', width: 0.86 + rnd() * 0.1, height: 0.92 + rnd() * 0.05 } : whole ? { ...shared, headgear: 'none', whole, robe: '#ffffff', skin: whole === 'tourist' ? '#d9a27e' : shared.skin } : { ...shared, ...local, ...(role === 'elder' ? { face: 'old' as const, beard: 'grey' as const } : {}) };
+      const look: Look = woman ? { ...shared, headgear: 'hijab', face: WOMEN_FACES[i % WOMEN_FACES.length], ...dress(role, rnd()), width: 0.86 + rnd() * 0.1, height: 0.92 + rnd() * 0.05 } : whole ? { ...shared, headgear: 'none', whole, robe: '#ffffff', skin: whole === 'tourist' ? '#d9a27e' : shared.skin } : { ...shared, ...local, ...(role === 'elder' ? { face: 'old' as const, beard: 'grey' as const } : {}) };
       const n = this.add(`crowd${i}`, look, 0, 0, rnd() * 6), habit = HABITS[role][k % HABITS[role].length];
       Object.assign(n, { role, habit, haunt, mate: habit === 'talk' && k > 0 && !this.npcs.get(`crowd${i - 1}`)?.mate && HABITS[role][(k - 1) % HABITS[role].length] === 'talk' ? this.npcs.get(`crowd${i - 1}`) : undefined });
       if (n.mate) n.mate.mate = n;
