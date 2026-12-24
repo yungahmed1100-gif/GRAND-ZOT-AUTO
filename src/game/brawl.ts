@@ -74,7 +74,7 @@ export class Brawl {
     if (bout.rowdy && g.police.watching && !g.police.stars) { g.police.report(1); g.hud.toast('الدورية شافت الهوشة!', '', 'bad'); }
   }
   private async end(won: boolean, bout: Bout) {
-    const { g } = this;
+    const { g } = this; if (bout.rowdy) g.phone.film(won ? 'fightWon' : 'fightLost');
     await g.dialog.line(bout.name, won ? bout.gaveUp : bout.won); this.finish();
     if (won) { g.audio.fanfare(); g.update((s) => { const next = addStat(applyReward(s, { money: bout.rowdy?.pay ?? 0, rep: bout.rowdy ? 3 : 1 }), 'fights'); return bout.rowdy ? addUnique(next, 'visited', `beat:${bout.rowdy.id}`) : next; }); g.hud.toast(bout.rowdy ? 'كسبت الهوشة' : 'كسبت التحدي', bout.rowdy ? 'والناس بدت تعرفك. السمعة +٣' : 'والعشا على الخسران', 'win'); return; }
     g.audio.fail(); if (bout.rowdy) g.update((s) => applyReward(s, { money: -Math.min(LOST_MONEY, s.money), rep: -1 })); g.hud.toast('انهزمت بشرف', bout.rowdy ? 'ودفعت ريال حق اللصقات' : 'الشباب ما بينسوها', 'bad');

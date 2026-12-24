@@ -19,6 +19,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   make('five-stars', 'السواقة', 'مطلوب في كل دوار', 'اهرب وعليك ٤ نجوم أو أكثر', 1, (s) => s.visited.filter((v) => v === 'escape-4').length),
   make('borrower', 'السواقة', 'سلف ودين', 'استلف ١٠ سيارات', 10, (s) => s.stats.borrowed),
   make('fighter', 'السوالف', 'لا تطالعني', 'اغلب كل اللي يدوّرون هوشة', 3, (s) => s.visited.filter((v) => v.startsWith('beat:')).length),
+  make('photographer', 'السوالف', 'مصور البلاد', 'صوّر ٥ صور', 5, (s) => s.stats.photos),
+  make('famous', 'السوالف', 'مشهور الحارة', 'وصّل ١٠٠٠ متابع', 1000, (s) => s.followers),
   make('explorer', 'الاستكشاف', 'ولد البلاد', 'زور الفلج والحصن والحارة وطريق الجبل', 4, (s) => ['falaj', 'castle', 'mud', 'mountain'].filter((p) => s.visited.includes(p)).length),
   make('dallah-1', 'الاستكشاف', 'ريحة القهوة', 'حصّل أول دلّة مخفية', 1, (s) => s.dallahs.length),
   make('dallah-all', 'الاستكشاف', 'صاحب الدلال', 'حصّل كل الدلال الـ ١٢', DALLAH_COUNT, (s) => s.dallahs.length),

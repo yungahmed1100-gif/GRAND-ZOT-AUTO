@@ -49,7 +49,7 @@ export class Activities {
     if (i === 0) this.drink('karak77', 'كرك ٧٧');
     if (i === 1) this.startDelivery();
   }
-  private startDelivery() {
+  startDelivery() {
     const { g } = this, options = g.world.map.places.map((p) => ({ p, s: g.world.graph.snap(p.x, p.z) })).filter(({ p, s }) => /[؀-ۿ]/.test(p.n) && s.distance < 60 && dist(s.x, s.z, g.player.x, g.player.z) > 350 && !['place_of_worship', ''].includes(p.k));
     const { p, s } = pick(options), route = g.world.graph.route([g.player.x, g.player.z], [s.x, s.z]), length = route.reduce((sum, q, i) => (i ? sum + dist(...q, ...route[i - 1]) : 0), 0);
     this.delivery = { x: s.x, z: s.z, name: p.n, left: length / DELIVERY_SPEED + DELIVERY_SLACK, pay: Math.round((1.5 + length / 600) * 10) / 10 };

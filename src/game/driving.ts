@@ -25,7 +25,7 @@ export const roadSpec = (spec: CarSpec, kind: VehicleKind, onTarmac: boolean, da
   return { ...spec, grip: spec.grip * ground, power: spec.power * (0.5 + 0.5 * ground) * health, topSpeed: spec.topSpeed * (0.45 + 0.55 * ground) * (0.5 + 0.5 * health) };
 };
 
-const REACH = 3.6, KEPT = 4, WITNESS = 26, SMOKING = 62, RAMMING = 9, SKID_SLIP = 0.17, HIT_SPEED = 2.4, NOSE = [1.5, -1.2] as const;
+const REACH = 3.6, KEPT = 4, WITNESS = 26, SMOKING = 62, RAMMING = 9, CLIP_CRASH = 11, CLIP_DRIFT = 220, SKID_SLIP = 0.17, HIT_SPEED = 2.4, NOSE = [1.5, -1.2] as const;
 const COMPLAINTS = ['السيارة عليها أقساط يا ظالم!', 'باقي لي أربع سنين وأخلص قسطها!', 'خذها، بس الهندبريك ما يمسك.', 'الأغراض اللي ورا حق الوالدة، لا تلعب فيهن!', 'بترولها خالص أصلًا. موفق.', 'ولد عمي في المرور، بتصل عليه الحين!', 'طيب خلني آخذ نظارتي!'] as const;
 const NEAR_MISSES = ['يا ساتر! شوف قدامك!', 'رخصتك من وين؟', 'كنت بموت وأنا ما تعشيت!', 'هذا شارع، ما بلايستيشن!'] as const;
 
@@ -68,7 +68,7 @@ export class Driving {
     if (g.car.model.lights) this.ride.model.root.add(g.car.model.lights);
     g.inCar = true; g.player.body.root.visible = false; g.audio.door();
     if (this.borrowed && g.runner.mission?.passengers) g.hud.toast('الشباب ما يركبون إلا الزيراتو', 'يقولون ريحتها تعودوا عليها');
-    if (c.from === 'parked' || c.from === 'traffic') g.update((s) => addStat(s, 'borrowed'));
+    if (c.from === 'parked' || c.from === 'traffic') { g.update((s) => addStat(s, 'borrowed')); g.phone.film('borrowed'); }
   }
   private keep(car: Car) {
     this.left.push(car); if (this.left.length <= KEPT) return;
@@ -106,10 +106,11 @@ export class Driving {
     car.drive({ throttle, steer: -side, handbrake }, roadSpec(own ? carSpec(g.state.upgrades) : BORROWED[car.kind], car.kind, onTarmac, car.damage), dt);
     this.hitCars();
     const s = car.state; g.player.x = s.x; g.player.z = s.z;
-    if (car.impact > 2.5) { g.audio.thud(car.impact); g.runner.addImpact(car.impact); g.drift.crash(); g.chase.shake(car.impact * 0.03); }
+    if (car.impact > 2.5) { g.audio.thud(car.impact); g.runner.addImpact(car.impact); g.drift.crash(); g.chase.shake(car.impact * 0.03); if (car.impact > CLIP_CRASH) g.phone.film('crash'); }
     this.hitProps(); this.trail(dt, onTarmac, handbrake);
     const { gained, banked } = g.drift.update(car.slip, car.speed, dt);
     if (gained) g.runner.addDrift(gained);
+    if (banked > CLIP_DRIFT) g.phone.film('drift');
     if (banked > 60) { g.hud.toast(`تفحيطة ${arabicNumber(banked)}`); g.update((st) => bestStat(st, 'bestDrift', banked)); }
     g.state = drove(g.state, dist(before.x, before.z, s.x, s.z));
   }

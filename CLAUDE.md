@@ -57,6 +57,8 @@ npm run map                                  # regenerate public/map.json from d
 
 **Fights.** `Fight` (`src/game/fight.ts`) is a pure state machine; `Brawl` connects it to people, input and sound, and `poseFighter` bends the arms on top of the captured motion. Only the grown men in `ROWDIES` and willing homies can be fought, and nobody gets hurt: the loser gives up with a joke.
 
+**Phone.** `PhoneView` (`src/ui/phone.ts`) only draws the screen; `Phone` (`src/game/phone.ts`) makes calls, the camera and the feed act on the game. The words live in `contacts.ts` and `social.ts`. `phone.film(moment)` posts a clip, and its picture is read from the canvas right after a frame is drawn. The inbox is worked out from the save, never stored. An open phone pauses the game.
+
 **State.** `GameState` is immutable and changes through `Game.update`, which is also where achievements are awarded; bypassing it skips them. It is saved to localStorage, so new fields need a default in `newGame()`.
 
 **Missions** are data in `missions.ts`, executed by `MissionRunner`, which knows nothing about rendering or UI. `say` and `quiz` steps wait for the UI to call `advance()`. The order of `MISSIONS` is the story order and the save stores an index into it. After changing missions, the map, car or police, run `npm run playthrough`.

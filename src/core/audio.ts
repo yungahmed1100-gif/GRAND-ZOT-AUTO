@@ -58,6 +58,8 @@ export class GameAudio {
   clatter(speed: number) { const v = clamp(speed / 40, 0.12, 0.4); this.tone(260, 0.12, v, 'square', 90); setTimeout(() => this.tone(190, 0.16, v * 0.7, 'square', 60), 110); }
   punch(strength: number) { this.tone(150, 0.13, 0.35 * strength, 'triangle', 45); this.tone(620, 0.04, 0.12 * strength, 'square', 180); }
   swish() { this.tone(520, 0.1, 0.04, 'sine', 180); }
+  ring() { for (const t of [0, 180, 700, 880]) setTimeout(() => this.tone(t % 100 ? 660 : 880, 0.14, 0.12, 'sine', 700), t); }
+  shutter() { this.tone(1900, 0.03, 0.2, 'square', 700); setTimeout(() => this.tone(1200, 0.04, 0.16, 'square', 400), 70); }
   blip() { this.tone(740, 0.07, 0.1, 'triangle'); }
   fanfare() { [0, 4, 7, 12].forEach((n, i) => setTimeout(() => this.pluck(293.7 * 2 ** (n / 12), 0.55), i * 110)); }
   fail() { this.tone(220, 0.7, 0.25, 'sawtooth', 70); }

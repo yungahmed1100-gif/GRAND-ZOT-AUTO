@@ -2,11 +2,15 @@ import type { CarSpec } from '../entities/carPhysics';
 import { clamp } from '../core/math';
 
 export type UpgradeId = 'engine' | 'tyres' | 'brakes';
-export interface Stats { driven: number; topKmh: number; bestDrift: number; deliveries: number; onTime: number; late: number; numbers: number; roasts: number; fines: number; escapes: number; borrowed: number; props: number; fights: number }
+export interface Stats { driven: number; topKmh: number; bestDrift: number; deliveries: number; onTime: number; late: number; numbers: number; roasts: number; fines: number; escapes: number; borrowed: number; props: number; fights: number; photos: number }
+/** A clip in the feed. Its picture lives only in memory. */
+export interface Post { id: number; moment: string; day: number; hour: number; caption: string; likes: number; comments: (readonly [who: string, text: string])[] }
+export interface Entry { amount: number; day: number; hour: number }
 export interface GameState {
   version: 1; money: number; gpa: number; attendance: number; rep: number; day: number; hour: number; mission: number;
   upgrades: Record<UpgradeId, number>; rims: string; paint: string; stats: Stats;
   visited: string[]; cafes: string[]; dallahs: number[]; achievements: string[]; attended: string[]; talkedTo: string[];
+  posts: Post[]; followers: number; ledger: Entry[]; /** Owed to Abu Farah. */ debt: number;
 }
 export const MAX_LEVEL = 3;
 export const UPGRADE_COST = [12, 28, 55] as const;
@@ -15,8 +19,8 @@ const SAVE_KEY = 'grand-zot-auto';
 export const newGame = (): GameState => ({
   version: 1, money: 5, gpa: 2, attendance: 80, rep: 10, day: 1, hour: 7.4, mission: 0,
   upgrades: { engine: 0, tyres: 0, brakes: 0 }, rims: '#8f9499', paint: '#b5121f',
-  stats: { driven: 0, topKmh: 0, bestDrift: 0, deliveries: 0, onTime: 0, late: 0, numbers: 0, roasts: 0, fines: 0, escapes: 0, borrowed: 0, props: 0, fights: 0 },
-  visited: [], cafes: [], dallahs: [], achievements: [], attended: [], talkedTo: [],
+  stats: { driven: 0, topKmh: 0, bestDrift: 0, deliveries: 0, onTime: 0, late: 0, numbers: 0, roasts: 0, fines: 0, escapes: 0, borrowed: 0, props: 0, fights: 0, photos: 0 },
+  visited: [], cafes: [], dallahs: [], achievements: [], attended: [], talkedTo: [], posts: [], followers: 37, ledger: [], debt: 0,
 });
 
 export interface Reward { money?: number; gpa?: number; rep?: number; attendance?: number }
@@ -48,6 +52,12 @@ export function lectureStatus(s: Pick<GameState, 'hour' | 'day' | 'attended'>): 
 export const formatHour = (h: number) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
 
 export function save(s: GameState) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { console.warn('Could not save progress', e); } }
+const LEDGER_KEPT = 12;
+/** Writes a change of money into the bank app. */
+export function recordMoney(before: GameState, after: GameState): GameState {
+  const amount = Math.round((after.money - before.money) * 1000) / 1000;
+  return amount ? { ...after, ledger: [{ amount, day: after.day, hour: after.hour }, ...after.ledger].slice(0, LEDGER_KEPT) } : after;
+}
 export function load(): GameState | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY), s = raw ? (JSON.parse(raw) as Partial<GameState>) : null, base = newGame();

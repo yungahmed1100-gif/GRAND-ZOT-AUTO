@@ -11,7 +11,7 @@ So accuracy and real street objects come first, right after the frame rate.
 | 2. Landmarks and real objects | done: fort to its real plan, hill tower, university arch, karak shop, station and machines, mosques, falaj, power lines, 11 kinds of street objects |
 | 3. Drive anything | done: borrow parked or traffic cars, own handling per kind, sand, tyre marks, dents, dirt, repair at the workshop, 609 loose objects, bystanders jump clear |
 | 4. Five stars and fists | done: patrols that must see you, search area on the radar, roadblocks at four stars, hiding, changing car, repainting; fist fights with three troublemakers and sparring with four homies |
-| 5. Phone | |
+| 5. Phone | done: map and GPS, calls that do something, messages with jobs, camera, bank, a feed that films what you do |
 | 6. Living town and weather | |
 | 7. Sound and controller | |
 | 8. More missions and side jobs | |

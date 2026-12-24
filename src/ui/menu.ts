@@ -2,7 +2,7 @@ import { ACHIEVEMENTS, type Category } from '../game/achievements';
 import type { GameState } from '../game/state';
 import { arabicNumber, el } from './dom';
 
-const CONTROLS = [['W A S D', 'المشي والسواقة'], ['الماوس', 'الكاميرا'], ['Shift', 'اركض'], ['Space', 'نط / فرامل يد'], ['F', 'اركب وانزل من السيارة'], ['E', 'سولف / تفاعل'], ['H', 'هرن'], ['R', 'الراديو'], ['T', 'رجّع السيارة جنبك'], ['M', 'الخريطة'], ['Esc', 'القائمة']];
+const CONTROLS = [['W A S D', 'المشي والسواقة'], ['الماوس', 'الكاميرا'], ['Shift', 'اركض'], ['Space', 'نط / فرامل يد'], ['F', 'اركب وانزل من السيارة'], ['E', 'سولف / تفاعل'], ['H', 'هرن'], ['R', 'الراديو'], ['T', 'رجّع السيارة جنبك'], ['P', 'الجوال'], ['J K Q', 'لكمة، صدّة، تفادي'], ['M', 'الخريطة'], ['Esc', 'القائمة']];
 
 export function titleScreen(hasSave: boolean) {
   return new Promise<{ fresh: boolean; close: () => void }>((resolve) => {
