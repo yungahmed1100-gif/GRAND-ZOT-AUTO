@@ -4,3 +4,5 @@ dist
 shots
 assets-src
 .claude/settings.local.json
+.vercel
+.env*
