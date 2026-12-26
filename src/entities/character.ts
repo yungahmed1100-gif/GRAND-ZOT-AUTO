@@ -30,6 +30,8 @@ const WALK_SPEED = 1.4, RUN_SPEED = 3.1, BIG = 1.35, RISE = 0.9;
 /** Seconds in which one clip melts into the next: between two gaits, and into a gesture or a pose. */
 const STEP_BLEND = 0.34, POSE_BLEND = 0.48, SEARCH = 0.12, MOVING = 0.22, AT_REST: MotionFrame['pace'] = [0, 0, 0, 0, 0, 0];
 /** The skin colour the scans already have, so `Look.skin` can shift them lighter or darker. */
+/** Bare heads with loose strands over the scanned hair. */
+const LOOSE_HAIR: readonly (Look['face'])[] = ['haidozo', 'courier'];
 const SCAN_SKIN = new THREE.Color('#a8714f'), PALE_SCANS: Partial<Record<Face | WomanFace | Whole, number>> = { mona: 0.66, ruqa: 0.7, broad: 0.62, uncle: 0.6, soft: 0.75, old: 0.5, office: 0.62, sporty: 0.62, courier: 0.62, gardener: 0.62, builder: 0.62, tourist: 0.8 };
 /** The same for the hands that belong to an outfit. */
 const HAND_TONE: Partial<Record<NonNullable<Look['outfit']>, number>> = { suit: 2.5, coat: 0.7, cardigan: 0.75, track: 0.62, shirt: 0.62, polo: 0.8, denim: 1.5 };
@@ -155,7 +157,7 @@ export class Character {
   /** The ground under his shoes. Set while he is near enough for anybody to see whether his feet touch it. */
   footing?: (x: number, z: number) => number;
 
-  constructor(look: Look) {
+  constructor(private readonly look: Look) {
     const woman = look.headgear === 'hijab', source = models[woman ? 'people-f' : 'people-m'];
     if (!source) { this.simple = new SimpleFigure(look); this.root.add(this.simple.root); return; }
     const face = look.face ?? (woman ? 'layla' : 'calm'), width = look.width ?? 1, outfit = look.outfit ?? (woman ? 'abaya' : 'dishdasha'); this.broad = outfit === 'hoodie';
@@ -180,7 +182,7 @@ export class Character {
       // A bare head gets an empty hat, so that a helmet still finds its place.
       const hat = look.headgear === 'none' ? new THREE.Group() : headwear(look.headgear, look.accent, look.glasses ?? false), bone = figure.getObjectByName('Bip01_Head');
       figure.add(hat); bone?.attach(hat); this.hat = hat;
-      if (look === HAIDOZO && bone) { figure.traverse((o) => { if (o instanceof THREE.SkinnedMesh && (o.name.startsWith('crown') || o.parent?.name.startsWith('crown'))) this.hair ??= createHair(o, TRAIL); }); if (this.hair) { figure.add(this.hair); bone.attach(this.hair); } }
+      if (look.headgear === 'none' && LOOSE_HAIR.includes(look.face) && bone) { figure.traverse((o) => { if (o instanceof THREE.SkinnedMesh && (o.name.startsWith('crown') || o.parent?.name.startsWith('crown'))) this.hair ??= createHair(o, look === HAIDOZO ? TRAIL : STILL); }); if (this.hair) { figure.add(this.hair); bone.attach(this.hair); } }
     }
     this.clips = source.animations; this.frames = libraryOf(woman ? 'women' : 'men', figure, source.animations, { idle: 0, walk: WALK_SPEED, run: RUN_SPEED });
     if (width <= BIG || outfit !== 'dishdasha' && outfit !== 'hoodie') figure.scale.set(0.35 + width * 0.65, 1, 0.35 + width * 0.65);
@@ -257,7 +259,7 @@ export class Character {
   animate(speed: number, dt: number, airborne = false) {
     if (this.limp) { this.limp.apply(); return; }
     if (this.simple) { this.simple.animate(speed, dt, airborne); return; }
-    if (this.hair) this.hair.visible = VIEW.hair && !this.helmet?.visible;
+    if (this.hair) this.hair.visible = (VIEW.hair || this.look.face === 'courier') && !this.helmet?.visible; // without strands Abboud's smooth crown looks like a cap
     this.keeper?.restore(); // While the game waits, the same person may be asked to walk and to talk in one frame: only the one with time decides. The first pose has nothing to blend from.
     const next = dt > 0 || !this.shown ? this.follow(speed, dt) : 0, change = this.shown ? next : 0; this.shown = true; const { walk, run } = this.actions, rate = airborne ? 0.15 : 1;
     if (walk) walk.timeScale = (Math.max(0.3, speed) / WALK_SPEED) * rate;

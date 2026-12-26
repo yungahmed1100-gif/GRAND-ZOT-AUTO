@@ -33,7 +33,7 @@ node tools/assets/pack-models.mjs            # after any of them: compress the m
 - Comedy first, even as visuals become realistic. "Light GTA": fist fights and borrowed cars are allowed; no guns, blood or killing. Police chase and fine, nothing more.
 - Run the `humanizer` skill on every script (dialogue, missions, phone and feed text).
 - All player-facing text is Omani Arabic, RTL, with Arabic-Indic digits (`arabicNumber`).
-- Haidozo wears a dishdasha and goes bareheaded (the owner's choice: no kumma on him). The homies are طناح (serious, trains, wants a career)، عبود الدب (big, gamer, feeds everybody)، عريس الجنة (gangster who secretly repairs what he takes)، جدو (عبدالصمد, 35, a new old job in every story)، ابو فرح (asleep and wise). How each one talks is in `docs/characters.md`; read it before writing a line.
+- Haidozo wears a dishdasha and goes bareheaded (the owner's choice: no kumma on him, nor on عبود). The homies are طناح (serious, trains, wants a career)، عبود الدب (big, gamer, feeds everybody)، عريس الجنة (gangster who secretly repairs what he takes)، جدو (عبدالصمد, 35, a new old job in every story)، ابو فرح (asleep and wise). How each one talks is in `docs/characters.md`; read it before writing a line.
 - The Echo starts slow and is upgraded with earned money. It is a lookalike: no real car branding.
 - Flirting (`rizz.ts`) is light comedy between adults; a refusal must be respected.
 - The house is سكنات النازحون, and places should match their real locations and street views.

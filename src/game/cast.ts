@@ -5,7 +5,7 @@ export type SpeakerId = HomieId | 'haidozo' | 'prof' | 'karak' | 'police' | 'mec
 export const NAMES: Record<SpeakerId, string> = { haidozo: 'حيدوزو', tannah: 'طناح', abboud: 'عبود الدب', arees: 'عريس الجنة', jaddo: 'جدو', abufarah: 'ابو فرح', prof: 'الدكتور صارم', karak: 'راعي الكرك', police: 'شرطي المرور', mechanic: 'الأسطى', racer: 'مازن تيربو', layan: 'ليان', wadha: 'وضحى', uncle: 'العم سالم', mother: 'أم حيدوزو', father: 'أبو حيدوزو', guide: 'المرشدة مزون', recruiter: 'الأستاذة عايدة', kid: 'ولد الجيران' };
 export const LOOKS: Record<Exclude<SpeakerId, 'haidozo' | 'police' | 'layan' | 'kid'>, Look> = {
   tannah: { face: 'slim', outfit: 'track', headgear: 'none', robe: '#ffffff', accent: '#1f5f8b', skin: '#a9714f', width: 1.12, height: 1.04, beard: 'short' },
-  abboud: { face: 'courier', outfit: 'hoodie', headgear: 'kumma', robe: '#ffffff', accent: '#3a7d44', skin: '#c69a76', width: 1.65, height: 1.02, beard: 'full' },
+  abboud: { face: 'courier', outfit: 'hoodie', headgear: 'none', robe: '#ffffff', accent: '#3a7d44', skin: '#c69a76', width: 1.65, height: 1.02, beard: 'full' },
   arees: { face: 'calm', outfit: 'denim', headgear: 'capback', robe: '#ffffff', accent: '#1b1c1f', skin: '#b27a57', width: 1, height: 1.03, beard: 'short' },
   jaddo: { face: 'stern', headgear: 'massar', robe: '#e2d3b5', accent: '#a5552a', skin: '#9c6847', width: 0.98, height: 0.98, beard: 'full' },
   abufarah: { face: 'sharp', outfit: 'polo', headgear: 'kumma', robe: '#ffffff', accent: '#d08a1e', skin: '#b27a57', width: 1.15, height: 0.99, beard: 'short', glasses: true },

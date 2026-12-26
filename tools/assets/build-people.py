@@ -218,6 +218,33 @@ def hair_of(mesh, name, arm):
         v.co = Vector((x * 0.965, y * (0.93 if y > 0 else 1.06) - 0.018, z - 0.004 - front * 0.031))
     return piece
 
+def unhat(mesh, bald):
+    """Takes the woollen hat off the courier's scan. The hat is laid on a bald skull, and covered with the hair of his own beard from where its brim was. Returns the faces of the hair."""
+    image = next(n.image for m in mesh.data.materials if 'head' in m.name for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image and '_color' in n.image.name)
+    (w, h), px, uv, middle = image.size, image.pixels[:], mesh.data.uv_layers.active.data, Vector((0, -0.02, 1.69))
+    def wool(u, v):
+        a = (min(h - 1, max(0, int(v * h))) * w + min(w - 1, max(0, int(u * w)))) * 4; r, g, b = px[a:a + 3]
+        return v > 0.6 and max(r, g, b) - min(r, g, b) < 0.07 and max(r, g, b) < 0.4
+    hat = [p for p in mesh.data.polygons if 'head' in mesh.data.materials[p.material_index].name and p.center.z > 1.6 and sum(wool(*uv[l].uv) for l in p.loop_indices) * 2 >= len(p.loop_indices)]
+    under = {v for p in hat for v in p.vertices}
+    tree = BVHTree.FromPolygons([v.co[:] for v in bald.data.vertices], [p.vertices[:] for p in bald.data.polygons if p.center.z > 1.5])
+    verts, near = mesh.data.vertices, {}
+    for v in under:
+        out = verts[v].co - middle; hit = tree.ray_cast(middle, out.normalized(), 0.3)[0]
+        if hit: verts[v].co = middle + out.normalized() * ((hit - middle).length + 0.005)
+    for e in mesh.data.edges:
+        a, b = e.vertices
+        if a in under and b in under: near.setdefault(a, []).append(b); near.setdefault(b, []).append(a)
+    for _ in range(4):
+        smooth = {v: verts[v].co.lerp(sum((verts[n].co for n in ns), Vector()) / len(ns), 0.5) for v, ns in near.items()}
+        for v, co in smooth.items(): verts[v].co = co
+    fold = lambda t: abs((t % 2) - 1)
+    for p in hat:
+        for l in p.loop_indices:
+            co = verts[mesh.data.loops[l].vertex_index].co; a = math.atan2(co.x, -co.y)
+            uv[l].uv = (0.335 + 0.055 * fold(a * 1.3), 0.5 + 0.07 * fold(co.z * 9))
+    mesh.data.update(); print('UNHAT', len(hat), 'faces'); return {tuple(round(x, 4) for x in p.center) for p in hat}
+
 def strip_bones(arm):
     bpy.ops.object.select_all(action='DESELECT'); arm.select_set(True); bpy.context.view_layer.objects.active = arm
     bpy.ops.object.mode_set(mode='EDIT')
@@ -299,6 +326,7 @@ def men():
     for folder, name in (('Construction_Male_01', 'builder'), ('Construction_Male_03', 'foreman'), ('Delivery_Male_01', 'courier'), ('Gardener_Male_01', 'gardener'), ('Male_Adult_01', 'tourist'), ('Male_Adult_08', 'office'), ('Male_Adult_10', 'sporty')):
         whole = prepare(folder, size=512)[1]
         parts.append(part(whole, f'man-{name}', lambda m, c: 'tools' not in m, arm))
+        if name == 'courier': hair = unhat(whole, prepare('Business_Male_04', size=512)[1]); parts.append(part(whole, 'crown-courier', lambda m, c: tuple(round(x, 4) for x in c) in hair, arm)) # Abboud goes bareheaded
         if name in ('office', 'sporty', 'courier', 'gardener'): parts.append(part(whole, f'head-{name}', head, arm))
         if name == 'sporty': parts.append(hair_of(whole, 'crown-haidozo', arm)) # Haidozo's own scan wears a cap
         # Clothes without the person: any head can wear them.
