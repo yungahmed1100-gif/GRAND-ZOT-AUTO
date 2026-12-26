@@ -22,7 +22,7 @@ describe('first-time hints', () => {
   });
   test('each hint goes away by itself and never comes back', () => { const coach = new Coach(), seen: string[] = []; expect(run(coach, calm, seen, 60)).toBeNull(); expect(seen).toEqual(['walk']); });
   test('the police come before everything else', () => { expect(run(new Coach(), { ...calm, stars: 1 }, [], 2)?.id).toBe('police'); });
-  test('a hint shows the button of the controller in use', () => { expect(HINTS.find((h) => h.id === 'enter')!.text((k) => (k === 'F' ? 'Y' : k), true)).toContain('Y'); });
+  test('a hint shows the button of the controller in use', () => { expect(HINTS.find((h) => h.id === 'enter')!.text((k) => (k === 'F' ? 'Y' : k), 'pad')).toContain('Y'); });
 });
 
 describe('throwing and toppling in a mission', () => {

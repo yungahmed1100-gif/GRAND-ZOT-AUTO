@@ -1,0 +1,43 @@
+/* Touch controls and the smaller screen that comes with them. `by-touch` is on the body while fingers are in use. */
+:root { --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); --safe-b: env(safe-area-inset-bottom, 0px); }
+html, body { overscroll-behavior: none; } #view { touch-action: none; }
+.by-touch { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; } .by-touch #ui button { touch-action: manipulation; }
+.touch-pad { position: absolute; inset: 0; direction: ltr; }
+.thumb-area { position: absolute; top: 0; bottom: 0; pointer-events: auto; touch-action: none; } .thumb-area.move { left: 0; width: 42%; top: 34%; } .thumb-area.look { left: 0; right: 0; }
+.stick { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; } .stick::before, .stick i { content: ''; position: absolute; border-radius: 50%; }
+.stick::before { inset: -58px; width: 116px; height: 116px; border: 3px solid rgb(255 242 220 / 0.5); background: rgb(29 15 26 / 0.28); transition: border-color 0.15s; } .stick.full::before { border-color: var(--rose); }
+.stick i { left: -27px; top: -27px; width: 54px; height: 54px; background: var(--apricot); opacity: 0.9; }
+#ui .touch-keys .key { position: absolute; right: calc(var(--safe-r) + var(--x) * 1px); bottom: calc(var(--safe-b) + var(--y) * 1px); display: grid; place-items: center; width: calc(var(--size, 66) * 1px); height: calc(var(--size, 66) * 1px); padding: 4px; touch-action: none; border-radius: 50%; border: 2px solid rgb(255 242 220 / 0.55); background: rgb(29 15 26 / 0.58); font: 600 0.84rem/1.15 var(--body); text-align: center; direction: rtl; transition: transform 0.08s, background 0.08s; }
+#ui .touch-keys .key.down { transform: scale(0.92); background: var(--rose); color: var(--night); }
+/* Main actions sit in an arc around the right thumb. */
+.touch-keys .key-Space { --x: 18; --y: 18; } .touch-keys .key-KeyE { --x: 24; --y: 98; --size: 74; } .touch-keys .key-KeyF { --x: 100; --y: 20; } .touch-keys .key-KeyT { --x: 100; --y: 20; } .touch-keys .key-KeyG { --x: 108; --y: 96; } .touch-keys .key-KeyC { --x: 182; --y: 20; }
+#ui .touch-keys .key-KeyE, #ui .touch-keys .key-KeyF { border-color: var(--apricot); }
+.touch-keys[data-scene='car'] .key-KeyW { --x: 18; --y: 22; --size: 88; } .touch-keys[data-scene='car'] .key-KeyS { --x: 116; --y: 14; --size: 74; } .touch-keys[data-scene='car'] .key-Space { --x: 98; --y: 100; --size: 64; } .touch-keys[data-scene='car'] .key-KeyF { --x: 22; --y: 122; --size: 60; }
+#ui .touch-keys[data-scene='car'] .key-KeyW { border-color: var(--mint); } #ui .touch-keys[data-scene='car'] .key-KeyS { border-color: var(--rose); }
+.touch-keys .key-KeyJ { --x: 22; --y: 26; --size: 84; } .touch-keys .key-KeyK { --x: 118; --y: 20; --size: 70; } .touch-keys .key-KeyQ { --x: 40; --y: 122; --size: 66; }
+.touch-keys[data-scene='kick'] .key-KeyE, .touch-keys[data-scene='camera'] .key-KeyE { --x: 26; --y: 40; --size: 92; } .touch-keys[data-scene='camera'] .key-KeyP { --x: 136; --y: 40; --size: 66; }
+/* Small ones along the top edge, away from both thumbs. */
+#ui .touch-keys:not([data-scene='camera']) .key:is(.key-Escape, .key-KeyP, .key-KeyR, .key-KeyH) { inset: 10px auto auto calc(50% + var(--n) * 58px - 25px); width: 50px; height: 50px; font-size: 0.72rem; border-radius: 4px 14px 4px 14px; } .key-Escape { --n: -1.5; } .key-KeyP { --n: -0.5; } .key-KeyR { --n: 0.5; } .key-KeyH { --n: 1.5; } #ui .touch-keys .key-Escape { font-size: 1.2rem !important; }
+
+/* The rest of the screen makes room for the thumbs. */
+.by-touch .hud { left: var(--safe-l); right: var(--safe-r); } .by-touch .hud::before { inset-inline: calc(-1 * var(--safe-r)); }
+.by-touch .radar { left: 12px; top: 10px; bottom: auto; width: 96px; height: 96px; pointer-events: auto; box-shadow: 0 0 0 3px var(--night), 0 0 0 5px var(--apricot); }
+.by-touch .status { top: 8px; left: 122px; } .by-touch .money { font-size: 1.45rem; } .by-touch .clock, .by-touch .chips { font-size: 0.74rem; } .by-touch .chips { gap: 8px; } .by-touch .stars { font-size: 1.15rem; } .by-touch .status::before { inset: -10px -60px -40px -130px; }
+.by-touch .side { top: 8px; right: 10px; width: min(290px, 31vw); gap: 7px; } .by-touch .task { padding: 7px 12px 9px; } .by-touch .task header { font-size: 0.76rem; } .by-touch .task .goal { font-size: 1.02rem; margin: 1px 0 5px; } .by-touch .next-step { padding: 5px 9px; } .by-touch .next-step .now { font-size: 0.84rem; line-height: 1.55; } .by-touch .next-step .far { font-size: 1rem; } .by-touch .task kbd { font-size: 0.8rem; }
+.by-touch .toast { padding: 7px 12px; } .by-touch .toast strong { font-size: 1rem; } .by-touch .toast span { font-size: 0.78rem; }
+.by-touch .speedo { right: auto; left: 50%; bottom: calc(10px + var(--safe-b)); transform: translateX(-50%); } .by-touch .speedo b { font-size: 2.5rem; }
+.by-touch .lower { left: 25%; right: 34%; bottom: calc(58px + var(--safe-b)); gap: 6px; } .by-touch .prompt { padding: 4px 12px; font-size: 0.86rem; } .by-touch .timer, .by-touch .drift { font-size: 1.6rem; } .by-touch .meter { width: 190px; font-size: 0.85rem; }
+.by-touch .coach { right: auto; left: 12px; top: 116px; bottom: auto; width: min(270px, 32vw); padding: 8px 13px; font-size: 0.84rem; } .by-touch .fight { top: 66px; gap: 12px; } .by-touch .fighter { font-size: 1.05rem; } .by-touch .finder { place-items: start center; } .by-touch .finder p { margin-top: 14px; font-size: 0.9rem; }
+.by-touch .dialog-layer { padding: 0 calc(12px + var(--safe-r)) calc(10px + var(--safe-b)) calc(12px + var(--safe-l)); }
+@media (max-height: 520px) {
+  .talk, .menu-card { padding: 12px 20px; max-height: 94vh; overflow: auto; } .talk h3, .menu-card h3 { font-size: 1.25rem; } .talk p { font-size: 1.05rem; line-height: 1.6; } .menu-card > p { margin-bottom: 7px; } .choice { padding: 9px 13px; min-height: 44px; } .next { min-height: 44px; min-width: 88px; }
+  .title-screen { padding: 14px calc(26px + var(--safe-r)) 10px calc(26px + var(--safe-l)); overflow: auto; pointer-events: auto; } .title-screen h1 { font-size: 2.7rem; margin: 4px 0 12px; } .tagline { font-size: 1rem; margin-bottom: 12px; } .kicker { font-size: 0.9rem; } .title-block .progress { margin: -4px 0 10px; font-size: 0.92rem; } .primary { padding: 10px 26px; font-size: 1.2rem !important; } .secondary { padding: 10px 18px; }
+  .title-settings { padding: 12px 20px; gap: 8px; } .title-settings h2 { font-size: 1.6rem; } .setting { min-height: 56px; padding: 6px 0; } .setting small { font-size: 0.8rem; }
+  .pause { padding: 10px calc(16px + var(--safe-r)) 10px calc(16px + var(--safe-l)); gap: 8px; } .pause h2 { display: none; } .pause nav button { padding: 9px 11px; min-height: 44px; } .pause .primary, .pause .secondary { padding: 8px 14px; font-size: 0.95rem !important; }
+  .phone { left: calc(50% - 190px); bottom: 6px; width: 380px; height: calc(100vh - 12px); border-width: 5px; border-radius: 28px; padding: 8px; } .phone::after { border-radius: 22px; } .phone-page.home { grid-template-columns: repeat(3, 1fr); gap: 8px; } .app { min-height: 92px; padding: 11px; font-size: 1.1rem !important; } .app svg { width: 28px; }
+  .splash h2 { font-size: 2.6rem; } .splash p { font-size: 1rem; } .loading { gap: 7px; } .loading h1 { font-size: 2.3rem; } .loading-text { font-size: 1.05rem; } .loading-tip { margin-top: 10px; font-size: 0.9rem; }
+}
+/* A phone held upright. */
+.turn-me { position: fixed; inset: 0; display: none; place-content: center; justify-items: center; gap: 14px; padding: 30px; text-align: center; pointer-events: auto; background: linear-gradient(200deg, var(--night), var(--plum)); } .turn-me h2 { font: 400 2.4rem/1.2 var(--display); color: var(--apricot); } .turn-me p { font-weight: 600; line-height: 1.7; }
+.turn-me i { width: 54px; height: 96px; border: 5px solid var(--cream); border-radius: 12px; animation: turn-me 2.4s var(--ease) infinite; } @keyframes turn-me { 0%, 20% { transform: none; } 60%, 100% { transform: rotate(-90deg); } }
+@media (orientation: portrait) { .by-touch .turn-me { display: grid; } }

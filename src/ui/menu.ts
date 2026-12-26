@@ -4,12 +4,14 @@ import { calling, endingOf, nextChapter, progressOf, TALES } from '../game/tales
 import type { GameState } from '../game/state';
 import { MISSIONS } from '../game/missions';
 import type { Settings } from '../core/settings';
+import { isTouchDevice } from '../core/touch';
 import { arabicNumber, el } from './dom';
 import { settingsPanel } from './settings';
 
 const CONTROLS = [['W A S D', 'المشي والسواقة'], ['الماوس', 'الكاميرا'], ['Shift', 'اركض'], ['Space', 'نط / فرامل يد'], ['F', 'اركب وانزل من السيارة'], ['E', 'سولف / تفاعل'], ['H', 'هرن'], ['R', 'الراديو: ثلاث إذاعات'], ['T', 'رجّع السيارة جنبك'], ['P', 'الجوال'], ['J K Q', 'لكمة، صدّة، تفادي'], ['M', 'الخريطة'], ['Esc', 'القائمة']];
 
 const PAD = [['العصا اليسار', 'المشي والدركسون'], ['العصا اليمين', 'الكاميرا'], ['RT / LT', 'بنزين / بريك'], ['A', 'نط / فرامل يد'], ['X', 'سولف / لكمة'], ['Y', 'اركب وانزل'], ['B / LB', 'تفادي / صدّة'], ['RB', 'هرن'], ['▲ / ▶', 'الجوال / الراديو'], ['▼', 'رجّع السيارة جنبك']];
+const TOUCH = [['الإبهام اليسار', 'المشي والدركسون. ادفعه لآخره واركض'], ['اسحب يمين الشاشة', 'الكاميرا'], ['بنزين / بريك', 'يمين الشاشة وأنت تسوق'], ['تفاعل', 'سولف وافتح الأبواب'], ['السيارة', 'اركب وانزل'], ['نادها', 'رجّع السيارة جنبك'], ['شيل وارمي', 'الأغراض، بدون شهود'], ['الخريطة الصغيرة', 'اضغطها تكبر'], ['☰', 'القائمة']];
 const keyList = (title: string, keys: string[][]) => el('section', '', el('h3', '', title), el('dl', 'controls', ...keys.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v)))));
 
 /** Reads and changes the settings from wherever a panel is shown. */
@@ -55,7 +57,7 @@ export class PauseMenu {
   hide() { this.root.hidden = true; }
   private select(i: number) {
     this.tab = i; this.tabs.forEach((t, k) => t.setAttribute('aria-current', String(k === i)));
-    this.body.replaceChildren([() => this.map, () => this.tales(), () => this.achievements(), () => el('div', 'control-lists', keyList('الكيبورد', CONTROLS), keyList('يد التحكم', PAD)), () => settingsPanel(this.settings.read, this.settings.change)][this.tab]());
+    this.body.replaceChildren([() => this.map, () => this.tales(), () => this.achievements(), () => el('div', 'control-lists', ...(isTouchDevice() ? [keyList('اللمس', TOUCH)] : []), keyList('الكيبورد', CONTROLS), keyList('يد التحكم', PAD)), () => settingsPanel(this.settings.read, this.settings.change)][this.tab]());
   }
   /** How far he is in everybody's story, and how the finished ones ended. */
   private tales() {

@@ -16,6 +16,7 @@ import { createRooms } from './rooms';
 import { doorway, infront, nearestWall } from './rooms/doors';
 import { createRamps } from './ramps';
 import { createSpecials, roadside } from './specials';
+import { VIEW } from './reach';
 import { freeze } from './still';
 import { createGroundPatches, createRoads, createTerrain } from './terrain';
 import { createThings } from './things';
@@ -24,6 +25,8 @@ import { Weathering } from './weather';
 
 export const PLACE_NAMES: Record<PlaceId, string> = { home: 'السكن', lecture: 'قاعة المحاضرات', gate: 'بوابة الجامعة', karak: 'كرك ٧٧', fuel: 'المحطة والورشة', castle: 'حصن بيت الرديدة', falaj: 'فلج الخطمين', mud: 'حارة السيباني', bus: 'محطة باصات الجبل', council: 'المجلس العام', mountain: 'طريق الجبل الأخضر', pitch: 'ملعب العروبة' };
 const PLACE_HINTS: Record<Exclude<PlaceId, 'home' | 'mountain'>, readonly [number, number]> = { lecture: [-336, 88], gate: [-385, -53], karak: [-1015, -1130], fuel: [-717, -526], castle: [-1000, -1376], falaj: [-912, -1180], mud: [-236, -1318], bus: [-1351, -1068], council: [-303, -201], pitch: [-190, -360] };
+
+const HOSTEL_SEEN = 600;
 
 export function createWorld(map: MapData, scene: THREE.Scene) {
   const field = new HeightField(map.near), collision = new CollisionWorld(), graph = new RoadGraph(map.roads);
@@ -42,6 +45,8 @@ export function createWorld(map: MapData, scene: THREE.Scene) {
   const things = createThings(map, field, collision); parts.push(things.group);
   for (const part of parts) { scene.add(part); freeze(part); }
   for (const room of Object.values(rooms)) scene.add(room.group);
+  // From across town the hostel is a wall among walls. Its lamps stay: a changed number of lights rebuilds every shader.
+  const hostel = home.group.children.filter((c) => { let lit = false; c.traverse((o) => { lit ||= (o as THREE.Light).isLight === true; }); return !lit; });
   const prizeSpot = roadside('muscle', [home.carSpot[0] + 7, home.carSpot[1]], graph, collision, map, [[...home.carSpot]]);
   const weathering = new Weathering(map, field); scene.add(weathering.group);
   const birds = new Birds(field); scene.add(birds.group);
@@ -50,7 +55,7 @@ export function createWorld(map: MapData, scene: THREE.Scene) {
   const loose = [...buildings.loose, ...landmarks.loose, ...things.loose];
   return { seats: [...loose.filter((l) => l.seat), ...landmarks.sites.karak.seats], map, field, collision, graph, home, landmarks, places, rooms, /** Everything that disappears while he is inside. */ town: [...parts, weathering.group, birds.group] as THREE.Object3D[], prizeSpot, free, weathering, birds, tarmac: new RoadMask(map.roads), parked: [...buildings.parked, ...landmarks.parked, ...specials.parked], loose,
     /** Swaps detail levels and hides small things that are too far away to see. */
-    focus(x: number, z: number) { palms.update(x, z); scatter.update(x, z); buildings.update(x, z); pavements.update(x, z); landmarks.update(x, z); specials.update(x, z); things.update(x, z); },
+    focus(x: number, z: number) { const near = Math.hypot(x - home.spawn[0], z - home.spawn[1]) < HOSTEL_SEEN * VIEW.reach; for (const c of hostel) c.visible = near; palms.update(x, z); scatter.update(x, z); buildings.update(x, z); pavements.update(x, z); landmarks.update(x, z); specials.update(x, z); things.update(x, z); },
     setNight(n: number) { buildings.setNight(n); landmarks.setNight(n); home.setNight(n); } };
 }
 export type GameWorld = ReturnType<typeof createWorld>;

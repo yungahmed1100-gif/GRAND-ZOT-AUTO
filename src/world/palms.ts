@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createRng, type Vec2 } from '../core/math';
 import type { CollisionWorld } from './collision';
 import type { HeightField } from './heightField';
+import { VIEW } from './reach';
 import { frondTexture, palmBarkTexture } from './textures';
 
 const CHUNK = 80, HIGH_DETAIL = 62, MID_DETAIL = 165, MAX_DISTANCE = 950;
@@ -64,7 +65,8 @@ export function createPalms(spots: readonly Vec2[], field: HeightField, world: C
   return {
     group,
     update(x: number, z: number) {
-      for (const c of chunks) { const d = Math.hypot(c.x - x, c.z - z); c.near.visible = d < HIGH_DETAIL; c.middle.visible = d >= HIGH_DETAIL && d < MID_DETAIL; c.far.visible = d >= MID_DETAIL && d < MAX_DISTANCE; }
+      const high = VIEW.fineShadows ? HIGH_DETAIL * VIEW.reach : 0, mid = MID_DETAIL * VIEW.reach * (VIEW.fineShadows ? 1 : 0.55);
+      for (const c of chunks) { const d = Math.hypot(c.x - x, c.z - z); c.near.visible = d < high; c.middle.visible = d >= high && d < mid; c.far.visible = d >= mid && d < MAX_DISTANCE * VIEW.reach; }
     },
   };
 }

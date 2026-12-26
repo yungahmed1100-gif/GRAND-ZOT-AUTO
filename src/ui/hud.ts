@@ -7,8 +7,8 @@ import { arabicNumber, el, setText } from './dom';
 export interface HudFrame { state: GameState; /** Explains a control the first time it is useful. */ hint: string | null; /** Weather in one word. */ sky: string; stars: number; kmh: number | null; prompt: string | null; /** What to do now, and the floating mark over the place. */ task: Task | null; marker: Marker | null; timeLeft: number | null; meter: { label: string; value: number } | null; drift: number; /** Police have lost sight of him; 1 means they give up. */ hidden: number | null; fight: { name: string; you: number; foe: number } | null }
 const toArabicDigits = (s: string) => s.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
 
-/** Key names are the only Latin letters and arrows in an instruction. */
-const KEY = /([A-Za-z0-9]+|[▲▼◀▶])/;
+/** Key names are the only Latin letters and arrows in an instruction; touch buttons stand between « and ». */
+const KEY = /([A-Za-z0-9]+|[▲▼◀▶]|«[^»]+»)/;
 
 export class Hud {
   readonly root = el('div', 'hud');
@@ -58,7 +58,7 @@ export class Hud {
   /** Shows the keys inside an instruction as key caps. */
   private write(text: string) {
     if (text === this.written) return; this.written = text;
-    this.taskNow.replaceChildren(...text.split(KEY).map((part, i) => (i % 2 ? el('kbd', '', part) : part)));
+    this.taskNow.replaceChildren(...text.split(KEY).map((part, i) => (i % 2 ? el('kbd', '', part.replace(/[«»]/g, '')) : part)));
   }
   private show(node: HTMLElement, text: string | null) { node.hidden = text === null; if (text !== null) setText(node, text); }
   toast(title: string, body = '', kind: 'info' | 'win' | 'bad' = 'info') {

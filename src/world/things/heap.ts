@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VIEW } from '../reach';
 
 export interface Piece { geometry: THREE.BufferGeometry; place: THREE.Matrix4; range: number; tint?: THREE.Color }
 const STRIDE = 6;
@@ -11,6 +12,6 @@ export function heap(pieces: readonly Piece[], material: THREE.Material): { mesh
   mesh.castShadow = mesh.receiveShadow = true; mesh.sortObjects = false; mesh.perObjectFrustumCulled = false; mesh.frustumCulled = false;
   return { mesh, hide(i) { gone.add(i); shown[i] = 0; mesh.setVisibleAt(i, false); }, show(i) { gone.delete(i); at.x = Infinity; }, update(x, z) {
     if (Math.hypot(x - at.x, z - at.z) < STRIDE) return;
-    at.x = x; at.z = z; pieces.forEach((p, i) => { const e = p.place.elements, near = !gone.has(i) && Math.hypot(e[12] - x, e[14] - z) < p.range; if (near !== Boolean(shown[i])) { shown[i] = near ? 1 : 0; mesh.setVisibleAt(i, near); } });
+    at.x = x; at.z = z; pieces.forEach((p, i) => { const e = p.place.elements, near = !gone.has(i) && Math.hypot(e[12] - x, e[14] - z) < p.range * VIEW.reach; if (near !== Boolean(shown[i])) { shown[i] = near ? 1 : 0; mesh.setVisibleAt(i, near); } });
   } };
 }

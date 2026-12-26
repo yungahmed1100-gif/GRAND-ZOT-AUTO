@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fightKeys } from './nextStep';
 import { damp, dist, wrapAngle } from '../core/math';
 import type { Look } from '../entities/character';
 import { HOMIES, NAMES, type HomieId } from './cast';
@@ -55,7 +56,7 @@ export class Brawl {
     const lines = SPAR_LINES[id]; if (!lines) return;
     await this.g.dialog.line(NAMES[id], lines.start); this.begin({ npc: this.g.people.npcs.get(id)!, name: NAMES[id], fight: new Fight(SPARRING), gaveUp: lines.gaveUp, won: lines.won });
   }
-  private begin(bout: Bout) { this.bout = bout; bout.npc.busy = true; this.g.hud.toast('J لكمة · K صدّة · Q تفادي', 'وثالث لكمة ورا بعض توجع أكثر'); this.g.audio.blip(); }
+  private begin(bout: Bout) { this.bout = bout; bout.npc.busy = true; this.g.hud.toast(fightKeys((k) => this.g.input.name(k)), 'وثالث لكمة ورا بعض توجع أكثر'); this.g.audio.blip(); }
 
   update(dt: number): void {
     const { bout, g } = this; if (!bout) return;

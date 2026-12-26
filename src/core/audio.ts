@@ -22,6 +22,7 @@ export class GameAudio {
     if (this.ctx) return;
     const c = (this.ctx = new AudioContext()), out = (this.master = c.createGain());
     out.connect(c.destination); this.music = c.createGain(); this.music.connect(out); this.setLevels(this.levels.sound, this.levels.radio);
+    addEventListener('pointerup', () => { if (c.state !== 'running' && !document.hidden) void c.resume(); }); // phones stop the sound after a call or a locked screen
     document.addEventListener('visibilitychange', () => { void (document.hidden ? c.suspend() : c.resume()); }); // an engine must not hum in a hidden tab
     const osc = (type: OscillatorType, to: AudioNode) => { const o = c.createOscillator(); o.type = type; o.connect(to); o.start(); return o; };
     const gain = (to: AudioNode) => { const g = c.createGain(); g.gain.value = 0; g.connect(to); return g; };

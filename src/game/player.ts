@@ -27,7 +27,7 @@ export class Player {
     const [gx, gz] = this.field.slope(this.x, this.z), climb = clamp(1 - Math.max(0, gx * Math.sin(this.heading) + gz * Math.cos(this.heading)) * 0.9, 0.12, 1);
     const nx = this.x + Math.sin(this.heading) * this.speed * climb * dt, nz = this.z + Math.cos(this.heading) * this.speed * climb * dt;
     const c = this.world.resolve(nx, nz, RADIUS);
-    if (this.field.contains(c.x, c.z, 25)) { this.x = c.x; this.z = c.z; }
+    if (this.field.allows(this.x, this.z, c.x, c.z, 25)) { this.x = c.x; this.z = c.z; }
   }
   pushFrom(x: number, z: number, r: number) { const dx = this.x - x, dz = this.z - z, d = Math.hypot(dx, dz) || 1; if (d < r) { this.x = x + (dx / d) * r; this.z = z + (dz / d) * r; } }
   /** Lying on the ground after a fall. */

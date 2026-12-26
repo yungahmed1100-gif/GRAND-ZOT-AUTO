@@ -25,7 +25,9 @@ try {
   await page.click('.title-screen .primary', { timeout: 5000 });
   await page.waitForTimeout(1200);
   await shot('01-first-dialog');
-  for (let i = 0; i < 3; i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(250); }
+  // Through the whole opening talk: an open dialog would hold still everything that is measured later.
+  for (let i = 0; i < 40 && await page.evaluate(() => window.game.dialog.open); i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(200); }
+  if (await page.evaluate(() => window.game.dialog.open)) errors.push('The opening talk does not end');
   const report = await page.evaluate(() => {
     const g = window.game, len = (r) => r.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - r[i - 1][0], p[1] - r[i - 1][1]) : 0), 0), out = {};
     for (const [id, p] of Object.entries(g.world.places)) out[id] = `${p.map(Math.round)} home:${Math.round(len(g.world.graph.route(g.world.places.home, p)))}m uni:${Math.round(len(g.world.graph.route(g.world.places.lecture, p)))}m`;

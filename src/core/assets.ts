@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { Features } from './settings';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 export type SurfaceName = 'asphalt' | 'gravel' | 'ground' | 'soil' | 'rock' | 'plaster' | 'block' | 'mud';
@@ -28,12 +29,12 @@ function finish(t: THREE.Texture, kind: keyof Surface) {
 }
 
 /** Loads everything it can and returns how many files did not arrive. */
-export async function loadAssets(onProgress: (done: number) => void): Promise<number> {
+export async function loadAssets(onProgress: (done: number) => void, people: Features['people'] = ''): Promise<number> {
   const loader = new THREE.TextureLoader(), jobs = SURFACES.flatMap((name) => (['color', 'normal', 'arm'] as const).map((kind) => ({ name, kind })));
   const total = jobs.length + MODELS.length, gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   let finished = 0, missing = 0;
   const modelJobs = MODELS.map(async (name) => {
-    try { models[name] = await gltf.loadAsync(`assets/${name}.glb`); } catch (error) { missing++; console.error(`Could not load ${name}`, error); }
+    try { models[name] = await gltf.loadAsync(`assets/${name}${name.startsWith('people') ? people : ''}.glb`); } catch (error) { missing++; console.error(`Could not load ${name}`, error); }
     onProgress(++finished / total);
   });
   const loaded = await Promise.all(jobs.map(async ({ name, kind }) => {

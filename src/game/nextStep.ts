@@ -49,7 +49,7 @@ export function nextStep(step: Step, s: Scene): Now | null {
     case 'tour': return reach(s);
     case 'race': return { text: 'مرّ داخل الدائرة بسرعتك، بدون ما توقف' };
     case 'enter': return walkUp(s, 'الباب', 'وادخل');
-    case 'fight': return s.fighting ? { text: `${s.key('J')} لكمة، ${s.key('K')} صدّة، ${s.key('Q')} تفادي` } : walkUp(s, 'صاحب الهوشة', 'وابدأ');
+    case 'fight': return s.fighting ? { text: fightKeys(s.key) } : walkUp(s, 'صاحب الهوشة', 'وابدأ');
     case 'earn': return walkUp(s, 'راعي الكرك', 'واختر «اشتغل: توصيل طلب»');
     case 'borrow': return s.inCar && !s.rightCar ? s.away > PARK ? { text: 'تبع الخط الوردي لين العلامة' } : { text: `وقّف واضغط ${s.key('F')} وانزل، وبدّل السيارة` } : s.away < AT_CAR ? { text: `اضغط ${s.key('F')} واركب` } : s.away > FAR_ON_FOOT ? reach(s) : { text: `امشي لين العلامة واضغط ${s.key('F')}` };
     case 'film': return s.away > IN_FRAME ? reach({ ...s, radius: 0 }) : { text: `اضغط ${s.key('P')}، افتح الكاميرا، وصوّر بـ ${s.key('E')}` };
@@ -79,3 +79,5 @@ export class Nudge {
     this.idle += dt; return this.idle > PATIENCE && this.idle % PATIENCE < SHOWS;
   }
 }
+/** The three fight controls. Touch buttons already say what they do. */
+export const fightKeys = (key: (k: string) => string): string => (['J', 'K', 'Q'] as const).map((k, i) => (key(k).startsWith('«') ? key(k) : `${key(k)} ${['لكمة', 'صدّة', 'تفادي'][i]}`)).join('، ');

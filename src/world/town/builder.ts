@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VIEW, seen } from '../reach';
 import type { Plot } from '../mapData';
 import { toWorld } from '../plots';
 
@@ -49,7 +50,9 @@ export class Squares<T> {
   values() { return this.all.values(); }
 }
 
+/** Reaches past the corner of the widest square. */
+const WIDEST = 215;
 /** Shows each mesh only while its square is within `range` metres. */
-export function ranged(items: readonly { object: THREE.Object3D; x: number; z: number; range: number }[]) {
-  return (x: number, z: number) => { for (const i of items) i.object.visible = Math.hypot(i.x - x, i.z - z) < i.range; };
+export function ranged(items: readonly { object: THREE.Object3D; x: number; z: number; range: number; /** Its shadow is left out on weak devices. */ fine?: boolean }[]) {
+  return (x: number, z: number) => { for (const i of items) { i.object.visible = Math.hypot(i.x - x, i.z - z) < seen(i.range, WIDEST); if (i.fine) i.object.castShadow = VIEW.fineShadows; } };
 }

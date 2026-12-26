@@ -21,7 +21,8 @@ export class Phone {
   readonly view: PhoneView;
   /** Looking through the camera app. */
   shooting = false;
-  private readonly finder = el('div', 'finder', el('p', '', 'الماوس يحرّك · E صوّر · P ارجع'));
+  private readonly finderText = el('p');
+  private readonly finder = el('div', 'finder', this.finderText);
   private readonly pictures = new Map<number, string>();
   private pending: number | null = null;
   private lastFilmed = -QUIET;
@@ -51,7 +52,7 @@ export class Phone {
     this.pictures.set(this.pending, small.toDataURL('image/jpeg', 0.8)); this.pending = null;
   }
 
-  aim(on: boolean) { this.shooting = on; this.finder.hidden = !on; this.g.hud.root.hidden = on; }
+  aim(on: boolean) { this.shooting = on; this.finderText.textContent = this.g.input.usingTouch ? 'اسحب ووجّه، وقول حق الشباب لا يرمشوا' : 'الماوس يحرّك · E صوّر · P ارجع'; this.finder.hidden = !on; this.g.hud.root.hidden = on; }
   shoot() {
     const { g } = this; this.film('photo'); g.update((s) => addStat(s, 'photos')); g.audio.shutter(); g.happened({ type: 'photo' }); g.jobs.photo();
     this.finder.classList.remove('flash'); void this.finder.offsetWidth; this.finder.classList.add('flash');

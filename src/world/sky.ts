@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { clamp, lerp } from '../core/math';
+import { FEATURES } from '../core/settings';
 import { CALM, type Air } from '../game/weather';
 import { CLEAR_COVER, CLEAR_DENSITY, SkyDome, installHaze } from './atmosphere';
 
-const SHADOW_SPAN = 75, SHADOW_MAP = 4096, SUN_DISTANCE = 300, PROBE_STEP_HOURS = 0.4;
+const SUN_DISTANCE = 300, PROBE_STEP_HOURS = 0.4;
 interface Mood { height: number; zenith: string; horizon: string; glow: string; cloud: string; sun: string; power: number; fill: number; exposure: number; haze: number }
 /** Keyed by the sine of the sun's height; values between two keys are blended. */
 const MOODS: Mood[] = [
@@ -35,10 +36,12 @@ export class SkySystem {
   private envAir = 0;
   private env?: THREE.WebGLRenderTarget;
 
-  /** Fewer shadow pixels for weak computers. */
-  set fineShadows(on: boolean) {
-    const size = on ? SHADOW_MAP : SHADOW_MAP / 2, { shadow } = this.sun; if (shadow.mapSize.x === size) return;
-    shadow.mapSize.set(size, size); shadow.map?.dispose(); shadow.map = null;
+  private span = 0;
+  /** Fewer shadow pixels over a smaller area for weak devices. */
+  setShadows(map: number, span: number): void {
+    const { shadow } = this.sun; if (shadow.mapSize.x === map && this.span === span) return;
+    this.span = span; Object.assign(shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: 700 }); shadow.camera.updateProjectionMatrix();
+    shadow.mapSize.set(map, map); shadow.map?.dispose(); shadow.map = null;
   }
 
   /** Soft, even light under a roof, whatever the hour. Runs after `update`, which sets everything again next frame. */
@@ -56,8 +59,7 @@ export class SkySystem {
     installHaze();
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
-    Object.assign(this.sun.shadow.camera, { left: -SHADOW_SPAN, right: SHADOW_SPAN, top: SHADOW_SPAN, bottom: -SHADOW_SPAN, near: 1, far: 700 });
+    this.setShadows(FEATURES.high.shadowMap, FEATURES.high.shadowSpan);
     this.sun.shadow.bias = -0.0002; this.sun.shadow.normalBias = 0.06; this.sun.shadow.radius = 2.2;
     const pos = Array.from({ length: 1400 }, () => new THREE.Vector3().randomDirection()).flatMap((v) => [v.x * 9000, Math.abs(v.y) * 9000, v.z * 9000]);
     this.stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)), new THREE.PointsMaterial({ color: '#fff', size: 1.7, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false }));
@@ -78,7 +80,7 @@ export class SkySystem {
     // Sun and moon share one light; it fades out around the switch so shadows never jump.
     this.sun.color.lerpColors(ca.sun, cb.sun, t);
     this.sun.intensity = lerp(a.power, b.power, t) * clamp(Math.abs(height + 0.02) * 25, 0, 1) * (1 - air.cloud * (0.82 - this.night * 0.45)) * (1 - air.dust * 0.55);
-    const light = isDay ? dir : new THREE.Vector3(-0.4, 0.8, 0.35).normalize(), texel = (SHADOW_SPAN * 2) / SHADOW_MAP * 32, snap = (v: number) => Math.round(v / texel) * texel;
+    const light = isDay ? dir : new THREE.Vector3(-0.4, 0.8, 0.35).normalize(), texel = (this.span * 2) / this.sun.shadow.mapSize.x * 32, snap = (v: number) => Math.round(v / texel) * texel;
     this.sun.target.position.set(snap(x), y, snap(z));
     this.sun.position.copy(this.sun.target.position).addScaledVector(light.y < 0.08 ? light.clone().setY(0.08).normalize() : light, SUN_DISTANCE);
     this.hemi.intensity = lerp(a.fill, b.fill, t) * 0.5;

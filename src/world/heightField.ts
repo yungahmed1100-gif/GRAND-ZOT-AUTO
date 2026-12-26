@@ -33,6 +33,15 @@ export class HeightField {
     return [(this.at(x + d, z) - this.at(x - d, z)) / (2 * d), (this.at(x, z + d) - this.at(x, z - d)) / (2 * d)];
   }
 
+  /** May he step from one point to the other? Inside the margin always; from a place already past it, only when that leads no further out. */
+  allows(fromX: number, fromZ: number, x: number, z: number, margin: number): boolean { return this.contains(x, z, margin) || this.beyond(x, z, margin) <= this.beyond(fromX, fromZ, margin); }
+  /** Metres past the margin. */
+  private beyond(x: number, z: number, margin: number): number {
+    if (this.contains(x, z, margin)) return 0;
+    const { x0, z0, cell, nx, nz } = this.grid, over = (v: number, from: number, count: number) => Math.max(0, from + margin - v, v - (from + (count - 1) * cell - margin));
+    return over(x, x0, nx) + over(z, z0, nz);
+  }
+
   contains(x: number, z: number, margin: number) {
     if (this.floorAt(x, z)) return true;
     const { x0, z0, cell, nx, nz } = this.grid;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Solid } from './collision';
+import { VIEW, seen } from './reach';
 
 export interface Swarm { group: THREE.Group; update(x: number, z: number): void; /** Takes one copy away for good. */ hide(i: number): void }
 /** One small thing that can be knocked over. */
@@ -24,8 +25,8 @@ export interface Loose { x: number; z: number; r: number; geometry: THREE.Buffer
 export type Seat = Pick<Loose, 'x' | 'z' | 'place' | 'seat' | 'taken' | 'moved'>;
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 
-/** Many copies of one small thing, split into ground cells so only the cells within `range` metres are drawn. */
-export function swarm(geometry: THREE.BufferGeometry, material: THREE.Material, places: readonly THREE.Matrix4[], range: number, o: { cell?: number; shadow?: boolean; color?: (i: number) => THREE.Color } = {}): Swarm {
+/** Many copies of one small thing, split into ground cells so only the cells within `range` metres are drawn. `fine` shadows are left out on weak devices. */
+export function swarm(geometry: THREE.BufferGeometry, material: THREE.Material, places: readonly THREE.Matrix4[], range: number, o: { cell?: number; shadow?: boolean | 'fine'; color?: (i: number) => THREE.Color } = {}): Swarm {
   const size = o.cell ?? 120, cells = new Map<string, { x: number; z: number; items: number[] }>(), group = new THREE.Group();
   places.forEach((m, i) => {
     const cx = Math.floor(m.elements[12] / size), cz = Math.floor(m.elements[14] / size), key = `${cx},${cz}`, cell = cells.get(key) ?? { x: (cx + 0.5) * size, z: (cz + 0.5) * size, items: [] };
@@ -35,8 +36,8 @@ export function swarm(geometry: THREE.BufferGeometry, material: THREE.Material, 
   const meshes = [...cells.values()].map(({ x, z, items }) => {
     const mesh = new THREE.InstancedMesh(geometry, material, items.length);
     items.forEach((i, k) => { mesh.setMatrixAt(k, places[i]); where[i] = { mesh, k }; if (o.color) mesh.setColorAt(k, o.color(i)); });
-    mesh.castShadow = o.shadow ?? false; mesh.receiveShadow = true; mesh.visible = false; mesh.computeBoundingSphere(); group.add(mesh);
+    mesh.castShadow = Boolean(o.shadow); mesh.receiveShadow = true; mesh.visible = false; mesh.computeBoundingSphere(); group.add(mesh);
     return { mesh, x, z };
   });
-  return { group, hide(i) { const { mesh, k } = where[i]; mesh.setMatrixAt(k, NOWHERE); mesh.instanceMatrix.needsUpdate = true; }, update(x, z) { for (const c of meshes) c.mesh.visible = Math.hypot(c.x - x, c.z - z) < range; } };
+  return { group, hide(i) { const { mesh, k } = where[i]; mesh.setMatrixAt(k, NOWHERE); mesh.instanceMatrix.needsUpdate = true; }, update(x, z) { for (const c of meshes) { c.mesh.visible = Math.hypot(c.x - x, c.z - z) < seen(range, size * 0.8); if (o.shadow === 'fine') c.mesh.castShadow = VIEW.fineShadows; } } };
 }
