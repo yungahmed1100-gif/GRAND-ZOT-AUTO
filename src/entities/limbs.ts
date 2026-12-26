@@ -29,6 +29,8 @@ interface Leg { pin: Pin; thigh: THREE.Object3D; calf: THREE.Object3D; foot: THR
 /** Puts both feet on the ground they are over, whatever the captured step expected, and lowers the hips to the lower one. */
 export class Footwork {
   private readonly legs: Leg[] = [];
+  /** Called when a shoe comes down, with the spot and whether it is the left one. */
+  stepped?: (x: number, z: number, left: boolean) => void;
   private readonly pelvis?: THREE.Object3D;
   private sink = 0;
   private dip = 0;
@@ -47,7 +49,7 @@ export class Footwork {
     for (const leg of this.legs) {
       A.setFromMatrixPosition(leg.foot.matrixWorld); leg.up += (clamp(ground(A.x, A.z) - middle, -MOST, MOST) - leg.up) * k;
       const raised = clamp((A.y - base - leg.rest) / LIFTED, 0, 1), slope = Math.atan2(ground(A.x + FORE.x * SHOE_LENGTH, A.z + FORE.z * SHOE_LENGTH) - ground(A.x - FORE.x * SHOE_LENGTH, A.z - FORE.z * SHOE_LENGTH), SHOE_LENGTH * 2);
-      leg.pin = pin(leg.pin, A.x, A.z, A.y - base - leg.rest < DOWN, dt);
+      const next = pin(leg.pin, A.x, A.z, A.y - base - leg.rest < DOWN, dt); if (next.held && !leg.pin.held) this.stepped?.(A.x, A.z, leg === this.legs[0]); leg.pin = next;
       leg.tilt += (clamp(slope, -STEEPEST, STEEPEST) * (1 - raised) - leg.tilt) * k;
     }
     const step = Math.min(dt, 1 / 30); this.dipping -= (this.dip * 150 + this.dipping * 17) * step; this.dip = clamp(this.dip + this.dipping * step, 0, 0.26);

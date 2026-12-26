@@ -28,6 +28,13 @@ import { ChaseCamera, type Shot } from './camera';
 import { DriftMeter } from './drift';
 import { Driving } from './driving';
 import { Effects } from './effects';
+import { blurOf } from './blur';
+import { Drifting } from './drifting';
+import { beamsOf, conesOf, dustLight, gradeOf } from './grading';
+import { Mirrors } from './mirrors';
+import { CONES } from '../world/cones';
+import { RELIEF } from '../world/relief';
+import { THROUGH } from '../world/through';
 import { Guidance } from './guidance';
 import { Chatter } from './chatter';
 import { FAIL_TEXT, MissionRunner, type Happening } from './missionRunner';
@@ -66,6 +73,8 @@ import { addStat, addUnique, applyReward, bestStat, newGame, OWN_PAINT, recordMo
 const HORN_REPLIES = ['سمعناك، والجيران سمعوك بعد!', 'العرس الأسبوع الجاي مو اليوم!', 'روّعت الماعز!', 'هرن هرن، يمكن الشارع يوسع.'] as const;
 /** What the officer shouts as he gets out. */
 const STOP_LINES = { car: ['وقف! طفّي السيارة ونزّل الجامة!', 'خلاص وصلنا. إيدك على السكان، والثانية بعد.', 'لا تتحرك! توني قافل الباب على ثوبي.'], foot: ['وقف! أنا متغدي مضبي، لا تركضني!', 'ارجع هنا! البوت جديد ويعوّر!', 'على وين؟ السيارة أسرع مني، بس أنا أعند!'] } as const;
+/** Share of the sunlight that dust in the air shows, and the light on steam under a roof. */
+const BEAM = 0.09, INDOOR = new THREE.Color(0.7, 0.64, 0.54), LIT = new THREE.Color(), SPOT = new THREE.Vector3();
 const MAX_STEP = 1 / 60, MAX_FRAME = 0.1, HOURS_PER_SECOND = 1 / 60, SPEED_LIMIT = 105, FINES = [5, 5, 8, 12, 18] as const, AUTOSAVE = 12, HORN_HEARD = 16, HORN_PITCH = 2.3, DETAIL_RANGE = 65, MEET_SIZE = 18, ARRIVED = 14, TAIL_GONE = 130;
 
 const BUSTED = ['سوق بهدوء يا حيدوزو.', 'الشرطي طلب سيلفي مع الإيكو.', 'قال لك: أعرف أبوك.', 'والرخصة صورتك فيها راقد.'] as const;
@@ -98,6 +107,8 @@ export class Game {
   skyOverride: Sky | null = null;
   private skyNow: Sky = 'clear';
   private readonly soundscape: Soundscape;
+  readonly drifting: Drifting;
+  private readonly mirrors: Mirrors;
   readonly goats: Goats;
   readonly kickabout: Kickabout;
   /** A place picked on the phone. */
@@ -156,7 +167,7 @@ export class Game {
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     const camera = new THREE.PerspectiveCamera(58, 1, 0.2, 16000);
     this.pipeline = new Pipeline(this.renderer, this.scene, camera);
-    this.sky = new SkySystem(this.scene, this.renderer);
+    this.sky = new SkySystem(this.scene, this.renderer); this.pipeline.sun = this.sky.sun;
     this.world = createWorld(map, this.scene);
     const { field, collision, graph, home, free } = this.world;
     this.player = new Player(field, collision, this.world.footing); this.player.teleport(...home.spawn, home.facing);
@@ -164,10 +175,10 @@ export class Game {
     this.driver.root.visible = false; this.driver.ride(false); this.car.model.seat().add(this.driver.root);
     this.people = new People(this.world); this.jostle = new Jostle(this.people, collision, this.audio, (id) => this.chatter.bumped(id)); this.police = new Police(graph, field, collision); this.traffic = new Traffic(graph, field, collision);
     this.missionSpot = home.spots[3]; this.guidance = new Guidance(this); this.effects.group.add(this.guidance.beacons.group);
-    this.scene.add(this.player.body.root, this.car.model.root, this.people.group, this.police.group, this.traffic.group, this.effects.group);
+    this.scene.add(this.player.body.root, this.car.model.root, this.people.group, this.police.group, this.traffic.group, this.effects.group, this.effects.mesh);
     this.tumbles = new Tumbles((x, z) => field.at(x, z));
     this.phone = new Phone(this); this.brawl = new Brawl(this); this.pleading = new Pleading(this); this.driving = new Driving(this); this.scene.add(this.driving.skids.mesh, this.driving.props.group);
-    this.goats = new Goats(this.world); this.kickabout = new Kickabout(this.world); this.soundscape = new Soundscape(this); this.scene.add(this.goats.group, this.kickabout.ball);
+    this.goats = new Goats(this.world); this.kickabout = new Kickabout(this.world); this.soundscape = new Soundscape(this); this.drifting = new Drifting(this); this.mirrors = new Mirrors(this); this.pipeline.before3d = (renderer, scene, view, dt) => this.mirrors.draw(renderer, scene, view, dt); this.scene.add(this.goats.group, this.kickabout.ball);
     this.makeDallahs(free);
     this.chase = new ChaseCamera(camera, field, collision); this.chase.snap(...home.spawn, home.facing + Math.PI); this.chase.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.input = new Input(canvas);
@@ -195,7 +206,7 @@ export class Game {
 
   /** Puts the player's settings to work. */
   configure(s: Settings): void {
-    this.audio.setLevels(loudness(s.sound), loudness(s.radio)); this.chase.look = lookSpeed(s.look); const f = FEATURES[s.quality]; this.sky.setShadows(f.shadowMap, f.shadowSpan); VIEW.reach = f.reach; VIEW.fineShadows = f.fineShadows; VIEW.feet = f.feet; VIEW.springs = f.springs; VIEW.hair = f.hair; CLOUDS.uCloudSteps.value = f.clouds;
+    this.audio.setLevels(loudness(s.sound), loudness(s.radio)); this.chase.look = lookSpeed(s.look); const f = FEATURES[s.quality]; this.sky.setShadows(f.shadowMap, f.shadowSpan); VIEW.reach = f.reach; VIEW.fineShadows = f.fineShadows; VIEW.feet = f.feet; VIEW.springs = f.springs; VIEW.hair = f.hair; this.blurs = f.blur && s.blur; this.effects.setLimit(f.motes); RELIEF.uSteps.value = f.relief; THROUGH.uThrough.value = f.through ? 1 : 0; this.mirrors.reach = f.mirrors; CLOUDS.uCloudSteps.value = f.clouds;
     if (this.features !== f) { this.features = f; this.renderScale = new RenderScale(f.halves); this.resize(); }
   }
   /** The first-time hint for this moment, if there is one. */
@@ -331,13 +342,23 @@ export class Game {
     this.player.sank = 0; this.pleading.frame(dt);
     const y = this.world.field.at(at.x, at.z);
     this.sky.update(this.playing ? this.state.hour : 17.35, at.x, y, at.z, this.air); this.breathe(dt); this.world.weathering.update(this.air, this.time, this.sky.night, at.x, at.z); PEOPLE_TIME.value = this.time; this.world.birds.update(this.time, at.x, at.z, this.sky.night, Math.max(this.air.rain, this.air.dust)); this.world.aircraft.update(this.time, at.x, at.z, this.sky.night, Math.max(this.air.cloud, this.air.dust, this.air.rain)); this.pipeline.heat = shimmer(this.playing ? this.state.hour : 17.35, this.air); this.world.setNight(this.sky.night); this.lightTalk();
-    if (inside) { this.sky.shelter(at.x, y, at.z); this.pipeline.heat = 0; inside.update?.(this.time, this.state.hour); } else this.world.focus(at.x, at.z);
-    const said = this.audio.update(dt, { around: this.playing ? this.soundscape.read(dt) : null, inCar: this.inCar && !paused, speed: this.ride.speed, throttle: this.throttle(), slip: this.ride.slip, siren: this.police.stars > 0 && !this.police.pursuit.searching && !paused, time: this.time, voice: this.ride.body.voice });
+    this.atmosphere(Boolean(inside), paused); if (inside) { this.sky.shelter(at.x, y, at.z); this.pipeline.heat = 0; inside.update?.(this.time, this.state.hour); } else this.world.focus(at.x, at.z);
+    const around = this.playing ? this.soundscape.read(dt) : null; if (around && step) this.drifting.update(step, around.breeze, around.green);
+    const said = this.audio.update(dt, { around, inCar: this.inCar && !paused, speed: this.ride.speed, throttle: this.throttle(), slip: this.ride.slip, siren: this.police.stars > 0 && !this.police.pursuit.searching && !paused, time: this.time, voice: this.ride.body.voice });
     if (said) this.hud.toast(this.audio.radio?.current?.name ?? '', said);
     this.present(step);
     this.pipeline.render(dt); this.phone.afterRender(this.renderer.domElement); this.input.endFrame();
   }
   /** Moves the wind on, with the air that the fastest vehicle nearby drags along and Haidozo's robe trailing behind him. */
+  /** What dust, lamps, speed and the hour do to the picture. */
+  private atmosphere(inside: boolean, paused: boolean): void {
+    const { pipeline: p, sky, air } = this, [shade, lit] = gradeOf(inside ? 1 : sky.height, inside ? 0 : sky.night, inside ? 0 : air.dust);
+    p.tints.shade.set(...shade); p.tints.lit.set(...lit); p.dark = inside ? 0 : sky.night; CONES.uCone.value = conesOf(sky.night, air.dust, air.rain);
+    p.beams.power = inside ? 0 : beamsOf({ sunHeight: sky.height, dust: air.dust, cloud: air.cloud, rain: air.rain }); p.beams.colour.copy(sky.sun.color).multiplyScalar(sky.sun.intensity * BEAM); p.beams.sun.copy(sky.towardsSun);
+    p.blur = blurOf({ kmh: this.ride.kmh, driving: this.inCar && !paused, allowed: this.blurs, calm: this.chase.calm }); p.sharp = this.chase.camera.position.distanceTo(SPOT.set(this.ride.state.x, this.chase.camera.position.y, this.ride.state.z)) + 3.4;
+    if (inside) this.effects.light(INDOOR); else this.effects.light(dustLight(sky.sun, sky.hemi, LIT));
+  }
+  private blurs = true;
   private breathe(dt: number): void {
     const { heading, speed, x, z } = this.player, { camera } = this.chase; stepWind(dt, this.time, this.air, this.sky.night); driftClouds(dt); let most = WAKE_FROM; WAKE.set(0, 0, 0, 0); const calm = windAt(x, z);
     for (const c of [this.ride, ...this.police.active, ...this.traffic.drivers.map((d) => d.car)]) if (c.speed > most && dist(c.state.x, c.state.z, camera.position.x, camera.position.z) < WAKE_NEAR) { most = c.speed; WAKE.set(c.state.x, c.state.z, c.state.vx, c.state.vz); }

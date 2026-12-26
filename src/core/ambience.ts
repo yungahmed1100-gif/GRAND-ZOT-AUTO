@@ -42,8 +42,9 @@ export class Ambience {
       g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(volume, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.075); o.connect(g).connect(this.out); o.start(t); o.stop(t + 0.09);
     }
   }
-  private step(volume: number, gravel: boolean) {
-    const t = this.c.currentTime, b = this.c.createBufferSource(), f = this.c.createBiquadFilter(), g = this.c.createGain(), length = gravel ? 0.11 : 0.06; b.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = (gravel ? 1500 : 420) * (0.85 + Math.random() * 0.3); f.Q.value = 0.8;
+  /** One shoe on tarmac, on gravel or in a puddle. */
+  step(volume: number, gravel: boolean, wet = 0) {
+    const t = this.c.currentTime, b = this.c.createBufferSource(), f = this.c.createBiquadFilter(), g = this.c.createGain(), length = (gravel ? 0.11 : 0.06) + wet * 0.09; b.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = (wet > 0.4 ? 950 : gravel ? 1500 : 420) * (0.85 + Math.random() * 0.3); f.Q.value = 0.8;
     g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(0.0001, t + length); b.connect(f).connect(g).connect(this.out); b.start(t, Math.random()); b.stop(t + length + 0.02);
   }
 }

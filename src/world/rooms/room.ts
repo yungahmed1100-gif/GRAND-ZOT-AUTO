@@ -5,6 +5,7 @@ import type { CollisionWorld } from '../collision';
 import type { HeightField } from '../heightField';
 import type { Seat } from '../instances';
 import { Site } from '../kit';
+import { PlanarMirror, mirrorGlass } from '../mirror';
 import { freeze } from '../still';
 import { surface } from '../surfaces';
 import { canvasTexture } from '../textures';
@@ -18,6 +19,8 @@ export interface Room {
   /** Just inside the door, and just outside it in town. */
   inside: Stand; outside: Stand;
   seats: readonly Seat[]; stands: Readonly<Record<string, Stand>>;
+  /** Where steam rises, in world metres. */ steam?: readonly (readonly [number, number, number])[];
+  /** A looking glass, drawn by `Mirrors`. */ mirror?: { glass: PlanarMirror; mesh: THREE.Mesh; at: THREE.Vector3; normal: THREE.Vector3 };
   /** Called every frame while he is in the room. */
   update?(time: number, hour: number): void;
   /** Shows what has been bought. */
@@ -75,6 +78,13 @@ export class RoomBuilder {
   picture(texture: THREE.Texture, w: number, h: number, x: number, y: number, z: number, turn = 0, glow = false): THREE.Mesh {
     const mesh = this.mesh(new THREE.PlaneGeometry(w, h), glow ? new THREE.MeshBasicMaterial({ map: texture }) : new THREE.MeshStandardMaterial({ map: texture, roughness: 0.7 }), x, y, z, turn); mesh.castShadow = false; return mesh;
   }
+  /** A mirror on a wall, facing `turn`. */
+  mirror(w: number, h: number, x: number, y: number, z: number, turn: number): NonNullable<Room['mirror']> {
+    const glass = new PlanarMirror(384, 768), mesh = this.mesh(new THREE.PlaneGeometry(w, h), mirrorGlass(glass), x, y, z, turn); mesh.castShadow = mesh.receiveShadow = false;
+    return { glass, mesh, at: new THREE.Vector3(...this.high(x, y, z)), normal: new THREE.Vector3(Math.sin(turn), 0, Math.cos(turn)) };
+  }
+  /** World metres of a point in the room, `y` above its floor. */
+  high(x: number, y: number, z: number): [number, number, number] { const [wx, wz] = this.site.toWorld(x, z); return [wx, this.y + y, wz]; }
   /** A window in a wall whose panes follow the light outside. */
   window(w: number, h: number, x: number, y: number, z: number, turn: number): THREE.MeshBasicMaterial {
     const pane = new THREE.MeshBasicMaterial({ color: '#cfe3f2' }); this.mesh(new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0.02), pane, x, y, z, turn).castShadow = false;

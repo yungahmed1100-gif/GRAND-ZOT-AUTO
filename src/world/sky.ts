@@ -4,8 +4,12 @@ import { clamp, lerp } from '../core/math';
 import { FEATURES } from '../core/settings';
 import { CALM, type Air } from '../game/weather';
 import { CLOUDS, sunBehind } from './clouds';
+import { RELIEF } from './relief';
+import { LIGHT_DEPTH, WIDEST, installSoftShadow } from './softShadow';
 import { CLEAR_COVER, CLEAR_DENSITY, SkyDome, installHaze } from './atmosphere';
 
+/** Shadow maps smaller than this keep the same softness everywhere. */
+const SOFT_FROM = 2048;
 const SUN_DISTANCE = 300, PROBE_STEP_HOURS = 0.4;
 interface Mood { height: number; zenith: string; horizon: string; glow: string; cloud: string; sun: string; power: number; fill: number; exposure: number; haze: number }
 /** Keyed by the sine of the sun's height; values between two keys are blended. */
@@ -30,8 +34,11 @@ const EARTH = new THREE.Color('#8f7355');
 export class SkySystem {
   readonly sun = new THREE.DirectionalLight('#fff', 3);
   night = 0;
+  /** Sine of the sun's height. */
+  height = 1;
+  get towardsSun(): THREE.Vector3 { return this.dome.uniforms.uSun.value; }
   private readonly dome = new SkyDome();
-  private readonly hemi = new THREE.HemisphereLight('#bcd4ee', '#8d7355', 1);
+  readonly hemi = new THREE.HemisphereLight('#bcd4ee', '#8d7355', 1);
   private readonly stars: THREE.Points;
   private readonly pmrem: THREE.PMREMGenerator;
   private readonly fog = new THREE.Fog('#fff', 0.0002, 420);
@@ -45,8 +52,8 @@ export class SkySystem {
   /** Fewer shadow pixels over a smaller area for weak devices. */
   setShadows(map: number, span: number): void {
     const { shadow } = this.sun; if (shadow.mapSize.x === map && this.span === span) return;
-    this.span = span; Object.assign(shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: 700 }); shadow.camera.updateProjectionMatrix();
-    shadow.mapSize.set(map, map); shadow.map?.dispose(); shadow.map = null;
+    this.span = span; Object.assign(shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: 1 + LIGHT_DEPTH }); shadow.camera.updateProjectionMatrix();
+    shadow.radius = map >= SOFT_FROM ? (WIDEST * map) / (2 * span) : 2.2; shadow.mapSize.set(map, map); shadow.map?.dispose(); shadow.map = null;
   }
 
   /** Soft, even light under a roof, whatever the hour. Runs after `update`, which sets everything again next frame. */
@@ -61,11 +68,11 @@ export class SkySystem {
   private roomEnv?: THREE.Texture;
 
   constructor(private readonly scene: THREE.Scene, private readonly renderer: THREE.WebGLRenderer) {
-    installHaze();
+    installHaze(); installSoftShadow();
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.sun.castShadow = true;
     this.setShadows(FEATURES.high.shadowMap, FEATURES.high.shadowSpan);
-    this.sun.shadow.bias = -0.0002; this.sun.shadow.normalBias = 0.06; this.sun.shadow.radius = 2.2;
+    this.sun.shadow.bias = -0.0002; this.sun.shadow.normalBias = 0.06;
     const pos = Array.from({ length: 1400 }, () => new THREE.Vector3().randomDirection()).flatMap((v) => [v.x * 9000, Math.abs(v.y) * 9000, v.z * 9000]);
     this.stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)), new THREE.PointsMaterial({ color: '#fff', size: 1.7, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false }));
     scene.fog = this.fog;
@@ -74,11 +81,12 @@ export class SkySystem {
 
   update(hour: number, x: number, y: number, z: number, air: Air = CALM) {
     const angle = ((hour - 6) / 12) * Math.PI, height = Math.sin(angle), isDay = height > -0.02;
+    this.height = height;
     const dir = new THREE.Vector3(Math.cos(angle), Math.max(height, -0.12), 0.42).normalize();
     this.night = clamp(0.5 - height * 4, 0, 1);
     const next = clamp(MOODS.findIndex((m) => m.height > height), 1, MOODS.length - 1), above = height >= MOODS[MOODS.length - 1].height ? MOODS.length - 1 : next, below = above - 1;
     const t = clamp((height - MOODS[below].height) / (MOODS[above].height - MOODS[below].height), 0, 1), a = MOODS[below], b = MOODS[above], ca = COLORS[below], cb = COLORS[above], u = this.dome.uniforms;
-    u.uSun.value.copy(dir);
+    u.uSun.value.copy(dir); RELIEF.uSunAt.value.copy(dir);
     u.uZenith.value.lerpColors(ca.zenith, cb.zenith, t); u.uHorizon.value.lerpColors(ca.horizon, cb.horizon, t); u.uGlow.value.lerpColors(ca.glow, cb.glow, t); u.uCloud.value.lerpColors(ca.cloud, cb.cloud, t);
     this.weigh(air); CLOUDS.uCover.value = lerp(lerp(FAIR, COVERED, air.cloud), FAIR * 0.5, air.dust) * (1 - this.night * 0.35 * (1 - air.cloud));
     this.shaded += (sunBehind(x, z, dir) * (1 - air.cloud) - this.shaded) * SHADE_PACE;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SOAKED, WETNESS } from '../world/wet';
+import { THROUGH, bodyGlow } from '../world/through';
 import { WIND, WIND_GLSL } from '../world/wind';
 import type { FighterPose } from '../game/fight';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -83,6 +84,11 @@ const LID = /* glsl */`
   float lidded = step( distance( vec3( abs( vRest.x ), vRest.yz ), uEye.xyz ), uEye.w ) * step( uEye.y + uEye.w * ( 1.0 - 2.0 * vLid ), vRest.y ) * step( 0.02, vLid );
   diffuseColor.rgb = mix( diffuseColor.rgb, uLid, lidded );`;
 
+/** The scanned dishdasha has grey smudges all over. Wide patches are brought to one brightness, while seams and folds stay. */
+const DISHDASHA = 'm251_body', FRESH = 0.62;
+const LAUNDER = /* glsl */`
+  if ( uFresh > 0.0 ) { vec3 wide = texture2D( map, vMapUv, 4.0 ).rgb; float dull = dot( wide, vec3( 0.3, 0.6, 0.1 ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ) ) * clamp( uFresh / max( dull, 0.01 ), 0.9, 1.9 ), 0.85 * ( 1.0 - bare ) * smoothstep( 0.2, 0.32, dull ) * smoothstep( 0.12, 0.17, vRest.y ) ); }
+`;
 const PAINT = /* glsl */`
   diffuseColor.rgb = mix( diffuseColor.rgb, uPaint * dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ) * 3.4, uPainted * step( abs( vRest.x ), 0.53 ) * step( 0.055, vRest.y ) );`;
 /** Everything above the forehead, behind the temples, or as pale as cloth is the band; eyes and mouth stay clear. */
@@ -101,15 +107,16 @@ function tinted(source: THREE.MeshStandardMaterial, key: string, skin: THREE.Col
   m = source.clone();
   m.envMapIntensity = 0.9;
   if (source.name.includes('opacity')) { m.transparent = false; m.alphaTest = 0.4; m.side = THREE.DoubleSide; }
-  const uniforms = { ...WIND, uTrail: build.own ? TRAIL : STILL, uWet: WETNESS, uSkin: { value: skin }, uCloth: { value: cloth }, uTime: PEOPLE_TIME, uDyed: { value: build.dyed ? 1 : 0 }, uPhase: { value: (materials.size * 1.618) % 6.28 }, uLoose: { value: build.robe ? 1 : 0 }, uEye: { value: build.head ? EYES[build.woman ? 'woman' : 'man'] : new THREE.Vector4(0, 0, 0, 0) }, uPaint: { value: build.paint ?? new THREE.Color(0) }, uPainted: { value: build.paint ? 1 : 0 }, uBand: { value: build.band ?? new THREE.Color(0) }, uBanded: { value: build.band ? 1 : 0 }, uLid: { value: new THREE.Color(build.tone).multiplyScalar(0.8) } };
+  const uniforms = { ...WIND, ...THROUGH, uTrail: build.own ? TRAIL : STILL, uWet: WETNESS, uSkin: { value: skin }, uCloth: { value: cloth }, uTime: PEOPLE_TIME, uDyed: { value: build.dyed ? 1 : 0 }, uPhase: { value: (materials.size * 1.618) % 6.28 }, uLoose: { value: build.robe ? 1 : 0 }, uFresh: { value: source.name.includes(DISHDASHA) ? FRESH : 0 }, uEye: { value: build.head ? EYES[build.woman ? 'woman' : 'man'] : new THREE.Vector4(0, 0, 0, 0) }, uPaint: { value: build.paint ?? new THREE.Color(0) }, uPainted: { value: build.paint ? 1 : 0 }, uBand: { value: build.band ?? new THREE.Color(0) }, uBanded: { value: build.band ? 1 : 0 }, uLid: { value: new THREE.Color(build.tone).multiplyScalar(0.8) } };
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uPhase, uLoose, uWet; uniform vec2 uTrail;' + WIND_GLSL + '\nvarying vec3 vRest; varying float vLid;')
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${MOVING_VERTEX}\nobjectNormal = normalize( objectNormal + vec3( position.z, 0.0, - position.x ) / max( length( position.xz ), 0.05 ) * cos( turn ) * loose * gust * 0.3 );`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * sin( turn ) * loose * gust * 0.011;')
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>\n${ROBE_VERTEX}`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${SOAKED}` + '\nuniform float uDyed, uBanded, uPainted; uniform vec3 uPaint, uSkin, uCloth, uLid, uBand; uniform vec4 uEye; varying vec3 vRest; varying float vLid;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat hi = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), lo = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ); float bare = smoothstep( 0.2, 0.42, ( hi - lo ) / max( hi, 0.001 ) ) * mix( 1.0, step( 0.45 * diffuseColor.r, diffuseColor.g ) * step( diffuseColor.b * 0.86, diffuseColor.g ) * step( diffuseColor.g, diffuseColor.r ), uDyed ); diffuseColor.rgb *= mix( uCloth * ( 1.0 - soaked() * 0.3 ), uSkin, bare );' + PAINT + BAND + LID);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${SOAKED}` + '\nuniform float uDyed, uBanded, uPainted, uFresh; uniform vec3 uPaint, uSkin, uCloth, uLid, uBand; uniform vec4 uEye; varying vec3 vRest; varying float vLid; uniform float uThrough, uLoose; float bare = 0.0;')
+      .replace('#include <lights_fragment_end>', `${bodyGlow('bare', '( 1.0 - bare ) * uLoose * smoothstep( 1.0, 0.4, vRest.y )')}\n#include <lights_fragment_end>`)
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat hi = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), lo = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ); bare = smoothstep( 0.2, 0.42, ( hi - lo ) / max( hi, 0.001 ) ) * mix( 1.0, step( 0.45 * diffuseColor.r, diffuseColor.g ) * step( diffuseColor.b * 0.86, diffuseColor.g ) * step( diffuseColor.g, diffuseColor.r ), uDyed );' + LAUNDER + 'diffuseColor.rgb *= mix( uCloth * ( 1.0 - soaked() * 0.3 ), uSkin, bare );' + PAINT + BAND + LID);
   };
   m.customProgramCacheKey = () => 'person';
   materials.set(id, m);
@@ -249,6 +256,8 @@ export class Character {
 
   /** His knees take up a landing at this speed. */
   thud(speed: number): void { this.footwork?.thud(speed); }
+  /** Asks to be told about every step. Returns false for figures without real feet. */
+  onStep(tell: (x: number, z: number, left: boolean) => void): boolean { if (!this.footwork) return false; this.footwork.stepped = tell; return true; }
   /** Picks the clip for this moment and where to join it: the gait whose feet go on from here, or the pose he takes. Returns the seconds the change may take, or 0 without one. */
   /** Standing, or stepping round when he turns on the spot. */
   private turning(): Clip { const spin = this.spin, clip = spin > 0 ? 'turnLeft' : 'turnRight'; return Math.abs(spin) > (this.playing === clip ? 0.12 : SPIN) && this.actions[clip] ? clip : 'idle'; }

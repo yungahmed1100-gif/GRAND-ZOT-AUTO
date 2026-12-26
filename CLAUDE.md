@@ -58,13 +58,21 @@ node tools/assets/pack-models.mjs            # after any of them: compress the m
 
 **Look.** `Pipeline` does ambient occlusion, bloom, tone mapping and grading. `SkySystem` picks light and haze by sun height from its `MOODS` table. Walls and ground use world-projected scans from `surface()`, and `facadeMaterial` draws recessed windows per pixel.
 
+**Light through and between things.** `src/world/softShadow.ts` replaces three.js's shadow taps: sharp at the feet, soft from tall things. `relief.ts` sinks paving, gravel, plaster and rock by the height kept in the blue channel of the `-r` textures. `through.ts` lets light through skin, thin cloth and palm leaves. `Shafts` (`src/game/shafts.ts`) draws sun beams at quarter size, `cones.ts` the light in the air under lamps, `blur.ts` the streaks at speed and `grading.ts` the tint of every hour; the last two are pure and tested in `tests/light.test.ts`. `FEATURES` has one field for each, and all of them may cost 5 ms together on a laptop.
+
 **Wet streets.** `src/world/wet.ts` holds everything about water: `patch()` darkens walls and paving (`soak`), roads get puddles, rain rings and reflections (`water`). `Pipeline.remember` keeps the last frame with its distances, and the road shader searches it; only on high (`FEATURES.echo`) and only when wet, because it costs 2 to 3 ms. Rooms lie east of `DRY_EAST` and never get wet.
+
+**Mirrors.** `PlanarMirror` (`src/world/mirror.ts`) draws the scene a second time, so `Mirrors` (`src/game/mirrors.ts`) allows it only for the hostel mirror and the nearest falaj water, only when in view, and the water only every other frame.
+
+**Motes.** `Effects` (`src/game/effects.ts`) draws dust, smoke, spray, sparks, steam and leaves as one instanced mesh; a new kind is one entry in its table. `Drifting` decides where the wind, his shoes and the karak pots make them.
 
 **One wind.** `src/world/wind.ts` is the only wind: `stepWind` moves it once per frame, `windAt` reads it on the computer and `WIND_GLSL` in shaders. Palms, trees, wires, flags and washing (`cloth.ts`), rain, smoke, birds, puddles, robes, Haidozo's hair (`src/entities/hair.ts`) and the sound of wind all read it, and `WAKE` adds the air dragged along by the fastest vehicle nearby. Never give anything a sway of its own.
 
 **Clouds.** `src/world/clouds.ts` has one cover map that the shader marches through and `sunBehind` reads to dim the sun, so both agree. `FEATURES.clouds` is the number of steps; 0 draws the flat clouds. `Aircraft` works out its flights from the time alone.
 
 **Moving bodies.** `gait.ts` is motion matching over the few captured clips (standing, walking, running): `choose` finds the frame whose feet go on from the present step, one clip plays at a time, and `PoseKeeper` melts the old pose into the new one. Everything laid over a clip belongs in `Character.overlay`, between `settle` and `keep`, or it adds up frame by frame. `limbs.ts` puts feet on `world.footing` (terrain, pavements, ramps) and leans the body, only within `VIEW.feet`. `muscle` says how hard a falling person shields himself.
+
+**Contact.** People on foot slide along walls and `speed` is what was really covered, never what was asked for. `src/game/crowd.ts` keeps bodies apart and decides about bumps. `Footwork` pins a shoe to the ground until its step begins and reports every step (`onStep`), which gives the sound, the footprint and the dust. Cars keep their own collision code, because missions are tuned to it.
 
 **Suspension.** `suspension.ts` is seen and not felt: springs, anti-roll bars and weight transfer move the body and wheels, while `stepCar` alone decides where a car goes. `Car.push` is the measured acceleration, which `cameraRig.ts` uses too. The rig is off for people who ask their device for less motion.
 

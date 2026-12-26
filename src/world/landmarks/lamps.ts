@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { closestOnSegment, type Vec2 } from '../../core/math';
 import type { CollisionWorld } from '../collision';
 import type { HeightField } from '../heightField';
+import { coneMaterial, coneShape } from '../cones';
 import { swarm, type Loose } from '../instances';
 import { standard } from '../kit';
 import type { MapData } from '../mapData';
@@ -78,8 +79,8 @@ export function streetLamps(map: MapData, field: HeightField, world: CollisionWo
   });
   const group = new THREE.Group();
   const steel = standard('#9a9da0', { metalness: 0.5, roughness: 0.5 }), lamp = new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#ffd08a', emissiveIntensity: 0 });
-  const shape = lampGeometry(), posts = swarm(shape.pole, steel, lights, 420, { cell: 160, shadow: true }), lenses = swarm(shape.lens, lamp, lights, 900, { cell: 320 }); const discs = pools(lights, field); group.add(posts.group, lenses.group, discs.group);
-  const loose: Loose[] = lights.map((place, i) => ({ x: place.elements[12], z: place.elements[14], r: 0.25, geometry: shape.pole, material: steel, place, shape: 'pole', mass: 110, firm: LAMP_FALLS, solid: solids[i], hide() { posts.hide(i); lenses.hide(i); discs.hide(i); } }));
-  return { group, loose, setNight(n: number) { lamp.emissiveIntensity = n * 6; discs.setNight(n); }, update: (x: number, z: number) => { posts.update(x, z); lenses.update(x, z); discs.update(x, z); } };
+  const shape = lampGeometry(), posts = swarm(shape.pole, steel, lights, 420, { cell: 160, shadow: true }), lenses = swarm(shape.lens, lamp, lights, 900, { cell: 320 }); const discs = pools(lights, field), cones = swarm(coneShape(0.2, 3.1, 8.6).translate(0, 9.1, 2.32), coneMaterial('#ffb866', 0.075), lights, 130, { cell: 160 }); group.add(posts.group, lenses.group, discs.group, cones.group); cones.group.children.forEach((c) => { c.renderOrder = 50; c.receiveShadow = false; });
+  const loose: Loose[] = lights.map((place, i) => ({ x: place.elements[12], z: place.elements[14], r: 0.25, geometry: shape.pole, material: steel, place, shape: 'pole', mass: 110, firm: LAMP_FALLS, solid: solids[i], hide() { posts.hide(i); lenses.hide(i); cones.hide(i); discs.hide(i); } }));
+  return { group, loose, setNight(n: number) { lamp.emissiveIntensity = n * 6; discs.setNight(n); cones.group.visible = n > 0.05; }, update: (x: number, z: number) => { posts.update(x, z); lenses.update(x, z); discs.update(x, z); cones.update(x, z); } };
 }
 

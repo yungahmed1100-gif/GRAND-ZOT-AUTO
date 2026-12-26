@@ -3,6 +3,7 @@ import { createRng, type Vec2 } from '../core/math';
 import type { CollisionWorld } from './collision';
 import type { HeightField } from './heightField';
 import { VIEW } from './reach';
+import { THROUGH, leafGlow } from './through';
 import { sway, swayShadow } from './wind';
 import { frondTexture, palmBarkTexture } from './textures';
 
@@ -51,7 +52,7 @@ export function createPalms(spots: readonly Vec2[], field: HeightField, world: C
   for (const p of spots) { const k = `${Math.floor(p[0] / CHUNK)},${Math.floor(p[1] / CHUNK)}`; const l = byChunk.get(k); if (l) l.push(p); else byChunk.set(k, [p]); world.addCircle(p[0], p[1], 0.32); }
   const bark = palmBarkTexture(), leaf = new THREE.MeshStandardMaterial({ map: frondTexture(), vertexColors: true, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.7 }), wood = new THREE.MeshStandardMaterial({ map: bark, bumpMap: bark, bumpScale: 5, roughness: 1 });
   // Both faces of a leaf take the light from above, so the shaded side of the crown does not turn black.
-  leaf.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );'); };
+  leaf.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );').replace('#include <common>', '#include <common>\nuniform float uThrough;').replace('#include <lights_fragment_maps>', `${leafGlow}\n#include <lights_fragment_maps>`); Object.assign(shader.uniforms, THROUGH); };
   // Crowns across town stand still: nobody could see them move. Shadows bend with whatever casts them.
   const farLeaf = leaf.clone(), farWood = wood.clone(); farLeaf.onBeforeCompile = leaf.onBeforeCompile; sway(leaf, 'frond'); sway(wood, 'trunk');
   const shade = new Map<THREE.Material, THREE.Material>([[leaf, swayShadow(leaf, 'frond')], [wood, swayShadow(wood, 'trunk')]]), high = crown(46, 5, 9, 3), mid = crown(28, 3, 4, 3, 1.3), low = crown(13, 2, 0, 4, 2), trunk = trunkShape(8, 11), post = trunkShape(6, 6), stub = trunkShape(4, 1);

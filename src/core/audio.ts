@@ -16,6 +16,8 @@ export class GameAudio {
   private siren!: { osc: OscillatorNode; gain: GainNode };
   private rumble!: { noise: BiquadFilterNode; gain: GainNode };
   private ambience?: Ambience;
+  /** A footstep at `speed` metres per second. */
+  step(speed: number, gravel: boolean, wet: number): void { this.ambience?.step(0.05 + Math.min(1, speed / 7) * 0.1, gravel, wet); }
   radio?: Radio;
 
   start() {

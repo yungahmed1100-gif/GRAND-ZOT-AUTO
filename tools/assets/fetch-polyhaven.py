@@ -5,7 +5,7 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parents[2] / 'assets-src' / 'polyhaven'
 TEXTURES = ['asphalt_02', 'gravel_ground_01', 'rock_face_03', 'dry_ground_rocks', 'brown_mud_dry', 'painted_plaster_wall', 'concrete_block_wall', 'clay_plaster', 'plastered_wall_04', 'coast_sand_rocks_02']
-MAPS = ['Diffuse', 'nor_gl', 'arm']
+MAPS = ['Diffuse', 'nor_gl', 'arm', 'Displacement']
 HDRIS = ['goegap', 'qwantani_noon', 'nowhere_road']
 MODELS = ['namaqualand_boulder_02', 'namaqualand_rocks_01', 'namaqualand_stones_01', 'didelta_spinosa', 'Sofa_01']
 

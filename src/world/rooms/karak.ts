@@ -47,5 +47,5 @@ export function karakRoom(index: number, field: HeightField, world: CollisionWor
   for (const x of [-2.6, 0, 2.6]) { r.add([[b(0.01, 0.55, 0.01, 0, 0.2), '#17181a'], [new THREE.ConeGeometry(0.24, 0.2, 18, 1, true).translate(0, 0.16, 0), '#7d1620']], x, 0.7, 0, { y: 2.25 }); r.add([[new THREE.SphereGeometry(0.075, 12, 10).translate(0, 0.1, 0), '#ffe2a6']], x, 0.7, 0, { y: 2.25, glow: true }); }
   r.lamp(0.9, N + 1.2, 2.4, 0.14).add(fan, -1.3, -0.9, 0.9, { y: 2.7 }).door(0, S - 0.03, '#5b3a22');
   const pane = r.window(1.5, 1.1, 2.6, 1.15, S - 0.01, Math.PI), group = r.finish();
-  return { id: 'karak', name: 'جلسة كرك ٧٧', group, outside, seats: r.seats, inside: r.stand(0, 2.7, Math.PI), stands: { order: r.stand(0.9, N + 2.05, Math.PI), server: r.stand(0.9, N + 0.75, 0) }, update(time, hour) { tv.draw(time); daylight(pane, hour); } };
+  return { id: 'karak', name: 'جلسة كرك ٧٧', group, steam: [r.high(-0.75, 1.32, N + 1.35), r.high(-0.42, 1.24, N + 1.35)], outside, seats: r.seats, inside: r.stand(0, 2.7, Math.PI), stands: { order: r.stand(0.9, N + 2.05, Math.PI), server: r.stand(0.9, N + 0.75, 0) }, update(time, hour) { tv.draw(time); daylight(pane, hour); } };
 }

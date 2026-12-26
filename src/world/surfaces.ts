@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { surfaces, type SurfaceName } from '../core/assets';
+import { RELIEF, RELIEF_GLSL } from './relief';
 import { mirrored, SOAKED, WATER, WATER_UNIFORMS, WETNESS } from './wet';
 
 type Uniforms = Record<string, THREE.IUniform>;
@@ -14,9 +15,9 @@ const soaking = (dark: number, rough: number): string => /* glsl */`
   float rainy = soaked(); if ( rainy > 0.0 ) { rainy *= wn.y > 0.7 ? 1.0 : 0.35 + 0.65 * smoothstep( 0.3, 0.6, sCloud( vec2( ( vW.x + vW.z ) * 0.9, vW.y * 0.09 ) ) ); diffuseColor.rgb *= 1.0 - rainy * ${dark.toFixed(2)}; sRough = mix( sRough, min( sRough, ${rough.toFixed(2)} ), rainy ); }`;
 
 /** Hooks a standard material: `vertex` runs after the world position is known, `color` sets diffuseColor and `normal` sets the world-space normal `wn`. */
-export function patch(material: THREE.MeshStandardMaterial, key: string, uniforms: Uniforms, glsl: { head?: string; vertexHead?: string; vertex?: string; color: string; normal?: string; ownTint?: boolean; /** How much rain darkens it, and how smooth it gets. */ soak?: readonly [dark: number, rough: number]; /** Mirrors the street when wet. */ water?: boolean }) {
+export function patch(material: THREE.MeshStandardMaterial, key: string, uniforms: Uniforms, glsl: { head?: string; vertexHead?: string; vertex?: string; color: string; normal?: string; ownTint?: boolean; /** How much rain darkens it, and how smooth it gets. */ soak?: readonly [dark: number, rough: number]; /** Mirrors the street when wet. */ water?: boolean; /** Uses the height in its texture. */ relief?: boolean }) {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, { uWet: WETNESS }, glsl.water ? WATER_UNIFORMS : {});
+    Object.assign(shader.uniforms, uniforms, { uWet: WETNESS }, glsl.relief ? RELIEF : {}, glsl.water ? WATER_UNIFORMS : {});
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vWN;\n${glsl.vertexHead ?? ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -26,7 +27,7 @@ export function patch(material: THREE.MeshStandardMaterial, key: string, uniform
         #endif
         vW = ( modelMatrix * sWorld ).xyz; vWN = mat3( modelMatrix ) * sNormal;\n${glsl.vertex ?? ''}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vWN;\n${NOISE}\n${SOAKED}\n${glsl.water ? WATER : ''}\n${glsl.head ?? ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vWN;\n${NOISE}\n${SOAKED}\n${glsl.relief ? RELIEF_GLSL : ''}\n${glsl.water ? WATER : ''}\n${glsl.head ?? ''}`)
       .replace('#include <lights_fragment_maps>', glsl.water ? mirrored() : '#include <lights_fragment_maps>')
       .replace('#include <map_fragment>', `vec3 wn = normalize( vWN ) * ( gl_FrontFacing ? 1.0 : -1.0 ); float sRough = roughness; vec3 sGlow = vec3( 0.0 );\n${glsl.color}\n${glsl.soak ? soaking(...glsl.soak) : ''}`)
       .replace('#include <color_fragment>', glsl.ownTint ? '' : '#include <color_fragment>')
@@ -42,11 +43,11 @@ const texture = (t: THREE.Texture) => ({ value: t });
 /** Gravel plain, dry soil under palms and layered rock on slopes. The `blend` attribute holds (soil, rockiness). */
 export function terrainMaterial() {
   const s = surfaces;
-  return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }), 'terrain', { gC: texture(s.gravel.color), gN: texture(s.gravel.normal), dC: texture(s.ground.color), dN: texture(s.ground.normal), rC: texture(s.rock.color), rN: texture(s.rock.normal), oC: texture(s.soil.color) }, {
-    vertexHead: 'attribute vec2 blend; varying vec2 vBlend;', vertex: 'vBlend = blend;',
-    head: 'uniform sampler2D gC, gN, dC, dN, rC, rN, oC; varying vec2 vBlend; vec3 tN;',
+  return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }), 'terrain', { gC: texture(s.gravel.color), gN: texture(s.gravel.normal), gR: texture(s.gravel.arm), dC: texture(s.ground.color), dN: texture(s.ground.normal), rC: texture(s.rock.color), rN: texture(s.rock.normal), oC: texture(s.soil.color) }, {
+    relief: true, vertexHead: 'attribute vec2 blend; varying vec2 vBlend;', vertex: 'vBlend = blend;',
+    head: 'uniform sampler2D gC, gN, gR, dC, dN, rC, rN, oC; varying vec2 vBlend; vec3 tN;',
     color: /* glsl */`
-      vec2 p = vW.xz; float big = sCloud( p * 0.018 ), mid = sCloud( p * 0.11 + 4.0 ), far = smoothstep( 25.0, 160.0, length( vFogRay ) );
+      vec3 toEye = normalize( cameraPosition - vW ); float close = reliefNear() * step( 0.8, wn.y ); vec2 p = sinkInto( gR, vW.xz * 0.24, toEye.xzy, 0.007, close ) / 0.24; float big = sCloud( p * 0.018 ), mid = sCloud( p * 0.11 + 4.0 ), far = smoothstep( 25.0, 160.0, length( vFogRay ) );
       vec3 gravel = mix( texture2D( gC, p * 0.24 ).rgb, texture2D( gC, p.yx * 0.061 + 0.3 ).rgb, 0.35 + far * 0.4 ) * vec3( 0.98, 0.93, 0.87 ); gravel = mix( vec3( dot( gravel, vec3( 0.3, 0.6, 0.1 ) ) ), gravel, 0.55 ) * vec3( 1.12, 1.07, 1.0 );
       vec3 dirt = mix( texture2D( dC, p * 0.31 ).rgb, texture2D( dC, p.yx * 0.075 + 0.6 ).rgb, 0.3 + far * 0.4 ) * vec3( 0.97, 0.94, 0.94 );
       float dirtiness = smoothstep( 0.42, 0.72, mid * 0.5 + big * 0.5 ) * 0.8;
@@ -54,7 +55,8 @@ export function terrainMaterial() {
       // Soil and rock are read only where they show: most of the screen is flat ground, and texture reads are the main cost at 1080p.
       float soiled = clamp( vBlend.x * 1.3 - ( 1.0 - mid ) * 0.5, 0.0, 1.0 ), rocky = smoothstep( 0.28, 0.62, vBlend.y + ( mid - 0.5 ) * 0.35 );
       if ( soiled > 0.0 ) c = mix( c, texture2D( oC, p * 0.28 ).rgb * vec3( 0.72, 0.74, 0.7 ), soiled );
-      tN = mix( sBump( gN, p * 0.24, 0.9 ), sBump( dN, p * 0.31, 1.0 ), dirtiness );
+      vec3 stony = texture2D( gR, p * 0.24 ).rgb; c *= mix( 1.0, mix( 0.62, 1.06, stony.r ) * sunk( gR, p * 0.24, uSunAt.xzy, 0.007, close ), 1.0 - far ); sRough = clamp( 0.55 + stony.g * 0.5, 0.6, 1.0 );
+      tN = mix( sGrain( gN, p * 0.24, sBump( gN, p * 0.24, 0.9 ) ), sBump( dN, p * 0.31, 1.0 ), dirtiness );
       if ( rocky > 0.0 ) {
         vec3 w = pow( abs( wn ), vec3( 5.0 ) ); w /= w.x + w.y + w.z;
         vec3 q = vW * 0.085, k = vW * 0.0137, rockA = texture2D( rC, q.zy ).rgb * w.x + texture2D( rC, q.xz ).rgb * w.y + texture2D( rC, q.xy ).rgb * w.z;
@@ -74,13 +76,14 @@ export function terrainMaterial() {
 export type RoadStyle = 'main' | 'plain' | 'gravel' | 'paved';
 /** Weathered road with worn paint, wheel tracks and ragged sandy edges. The `lane` attribute holds (metres from the middle, half width, metres along). */
 export function roadMaterial(style: RoadStyle) {
-  const dirt = style === 'gravel', source = surfaces[dirt ? 'gravel' : style === 'paved' ? 'block' : 'asphalt'];
+  // Asphalt is too even for its height to be worth looking for.
+  const dirt = style === 'gravel', carved = dirt || style === 'paved', scale = dirt ? '0.26' : style === 'paved' ? '0.45' : '0.2', deep = ((dirt ? 0.03 : 0.022) * Number(scale)).toFixed(5), source = surfaces[dirt ? 'gravel' : style === 'paved' ? 'block' : 'asphalt'];
   const material = patch(new THREE.MeshStandardMaterial({ roughness: 0.9, transparent: true, depthWrite: false }), `road-${style}`, { tC: texture(source.color), tN: texture(source.normal), tR: texture(source.arm), sand: texture(surfaces.gravel.color) }, {
-    water: true,
+    water: true, relief: true,
     vertexHead: 'attribute vec3 lane; varying vec3 vLane;', vertex: 'vLane = lane;', head: 'uniform sampler2D tC, tN, tR, sand; varying vec3 vLane; vec3 tN3;',
     color: /* glsl */`
-      vec2 p = vW.xz * ${dirt ? '0.26' : style === 'paved' ? '0.45' : '0.2'}; float mid = sCloud( vW.xz * 0.23 ), big = sCloud( vW.xz * 0.035 + 3.0 ), fine = sNoise( vW.xz * 5.0 ), edge = vLane.y - abs( vLane.x );
-      vec3 c = mix( texture2D( tC, p ).rgb, texture2D( tC, p.yx * 0.31 + 0.2 ).rgb, 0.35 ); vec3 dust = texture2D( sand, vW.xz * 0.24 ).rgb; dust = mix( vec3( dot( dust, vec3( 0.3, 0.6, 0.1 ) ) ), dust, 0.5 ) * vec3( 1.16, 1.1, 1.03 );
+      vec3 toEye = normalize( cameraPosition - vW ); ${carved ? `float near = reliefNear() * ( 1.0 - uWet ); vec2 p = sinkInto( tR, vW.xz * ${scale}, toEye.xzy, ${deep}, near );` : `vec2 p = vW.xz * ${scale};`} float mid = sCloud( vW.xz * 0.23 ), big = sCloud( vW.xz * 0.035 + 3.0 ), fine = sNoise( vW.xz * 5.0 ), edge = vLane.y - abs( vLane.x );
+      vec3 c = mix( texture2D( tC, p ).rgb, texture2D( tC, p.yx * 0.31 + 0.2 ).rgb, 0.35 ); vec3 made = texture2D( tR, p ).rgb; c *= mix( 0.7, 1.05, made.r )${carved ? ` * sunk( tR, p, uSunAt.xzy, ${deep}, near )` : ''}; vec3 dust = texture2D( sand, vW.xz * 0.24 ).rgb; dust = mix( vec3( dot( dust, vec3( 0.3, 0.6, 0.1 ) ) ), dust, 0.5 ) * vec3( 1.16, 1.1, 1.03 );
       ${dirt ? 'c *= vec3( 1.04, 0.93, 0.82 ); float ruts = exp( - pow( ( abs( vLane.x ) - 0.8 ) * 2.6, 2.0 ) ); c *= 1.0 - ruts * 0.16;' : ''}
       ${style === 'paved' ? 'c *= vec3( 3.6, 3.3, 3.0 );' : ''}
       ${style === 'main' || style === 'plain' ? /* glsl */`
@@ -94,7 +97,7 @@ export function roadMaterial(style: RoadStyle) {
       float sandy = smoothstep( ${dirt ? '1.1' : '0.75'}, 0.0, edge + ( mid - 0.5 ) * 1.1 ) * ${dirt ? '0.9' : '0.75'} + smoothstep( 0.62, 0.95, mid ) * ${style === 'main' ? '0.12' : '0.35'};
       diffuseColor.rgb = mix( c, dust, clamp( sandy, 0.0, 1.0 ) );
       diffuseColor.a = smoothstep( 0.0, ${dirt ? '0.7' : '0.16'}, edge - ( 1.0 - mid ) * ${dirt ? '0.7' : '0.32'} * ( 0.6 + fine * 0.4 ) );
-      sRough = clamp( texture2D( tR, p ).g * 1.05 + sandy * 0.3, 0.45, 1.0 ); tN3 = sBump( tN, p, ${dirt ? '0.9' : '0.75'} );
+      sRough = clamp( made.g * 1.05 + sandy * 0.3, 0.45, 1.0 ); tN3 = sGrain( tN, p, sBump( tN, p, ${dirt ? '0.9' : '0.75'} ) );
       if ( uWet > 0.0 ) {
         // Water gathers in hollows, in the wheel tracks and along the kerb, and spreads from there as it fills.
         float low = sCloud( vW.xz * 0.16 + 7.0 ) + exp( - pow( ( abs( abs( vLane.x ) - vLane.y * 0.5 ) - 0.75 ) * 2.4, 2.0 ) ) * 0.05 + smoothstep( 1.0, 0.1, edge ) * 0.08, brim = mix( 0.95, 0.6, uPools );
@@ -107,20 +110,23 @@ export function roadMaterial(style: RoadStyle) {
   return material;
 }
 
+/** Metres between the highest and the lowest point of each scan. */
+const DEPTH_OF: Record<SurfaceName, number> = { asphalt: 0.008, gravel: 0.03, ground: 0.03, soil: 0.02, rock: 0.07, plaster: 0, block: 0.03, mud: 0.022 };
 /** Brings each scan's average brightness up to its real material, so tints read as painted colours. */
 const GAIN: Record<SurfaceName, readonly [number, number, number]> = { asphalt: [1.3, 1.3, 1.3], gravel: [1, 1, 1], ground: [1, 1, 1], soil: [1, 1, 1], rock: [1.5, 1.5, 1.5], plaster: [1.85, 2.02, 2.0], block: [6.2, 6.9, 7.6], mud: [3.2, 3.2, 3.2] };
 
 /** A scanned surface projected in world space, so any box or wall gets the right scale without UVs. */
 export function surface(name: SurfaceName, tint: string, metres = 2.4, extra: THREE.MeshStandardMaterialParameters = {}) {
   const s = surfaces[name], color = new THREE.Color(tint).multiply(new THREE.Color(...GAIN[name]));
-  return patch(new THREE.MeshStandardMaterial({ color, roughness: 0.92, ...extra }), 'surface', { tC: texture(s.color), tN: texture(s.normal), tR: texture(s.arm), uScale: { value: 1 / metres } }, {
-    soak: [0.3, 0.6],
-    head: 'uniform sampler2D tC, tN, tR; uniform float uScale; vec3 tB, sT, sU;',
+  return patch(new THREE.MeshStandardMaterial({ color, roughness: 0.92, ...extra }), 'surface', { uDeep: { value: DEPTH_OF[name] / metres }, tC: texture(s.color), tN: texture(s.normal), tR: texture(s.arm), uScale: { value: 1 / metres } }, {
+    soak: [0.3, 0.6], relief: true,
+    head: 'uniform sampler2D tC, tN, tR; uniform float uScale, uDeep; vec3 tB, sT, sU;',
     color: /* glsl */`
       bool flatTop = abs( wn.y ) > 0.7; sT = flatTop ? vec3( 1, 0, 0 ) : normalize( cross( vec3( 0, 1, 0 ), wn ) ); sU = flatTop ? vec3( 0, 0, -1 ) : vec3( 0, 1, 0 );
-      vec2 p = vec2( dot( vW, sT ), dot( vW, sU ) ) * uScale; float stain = sCloud( p * vec2( 1.3, 0.35 ) + 2.0 );
-      diffuseColor.rgb *= texture2D( tC, p ).rgb * mix( vec3( 0.86, 0.83, 0.78 ), vec3( 1.05 ), smoothstep( 0.2, 0.6, stain ) );
-      sRough = clamp( roughness * texture2D( tR, p ).g * 1.1, 0.3, 1.0 ); tB = sBump( tN, p, 1.0 );`,
+      vec2 p = vec2( dot( vW, sT ), dot( vW, sU ) ) * uScale; float close = reliefNear(); vec3 toEye = normalize( cameraPosition - vW ); mat3 frame = mat3( sT, sU, wn ); p = sinkInto( tR, p, toEye * frame, uDeep, close );
+      vec3 made = texture2D( tR, p ).rgb; float stain = sCloud( p * vec2( 1.3, 0.35 ) + 2.0 );
+      diffuseColor.rgb *= texture2D( tC, p ).rgb * mix( vec3( 0.86, 0.83, 0.78 ), vec3( 1.05 ), smoothstep( 0.2, 0.6, stain ) ) * mix( 0.68, 1.04, made.r ) * ( 0.94 + 0.12 * sNoise( vW.xz * 0.21 + vW.y * 0.33 ) ) * sunk( tR, p, uSunAt * frame, uDeep, close );
+      sRough = clamp( roughness * made.g * 1.1, 0.3, 1.0 ); tB = sGrain( tN, p, sBump( tN, p, 1.0 ) );`,
     normal: 'wn = normalize( wn * tB.z + sT * tB.x + sU * tB.y );',
   });
 }

@@ -56,8 +56,8 @@ export function hostelRoom(index: number, field: HeightField, world: CollisionWo
   extra('bulbs', Array.from({ length: 16 }, (_, i): Part => [new THREE.SphereGeometry(0.035, 8, 6).translate(-4.5 + i * 0.6, 2.62 - Math.abs(Math.sin(i * 0.8)) * 0.12, 0), i % 3 ? '#ffd68a' : '#ff9d6a']), 0, 0, N + 0.08);
   for (const x of [-0.68, 0, 0.68]) r.seat(1.45, 0.55 + x, Math.PI / 2, 0.52);
   r.seat(W + 1.05, 2.55, -Math.PI / 2, 0.47); r.seat(-1.15, N + 2.0, 0, 0.45);
-  const group = r.finish();
-  return { id: 'hostel', name: 'داخل السكن', group, outside, seats: r.seats, inside: r.stand(3.65, 2.9, Math.PI),
+  const mirror = r.mirror(0.46, 1.16, -3.45, 1.3, S - 0.045, Math.PI), group = r.finish();
+  return { id: 'hostel', name: 'داخل السكن', group, mirror, outside, seats: r.seats, inside: r.stand(3.65, 2.9, Math.PI),
     stands: { bed: r.stand(-3.55, -1.3, -2.2), nap: r.stand(-2.75, N + 1.95, 0), mirror: r.stand(-3.45, 3.0, 0), kitchen: r.stand(1.6, N + 1.15, Math.PI), book: r.stand(W + 1.7, 1.95, -Math.PI / 2), floor: r.stand(-0.4, 1.4, 1.2), mat: r.stand(-4.4, 1.6, 0), fridge: r.stand(4.3, N + 1.25, Math.PI) },
     show(ids) { for (const [id, list] of items) for (const m of list) m.visible = ids.includes(id); },
     update(time, hour) { daylight(pane, hour); screen.color.setHSL(0.38 + Math.sin(time * 0.7) * 0.06, 0.45, 0.32 + Math.sin(time * 5) * 0.03); } };

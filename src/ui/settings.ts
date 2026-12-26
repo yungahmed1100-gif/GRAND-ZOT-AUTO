@@ -20,6 +20,7 @@ export function settingsPanel(read: () => Settings, change: (next: Settings) => 
   root.append(
     stepper('الصوت', 'كل شي: المكينة، الناس، والعنز', 'sound', 0), stepper('الراديو', 'ثلاث إذاعات وجدو يغني فوقهن', 'radio', 0), stepper('سرعة الكاميرا', 'لو تدوخ، نزّلها', 'look', 1),
     pick('جودة الصورة', 'نزّلها لو اللعبة تتقطع', QUALITIES.map(([id, name, title]) => [name, title, () => read().quality === id, () => change({ ...read(), quality: id })] as const)),
+    pick('سحبة السرعة', 'الشارع ينسحب لما تدعس. تطلع مع الجودة العالية', [['شغالة', '', () => read().blur, () => change({ ...read(), blur: true })], ['مسكّرة', '', () => !read().blur, () => change({ ...read(), blur: false })]]),
     pick('التلميحات', 'شرح الأزرار أول مرة', [['شغالة', 'تبدا من أول', () => read().hints, () => change({ ...read(), hints: true, seen: [] })], ['مسكّرة', '', () => !read().hints, () => change({ ...read(), hints: false })]]),
   );
   return root;

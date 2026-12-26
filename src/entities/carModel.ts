@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { coneMaterial, coneShape } from '../world/cones';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { models } from '../core/assets';
 import { canvasTexture } from '../world/textures';
@@ -30,7 +31,7 @@ export interface Vehicle {
   readonly lights?: THREE.Group;
 }
 export type Panel = 'front' | 'rear' | 'bonnet';
-const DENTS = 6;
+const DENTS = 6, HEAD_CONE = coneShape(0.09, 1.5, 9).rotateX(-Math.PI / 2 + 0.06);
 
 /** Wheel positions and plate mounts, matching tools/assets/build-cars.py. */
 const LAYOUT: Record<VehicleKind, { axles: readonly number[]; radius: number; track: number; front?: readonly [y: number, z: number]; rear: readonly [y: number, z: number]; length: number; /** Driver's hips: across, up, along. */ seat?: readonly [number, number, number] }> = {
@@ -98,6 +99,8 @@ class CarModel implements Vehicle {
   private readonly head = new THREE.MeshStandardMaterial({ color: '#e8eef2', emissive: '#fff3dc', emissiveIntensity: 0.3, roughness: 0.12 });
   private readonly beacons: THREE.MeshStandardMaterial[] = [];
   private readonly beams: THREE.SpotLight[] = [];
+  /** Headlight seen in the air. */
+  private readonly cones: THREE.Mesh[] = [];
   readonly lights = new THREE.Group();
   private readonly wear = { uDents: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 1, 0)) }, uDirt: { value: 0 } };
   private readonly lost = { uLost: { value: new THREE.Vector3() }, uCut: { value: new THREE.Vector3() } };
@@ -133,6 +136,7 @@ class CarModel implements Vehicle {
       this.lights.add(beam, beam.target); this.beams.push(beam);
     }
     if (own) this.root.add(this.lights);
+    if (layout.front && kind !== 'tanker' && kind !== 'tipper') for (const s of [-1, 1]) { const cone = new THREE.Mesh(HEAD_CONE, coneMaterial('#ffefcf', 0.05)); cone.position.set(s * layout.track * 0.78, layout.front[0] + 0.14, layout.front[1] - 0.1); cone.renderOrder = 50; cone.visible = false; this.shell.add(cone); this.cones.push(cone); }
     // Left-hand drive: with the nose along +z, the driver's side is +x.
     this.cabin.position.set(...(layout.seat ?? [0.37, -0.02, 0.1])); this.cabin.scale.setScalar(isBike(kind) || isTruck(kind) ? 1 : 0.92); this.cabin.rotation.x = kind === 'sportbike' ? 0.34 : kind === 'bike' ? 0.14 : -0.08; this.shell.add(this.cabin); this.root.add(this.shell);
     const shade = new THREE.Mesh(new THREE.PlaneGeometry(isBike(kind) ? 1.1 : isTruck(kind) ? 3.5 : 2.6, layout.length + 0.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactShadow(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -30 }));
@@ -193,7 +197,7 @@ class CarModel implements Vehicle {
     this.shell.rotation.z = o.roll ?? 0; this.shell.rotation.x = o.pitch ?? 0; this.shell.position.y = o.heave ?? 0;
     this.tail.emissiveIntensity = o.braking ? 5 : 0.35 + o.night * 1.6;
     const lit = o.lightsOn === false ? 0 : o.night;
-    this.head.emissiveIntensity = 0.3 + lit * 6;
+    this.head.emissiveIntensity = 0.3 + lit * 6; for (const c of this.cones) c.visible = lit > 0.3 && !this.far;
     for (const b of this.beams) b.intensity = (o.beams ?? lit) * 70; // never toggle visibility: a changed light count recompiles every shader
     this.beacons.forEach((b, i) => { b.emissiveIntensity = o.siren && Math.sin((o.time ?? 0) * 14) > 0 === (i === 0) ? 9 : 0.1; });
   }

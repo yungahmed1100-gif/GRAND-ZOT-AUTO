@@ -1,5 +1,6 @@
 import { lightStrips } from '../world/specials';
 import * as THREE from 'three';
+import { WETNESS } from '../world/wet';
 import { rampAt } from '../world/ramps';
 import { wetGrip } from './weather';
 import { clamp, dist } from '../core/math';
@@ -16,6 +17,8 @@ import { Knockables } from './knock';
 import { Skids } from './skids';
 import { addStat, bestStat, carSpec, type GameState } from './state';
 
+/** Wetness at which tyres throw water, and the hit in m/s that strikes sparks. */
+const WET_ROAD = 0.3, SPARKS = 4.5;
 /** How each kind of borrowed car drives. The Echo has its own numbers, which the workshop improves. */
 export const BORROWED: Record<VehicleKind, CarSpec> = {
   saloon: { power: 6.4, topSpeed: 40, grip: 6, brake: 11.5 }, echo: { power: 5.4, topSpeed: 36, grip: 5.8, brake: 11 }, suv: { power: 6.1, topSpeed: 39, grip: 5.3, brake: 11 },
@@ -156,6 +159,7 @@ export class Driving {
     if (car.landed) { g.chase.shake(Math.min(0.4, car.landed * 0.02)); g.audio.thud(4 + car.landed * 0.3); g.input.rumble(0.8); if (car.landed > REAL_JUMP) g.jobs.jumped(car.landed); }
     this.hitCars();
     const s = car.state; g.player.x = s.x; g.player.z = s.z;
+    if (car.impact > SPARKS) { const f = car.body.half * 0.9; g.effects.sparks(s.x + Math.sin(before.heading) * f, g.world.field.at(s.x, s.z) + 0.5, s.z + Math.cos(before.heading) * f, before.vx, before.vz, car.impact); }
     if (car.impact > 2.5) { g.audio.thud(car.impact); g.input.rumble(car.impact / 16); if (!this.excused) g.runner.addImpact(car.impact); g.jobs.bump(car.impact); g.drift.crash(); g.chase.shake(car.impact * 0.03); if (car.impact > NOISY_CRASH) g.people.startle(s.x, s.z, CRASH_HEARD); if (car.impact > CLIP_CRASH) g.phone.film('crash'); g.chatter.crashed(car.impact, s.x, s.z); }
     this.excused = false;
     g.jobs.haul?.feel(s.vx, s.vz, dt);
@@ -184,12 +188,13 @@ export class Driving {
   private trail(dt: number, onTarmac: boolean, handbrake: boolean) {
     const { g, ride } = this, s = ride.state, sin = Math.sin(s.heading), cos = Math.cos(s.heading), [along, across] = ride.body.rear, slide = ride.speed > 3 && (ride.slip > SKID_SLIP || handbrake), y = g.world.field.at(s.x, s.z);
     const wheel = (side: number): [number, number] => [s.x + sin * along + cos * side * across, s.z + cos * along - sin * side * across];
-    ([-1, 1] as const).forEach((side, i) => this.skids.mark(i as 0 | 1, ...wheel(side), slide && onTarmac ? clamp(0.3 + ride.slip, 0.3, 0.75) : 0));
+    ([-1, 1] as const).forEach((side, i) => this.skids.mark(i as 0 | 1, ...wheel(side), slide && onTarmac ? clamp(0.3 + ride.slip, 0.3, 0.75) : !onTarmac && ride.speed > 0.5 && WETNESS.value < WET_ROAD ? 0.2 : 0, !onTarmac));
     ride.dirt = clamp(ride.dirt + (onTarmac ? 0 : ride.speed * dt * 0.0016), 0, 0.85); ride.model.setDirt?.(ride.dirt);
     if (!onTarmac && ride.speed > 8) g.chase.shake(Math.min(0.07, ride.speed * 0.0022));
     if ((this.dustClock -= dt) > 0) return;
     this.dustClock = 0.035;
-    if (slide || (!onTarmac && ride.speed > 4)) for (const side of [-1, 1]) { const [x, z] = wheel(side); g.effects.smoke(x, y, z, onTarmac ? '#cfcac4' : '#c6a47a'); }
+    if (WETNESS.value > WET_ROAD) { if (ride.speed > 6) for (const side of [-1, 1]) { const [x, z] = wheel(side); g.effects.spray(x, y, z, s.vx, s.vz, Math.min(1.4, ride.speed / 16)); } }
+    else if (slide || (!onTarmac && ride.speed > 4)) for (const side of [-1, 1]) { const [x, z] = wheel(side); g.effects.smoke(x, y, z, onTarmac ? '#cfcac4' : '#c6a47a'); }
     if (ride.damage > SMOKING && Math.random() < 0.35) g.effects.smoke(s.x + sin * 1.7, y + 0.8, s.z + cos * 1.7, '#4a4744');
   }
   /** The last knock came from an officer, which no passenger would blame on him. */

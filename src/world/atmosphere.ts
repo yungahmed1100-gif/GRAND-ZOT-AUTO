@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { extras } from '../core/assets';
 import { CLOUD_GLSL, CLOUDS } from './clouds';
 
 /**
@@ -37,7 +38,7 @@ const SKY_FRAGMENT = /* glsl */`
     c += uGlow * smoothstep( 0.99985, 0.99996, toSun ) * uDisc;
     #ifdef BODIED
     if ( uCloudSteps > 0 && d.y > 0.03 ) {
-      float grain = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+      float grain = 0.25 + 0.5 * hash( gl_FragCoord.xy * 0.37 );
       vec4 heap = cloudMarch( cameraPosition, d, uSun, uCloud * 1.12 + uGlow * 0.1, mix( uZenith, uCloud, 0.5 ) * 0.74, uGlow, grain );
       c = mix( c, c * heap.a + heap.rgb, smoothstep( 0.03, 0.2, d.y ) );
     }
@@ -56,7 +57,16 @@ export class SkyDome {
   private readonly fillZenith = { value: new THREE.Color() };
   /** The same sky without the sun disc, plus sunlit ground, for reflections. The sun itself is a light. */
   readonly probe = new THREE.Scene();
-  private readonly earth = new THREE.MeshBasicMaterial({ side: THREE.BackSide });
+  /** Desert and hills all around, from a photograph, in the light of the hour. Its sky and sun are left out. */
+  private readonly earth = new THREE.ShaderMaterial({
+    side: THREE.BackSide, transparent: true, uniforms: { uGround: { value: new THREE.Color() }, uFar: { value: new THREE.Color() }, uAround: { value: extras.horizon } },
+    vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+    fragmentShader: `uniform vec3 uGround, uFar; uniform sampler2D uAround; varying vec3 vDir;
+      void main() {
+        vec3 d = normalize( vDir ), s = texture2D( uAround, vec2( atan( d.z, d.x ) * 0.15915494 + 0.5, asin( clamp( d.y, -1.0, 1.0 ) ) * 0.31830989 + 0.5 ) ).rgb, v = s * s * 4.0;
+        float hill = d.y < 0.0 ? 1.0 : step( s.b, s.r * 1.12 ) * step( d.y, 0.24 );
+        gl_FragColor = vec4( mix( uGround * v, uFar, 0.35 * smoothstep( -0.12, 0.05, d.y ) ), hill );
+      }` });
 
   constructor() {
     const vertexShader = 'varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * mat4( mat3( modelViewMatrix ) ) * vec4( position, 1.0 ); gl_Position = p.xyww; }';
@@ -66,11 +76,11 @@ export class SkyDome {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; // after everything solid, so that no cloud is worked out behind a wall
     const dome = new THREE.Mesh(ball, material({ ...this.uniforms, uDisc: { value: 0 }, uZenith: this.fillZenith }));
     dome.frustumCulled = false;
-    this.probe.add(dome, new THREE.Mesh(new THREE.SphereGeometry(5, 24, 12, 0, Math.PI * 2, Math.PI * 0.505, Math.PI * 0.495), this.earth));
+    this.probe.add(dome, new THREE.Mesh(new THREE.SphereGeometry(5, 32, 20, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.58), this.earth));
   }
   /** Call before the probe is drawn. */
   setLight(ground: THREE.Color) {
     const z = this.uniforms.uZenith.value, l = (z.r * 0.3 + z.g * 0.6 + z.b * 0.1) * 1.12;
-    this.earth.color.copy(ground); this.fillZenith.value.copy(z).lerp(new THREE.Color(l * 1.04, l, l * 0.95), PALE);
+    this.earth.uniforms.uGround.value.copy(ground); this.earth.uniforms.uFar.value.copy(this.uniforms.uHorizon.value); this.fillZenith.value.copy(z).lerp(new THREE.Color(l * 1.04, l, l * 0.95), PALE);
   }
 }

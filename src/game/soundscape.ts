@@ -18,6 +18,6 @@ export class Soundscape {
       const near = (lines: readonly (readonly (readonly [number, number])[])[]) => lines.reduce((m, l) => l.reduce((n, p) => Math.min(n, dist(p[0], p[1], x, z)), m), Infinity);
       this.water = Math.max(1 - near(g.world.map.falaj) / WATER_EARSHOT, g.air.flow * (1 - near(g.world.map.wadi) / (WATER_EARSHOT * 4)), 0); this.people = g.people.within(x, z, EARSHOT);
     }
-    return { night: g.sky.night, rain: g.air.rain, dust: g.air.dust, wind: driving ? speed : 0, breeze: Math.hypot(...windAt(x, z)), tyres: driving ? speed : 0, gravel: !tarmac, people: this.people, green: this.green, water: this.water, steps: driving || g.player.lift > 0 ? 0 : speed, indoors: driving || Boolean(g.indoors.room) };
+    return { night: g.sky.night, rain: g.air.rain, dust: g.air.dust, wind: driving ? speed : 0, breeze: Math.hypot(...windAt(x, z)), tyres: driving ? speed : 0, gravel: !tarmac, people: this.people, green: this.green, water: this.water, steps: driving || g.player.lift > 0 || g.drifting.hears ? 0 : speed, indoors: driving || Boolean(g.indoors.room) };
   }
 }
