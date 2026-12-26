@@ -53,7 +53,7 @@ try {
     const d = window.game.dialog, wait = (ms) => new Promise((r) => setTimeout(r, ms));
     d.line('', ''); document.querySelector('.dialog-layer .next').click();
     const answer = d.choose('', '', [{ label: '1' }]); await wait(200);
-    dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); const open = d.open;
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' })); const open = d.open;
     document.querySelector('.dialog-layer .choice')?.click(); await Promise.race([answer, wait(200)]);
     return open;
   });
@@ -80,7 +80,8 @@ try {
   }
   if (!only.length || only.includes("drive")) {
     for (const wet of [1, 0]) { // the dry drive last, because the rest of this check goes on from it
-    await page.evaluate((wet) => { const g = window.game; g.skyOverride = wet ? 'rain' : 'clear'; g.air = { cloud: wet, dust: 0, rain: wet, wet, pools: wet, flow: 0 }; }, wet);
+    // The key pressed further up may have begun a talk with a friend who stood close.
+    await page.evaluate((wet) => { const g = window.game; g.dialog.unmount(); g.skyOverride = wet ? 'rain' : 'clear'; g.air = { cloud: wet, dust: 0, rain: wet, wet, pools: wet, flow: 0 }; }, wet);
     // Drive for real with the keyboard and measure frame rate.
     await page.evaluate(() => { const g = window.game, r = g.world.graph.snap(-160, -78); g.inCar = true; g.car.state = { x: r.x, z: r.z, heading: r.heading, vx: 0, vz: 0, steer: 0 }; g.chase.snap(r.x, r.z, r.heading); g.state = { ...g.state, hour: 17.3 }; });
     await page.keyboard.down('KeyW');
@@ -88,6 +89,9 @@ try {
     await shot(wet ? '02-driving-wet' : '02-driving');
     await page.keyboard.up('KeyW');
     console.log(await page.evaluate(() => { const g = window.game, r = g.renderer; r.info.autoReset = false; r.info.reset(); const t = performance.now(); g.frame(0.016); r.getContext().finish(); const out = { calls: r.info.render.calls, triangles: r.info.render.triangles, frameMs: Math.round(performance.now() - t) }; r.info.autoReset = true; return out; }));
+    // Five seconds with the key held down must move the car; otherwise say what was in the way.
+    const stuck = await page.evaluate(() => { const g = window.game; return g.car.kmh > 5 || g.state.stats.driven > 20 ? null : JSON.stringify({ dialog: g.dialog.open, said: document.querySelector('.dialog-layer')?.textContent?.slice(0, 80), menu: g.menu.open, phone: g.phone.view.open, room: g.indoors.room?.id, moving: g.indoors.moving, inCar: g.inCar, own: g.ride === g.car, pleading: g.pleading.active, held: [...g.input.held ?? []], focus: document.hasFocus(), at: [g.car.state.x, g.car.state.z] }); });
+    if (stuck) errors.push(`The car did not move: ${stuck}`);
     console.log({ road: wet ? 'wet' : 'dry', fps: fps.average, p95ms: fps.p95ms, drivenMetres: await page.evaluate(() => Math.round(window.game.state.stats.driven)), kmh: await page.evaluate(() => Math.round(window.game.car.kmh)) });
     }
     await page.keyboard.press('Escape'); await page.waitForTimeout(300); await shot('03-achievements');

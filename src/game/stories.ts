@@ -48,9 +48,13 @@ export class Stories {
   private alight(who: readonly SpeakerId[]): void {
     const { g } = this, car = g.ride.state; g.ride.state = { ...car, vx: 0, vz: 0 }; g.driving.leave(); if (g.inCar) return; // he may still be rolling when he arrives
     g.partner = who[0] ?? null;
-    this.out = true; const { player } = g, away = Math.atan2(player.x - car.x, player.z - car.z), taken: { x: number; z: number }[] = []; player.heading = away;
+    this.out = true; g.player.heading = Math.atan2(g.player.x - car.x, g.player.z - car.z); this.surround(who);
+  }
+  /** They stand in front of him, apart from each other, and look at him. */
+  private surround(who: readonly SpeakerId[]): void {
+    const { g } = this, { player } = g, taken: { x: number; z: number }[] = []; g.partner = who[0] ?? null;
     for (const id of who) {
-      const spot = this.standing({ x: player.x, z: player.z, heading: away }, taken); taken.push(spot); this.away.add(id);
+      const spot = this.standing({ x: player.x, z: player.z, heading: player.heading }, taken); taken.push(spot); this.away.add(id);
       g.people.bring(id, spot.x, spot.z, Math.atan2(player.x - spot.x, player.z - spot.z), true);
     }
   }
@@ -60,11 +64,16 @@ export class Stories {
   prepare(step: Step): void {
     const { g } = this, { before } = this; this.before = step;
     if (before?.type === 'goto' && before.outside && step !== before && g.inCar) this.alight(before.outside);
+    else if (before?.type === 'film' && before.meet && step.type === 'say') { if (g.inCar) this.alight(before.meet); else this.surround(before.meet); }
+    else if (before?.type === 'penalties' && step.type === 'say') this.surround([...this.away]);
     else if (this.out && step.type === 'goto') { this.out = false; if (step.needsCar) g.board(); }
     if (step.type === 'enter' && g.indoors.room?.id === step.room) this.gather(step.room);
-    if (step.type !== 'goto' || !step.meet) return;
-    const { fuel, karak } = g.world.landmarks.sites, [x, z] = step.place === 'fuel' ? fuel.toWorld(0, 4) : step.place === 'karak' ? karak.toWorld(-2.4, 7) : g.world.places[step.place];
-    step.meet.forEach((who, i) => { if (who === 'haidozo' || !g.people.npcs.has(who)) return; this.away.add(who); const a = i * 2.1 + 0.6; g.people.bring(who, x + Math.sin(a) * BESIDE, z + Math.cos(a) * BESIDE, a + Math.PI, step.place === 'fuel' || step.place === 'karak'); });
+    if (step.type === 'penalties') { [...this.away].forEach((who, i) => { const { x, z, heading } = g.jobs.sideline(i); g.people.bring(who, x, z, heading, true); }); return; }
+    // Whoever drove the followed car is not there before it is.
+    const at = before?.type === 'tail' && step.type === 'say' ? before : step.type === 'goto' ? step : null; if (!at?.meet) return;
+    const place = at.type === 'tail' ? at.places[at.places.length - 1] : at.place;
+    const { fuel, karak } = g.world.landmarks.sites, [x, z] = place === 'fuel' ? fuel.toWorld(0, 4) : place === 'karak' ? karak.toWorld(-2.4, 7) : g.world.places[place];
+    at.meet.forEach((who, i) => { if (who === 'haidozo' || !g.people.npcs.has(who)) return; this.away.add(who); const a = i * 2.1 + 0.6; g.people.bring(who, x + Math.sin(a) * BESIDE, z + Math.cos(a) * BESIDE, a + Math.PI, place === 'fuel' || place === 'karak'); });
   }
   /** Seats the guests of the current step inside a room, facing the door. */
   gather(room: RoomId): void {

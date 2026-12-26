@@ -100,3 +100,15 @@ So accuracy and real street objects come first, right after the frame rate.
 - For important talks everybody gets out of the car, so faces can be seen. A voice on the phone is no longer shown as a random passer-by.
 - Old saves continue at the same mission. Decisions they have already passed count as "talked about the car" and "told it at the table".
 - The dialect was written without a native reader. The owner should read it.
+
+## 26 December 2026: seven more missions
+
+- 29 missions instead of 22: صابون في العين، المصيبة إنها وافقت، حارس ١٩٩٨، ابو فرح صاحي، من يصب الزيت؟، نقطة ضعف and العب صدق. Everybody turns out to hide something, which leads up to the dinner.
+- Two new kinds of task: following a car without being noticed, and penalties inside a mission. Two new people, the guide مزون and الأستاذة عايدة, and a boy who is only heard.
+- New lines for friends, passengers, strangers and his mother about each new mission. The father's ending and طناح's job return at the graduation.
+- Fixed: `debt` asked him to earn 15 rials but counted what he already had, so it was over at once. Now three rials of real deliveries.
+- Fixed: cars whose ways crossed waited for each other for ever, up to ten minutes in a test, and the queue behind them grew. Patrol cars no longer stop for Haidozo when he stands beside their lane.
+- Fixed: in `honours` the professor spoke from far away and was not in the picture.
+- `npm run smoke` now fails when the car does not move in its drive.
+- Old saves continue at the same mission.
+- The dialect of the new missions has not been read by a native speaker either.

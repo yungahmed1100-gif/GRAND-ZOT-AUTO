@@ -87,7 +87,7 @@ export class Activities {
     const d = this.delivery, { g } = this;
     if (!d) return;
     d.left -= dt;
-    if (dist(d.x, d.z, g.player.x, g.player.z) < 10) { this.delivery = null; g.update((s) => addStat(applyReward(s, { money: d.pay, rep: 1 }), 'deliveries')); g.audio.fanfare(); g.hud.toast('وصل الطلب!', `+${arabicNumber(d.pay, 3)} ر.ع`, 'win'); }
+    if (dist(d.x, d.z, g.player.x, g.player.z) < 10) { this.delivery = null; g.update((s) => addStat(applyReward(s, { money: d.pay, rep: 1 }), 'deliveries')); g.happened({ type: 'paid', money: d.pay }); g.audio.fanfare(); g.hud.toast('وصل الطلب!', `+${arabicNumber(d.pay, 3)} ر.ع`, 'win'); }
     else if (d.left <= 0) { this.delivery = null; g.audio.fail(); g.hud.toast('برد الكرك', 'الزبون كنسل الطلب', 'bad'); }
   }
 

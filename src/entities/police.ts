@@ -16,7 +16,7 @@ const ON_FOOT = 2, NO_WAY_THROUGH = 9, TOO_NEAR = 14;
 interface Unit { car: Car; route: Vec2[]; think: number; stuck: number; goal: Vec2 | null }
 
 /** How much room a patrol leaves an innocent driver, in metres. */
-const POLITE = 16;
+const POLITE = 16, IN_LANE = 3.2;
 /** Traffic police: they chase, search and fine, never fight. One car is always on patrol. */
 export class Police {
   readonly group = new THREE.Group();
@@ -82,7 +82,7 @@ export class Police {
     const at = u.car.state, waiting = this.officers.some((o) => o.car === u.car), chasing = this.stars > 0 && !this.pursuit.searching, goal = this.goalOf(u, s), d = dist(at.x, at.z, ...goal);
     if ((u.think -= dt) <= 0) { u.think = 1.2 + i * 0.3; u.route = chasing && d < DIRECT_RANGE ? [] : this.graph.route([at.x, at.z], goal).slice(1); }
     while (u.route.length && dist(at.x, at.z, ...u.route[0]) < 9) u.route.shift();
-    const [gx, gz] = u.route[0] ?? goal, turn = wrapAngle(Math.atan2(gx - at.x, gz - at.z) - at.heading), dx = s.x - at.x, dz = s.z - at.z, close = Math.hypot(dx, dz) < POLITE && Math.sin(at.heading) * dx + Math.cos(at.heading) * dz > 0, arriving = waiting || (chasing && (s.vehicle ? d < 9 && s.speed < 4 : d < 13)) || (!this.stars && close); // on patrol they give way
+    const [gx, gz] = u.route[0] ?? goal, turn = wrapAngle(Math.atan2(gx - at.x, gz - at.z) - at.heading), dx = s.x - at.x, dz = s.z - at.z, close = Math.hypot(dx, dz) < POLITE && Math.sin(at.heading) * dx + Math.cos(at.heading) * dz > 0 && (s.speed > 1 || Math.abs(Math.cos(at.heading) * dx - Math.sin(at.heading) * dz) < IN_LANE), arriving = waiting || (chasing && (s.vehicle ? d < 9 && s.speed < 4 : d < 13)) || (!this.stars && close); // on patrol they give way
     const pace = chasing ? BASE_SPEED + this.stars * SPEED_PER_STAR : this.stars ? SEARCH_SPEED : PATROL_SPEED;
     const cruise = arriving ? 0 : pace * clamp(1.05 - Math.abs(turn) * 0.75, 0.25, 1), v = u.car.speed + (cruise - u.car.speed) * damp(arriving ? 5 : 1.3, dt);
     u.car.drive({ throttle: arriving ? (u.car.speed > 0.5 ? -1 : 0) : u.car.speed < v ? 1 : -0.5, steer: clamp(turn * 1.8, -1, 1), handbrake: false }, { power: 8.5, topSpeed: Math.max(5, cruise), grip: 9, brake: 14 }, dt);

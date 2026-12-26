@@ -12,12 +12,14 @@ export const MISSIONS: readonly Mission[] = [...ACT_ONE, ...ACT_TWO, ...ACT_THRE
 const FIRST_STORY = ['wake-up', 'karak-run', 'stranded', 'jaddo-tour', 'debt', 'groom', 'drift-night', 'mountain', 'final', 'graduation'];
 const SECOND_STORY = ['wake-up', 'karak-run', 'stranded', 'parking', 'jaddo-tour', 'debt', 'influencer', 'groom', 'fridge', 'drift-night', 'turbo', 'mountain', 'final', 'graduation'];
 const THIRD_STORY = ['wake-up', 'karak-run', 'stranded', 'parking', 'jaddo-tour', 'debt', 'influencer', 'olympics', 'groom', 'fridge', 'drift-night', 'turbo', 'procession', 'mountain', 'final', 'graduation'];
+const FOURTH_STORY = ['wake-up', 'karak-run', 'stranded', 'parking', 'jaddo-tour', 'debt', 'honours', 'influencer', 'olympics', 'trophy', 'groom', 'fridge', 'oil', 'drift-night', 'turbo', 'inspection', 'procession', 'dinner', 'mountain', 'last-bus', 'final', 'graduation'];
+const STORIES: Readonly<Record<number, readonly string[]>> = { 1: FIRST_STORY, 2: SECOND_STORY, 3: THIRD_STORY, 4: FOURTH_STORY };
 /** Which story an index in a save belongs to. */
-export const STORY = 4;
+export const STORY = 5;
 /** Finds the same mission again for a save from an older story. A finished story stays finished. */
 export function resumeAt(index: number, story: number | undefined): number {
   if (story === STORY) return Math.min(index, MISSIONS.length);
-  const id = (story === 3 ? THIRD_STORY : story === 2 ? SECOND_STORY : FIRST_STORY)[index], at = MISSIONS.findIndex((m) => m.id === id);
+  const id = (STORIES[story ?? 1] ?? FIRST_STORY)[index], at = MISSIONS.findIndex((m) => m.id === id);
   return at < 0 ? MISSIONS.length : at;
 }
 

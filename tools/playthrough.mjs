@@ -41,9 +41,9 @@ async function play({ id, maxSeconds }) {
     const l = dist(b[0] - a[0], b[1] - a[1]) || 1;
     return [p[0] - ((b[1] - a[1]) / l) * LANE, p[1] + ((b[0] - a[0]) / l) * LANE];
   });
-  const driveTo = (x, z, stop = true) => {
+  const driveTo = (x, z, stop = true, way = null) => {
     const s = g.ride.state, v = g.ride.speed, key = `${Math.round(x)},${Math.round(z)}`;
-    if (key !== routeFor || clock > thinkAt) { routeFor = key; thinkAt = clock + 4; route = keepRight(g.world.graph.route([s.x, s.z], [x, z])); }
+    if (way) route = way.slice(1); else if (key !== routeFor || clock > thinkAt) { routeFor = key; thinkAt = clock + 4; route = keepRight(g.world.graph.route([s.x, s.z], [x, z])); }
     while (route.length > 1 && dist(route[0][0] - s.x, route[0][1] - s.z) < 5 + v * 0.35) route.shift();
     const [tx, tz] = route[0] ?? [x, z], after = route[1] ?? route[0] ?? [x, z];
     const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), turn = wrap(Math.atan2(tx - s.x, tz - s.z) - s.heading), bend = Math.abs(wrap(Math.atan2(after[0] - tx, after[1] - tz) - Math.atan2(tx - s.x, tz - s.z)));
@@ -103,7 +103,7 @@ async function play({ id, maxSeconds }) {
     if (g.indoors.moving) press();
     else if (s && s.type !== 'enter' && g.indoors.room) { press(); g.indoors.leave(); }
     else if (s?.type === 'enter') { if (g.inCar) { press('KeyS'); if (g.ride.speed < 1) g.driving.leave(); } else { press(); const { outside } = g.world.rooms[s.room]; g.player.teleport(outside.x, outside.z, outside.heading); g.indoors.enter(s.room); } }
-    else if (tale && !g.inCar) { press(); g.player.teleport(...g.world.free(g.car.state.x + 1.6, g.car.state.z)); if (g.player.lift <= 0) g.driving.toggle(); }
+    else if (!g.inCar && (tale || ['goto', 'tour', 'earn'].includes(s?.type))) { press(); g.player.teleport(...g.world.free(g.car.state.x + 1.6, g.car.state.z)); if (g.player.lift <= 0) g.driving.toggle(); }
     else if (s?.type === 'goto' || s?.type === 'tour') { const [t] = g.runner.targets.map((p) => g.world.places[p]).sort((a, b) => dist(a[0] - g.player.x, a[1] - g.player.z) - dist(b[0] - g.player.x, b[1] - g.player.z)); driveTo(...t); }
     else if (s?.type === 'film') { const t = g.world.places[s.place]; driveTo(...t); if (dist(t[0] - g.player.x, t[1] - g.player.z) < 25 && g.car.speed < 4) { g.phone.aim(true); g.phone.shoot(); g.phone.aim(false); } }
     else if (s?.type === 'race') { const t = g.race?.target; if (t) driveTo(...t, false); }
@@ -111,6 +111,8 @@ async function play({ id, maxSeconds }) {
     else if (s?.type === 'throw') { const o = g.world.loose.filter((l) => l.name && !l.firm && !l.moved && !l.taken && (l.mass ?? 8) < 9).sort((a, b) => dist(a.x - g.player.x, a.z - g.player.z) - dist(b.x - g.player.x, b.z - g.player.z))[0]; if (g.inCar) { press('KeyS'); if (g.ride.speed < 1) g.driving.leave(); } else if (!g.hands.flying) { press(); if (!g.hands.held) g.player.teleport(...g.world.free(o.x + 0.7, o.z), Math.random() * 6); g.hands.grab(); } }
     else if (s?.type === 'topple') { if (!g.inCar) { g.player.teleport(...g.world.free(g.car.state.x + 1.6, g.car.state.z)); g.driving.toggle(); } else { const c = g.ride.state, o = g.world.loose.filter((l) => !l.moved && !l.firm && dist(l.x - g.targets()[0].x, l.z - g.targets()[0].z) < 40).sort((a, b) => dist(a.x - c.x, a.z - c.z) - dist(b.x - c.x, b.z - c.z))[0]; if (dist(g.targets()[0].x - c.x, g.targets()[0].z - c.z) > 45) driveTo(g.targets()[0].x, g.targets()[0].z, false); else if (o) { routeFor = `${Math.round(o.x)},${Math.round(o.z)}`; thinkAt = clock + 9; route = [[o.x, o.z]]; driveTo(o.x, o.z, false); } } }
     else if (s?.type === 'fight') fightRowdy(s.rowdy);
+    else if (s?.type === 'tail') { const t = g.tail; if (t) { const c = t.car.state; driveTo(c.x, c.z, false, t.trail); const v = g.ride.speed, most = t.gap < 22 ? 0 : t.gap < 45 ? t.car.speed : 27; if (reverse <= 0 && v > most) { held.delete('KeyW'); if (v > most + 1) held.add('KeyS'); } } }
+    else if (s?.type === 'penalties') { press(); const k = g.jobs.shootout; if (k?.aiming && Math.abs(k.aim) > 0.5 && Math.abs(k.aim) < 0.85) g.input.pressed.add('KeyE'); }
     else if (s?.type === 'earn') { const d = g.activities.delivery, k = g.world.places.karak; if (d) driveTo(d.x, d.z); else if (dist(k[0] - g.player.x, k[1] - g.player.z) < 12) g.activities.startDelivery(); else driveTo(...k); }
     else if (s?.type === 'drift') { const v = g.car.speed; if (v < 13 && !(g.car.slip > 0.2 && v > 7)) press('KeyW'); else press('KeyW', 'KeyA', 'Space'); if (v < 0.7 && (stuck += DT) > 2) { const p = g.world.graph.snap(-160, -78); g.car.state = { ...p, vx: 0, vz: 0, steer: 0 }; stuck = 0; } }
     else if (s?.type === 'chase') { const goals = ['castle', 'fuel', 'mountain', 'home'].map((p) => g.world.places[p]); if (dist(goals[chaseGoal % 4][0] - g.player.x, goals[chaseGoal % 4][1] - g.player.z) < 40) chaseGoal++; driveTo(...goals[chaseGoal % 4], false); }
@@ -132,7 +134,7 @@ try {
       const r = await page.evaluate(play, { id, maxSeconds: 900 });
       const won = r.outcome === 'completed', count = (tries.get(id) ?? 0) + 1;
       tries.set(id, count);
-      if (!won && count < TRIES && !errors.length) { console.log(`retry ${id} (${r.outcome}) after ${r.gameSeconds}s | ${r.steps}`, r.trouble.slice(id.startsWith('job:') ? -8 : -3)); queue.unshift(id); continue; }
+      if (!won && count < (r.outcome === 'gave up' ? 2 : TRIES) && !errors.length) { console.log(`retry ${id} (${r.outcome}) after ${r.gameSeconds}s | ${r.steps}`, r.trouble.slice(id.startsWith('job:') ? -8 : -3)); queue.unshift(id); continue; }
       tries.delete(id);
       if (!won || errors.length) failed++;
       console.log(`${r.outcome === 'completed' ? 'PASS' : 'FAIL'} ${r.id}: ${r.outcome} | game ${r.gameSeconds}s, real ${r.realSeconds}s | ${r.steps} | at ${r.at} money ${r.money}`, ...(r.outcome === 'completed' ? [] : [r.trouble]), ...errors.splice(0));

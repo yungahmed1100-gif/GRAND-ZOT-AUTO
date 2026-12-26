@@ -5,6 +5,7 @@ import { eagerness, toGo } from '../src/game/race';
 import { MISSIONS, resumeAt, STORY, type Mission, type Step } from '../src/game/missions';
 import { CRUSHES, dealLines, LINES, ROUNDS, scoreLine, SUCCESS_SCORE } from '../src/game/rizz';
 import { waiting } from '../src/game/crushes';
+import { follow, HIDDEN, OUT_OF_SIGHT, TOO_CLOSE } from '../src/game/tail';
 
 const mission = (...steps: Step[]): Mission => ({ id: 't', title: '', from: 'prof', brief: '', reward: {}, steps });
 const world = (over: Partial<World> = {}): World => ({ x: 0, z: 0, inCar: true, speed: 0, money: 0, stars: 0, at: () => [0, 0], ...over });
@@ -61,6 +62,23 @@ describe('steps finished elsewhere in the game', () => {
     r.update(0.1, world({ kind: 'pickup' })); expect(events.onComplete).toHaveBeenCalled();
   });
   test('losing the race fails', () => { r.start(mission({ type: 'race', places: ['castle'], pace: 9, text: '' })); r.happened({ type: 'race', won: false }, here); expect(events.onFail).toHaveBeenCalledWith(expect.anything(), 'outrun'); });
+  test('work counts what he is paid from now on, not what he already had', () => {
+    r.start(mission({ type: 'earn', money: 6, work: true, text: '' })); r.update(0.1, world({ money: 99 })); r.happened({ type: 'paid', money: 4 }, here); expect(events.onComplete).not.toHaveBeenCalled();
+    r.happened({ type: 'paid', money: 2.5 }, here); expect(events.onComplete).toHaveBeenCalled();
+    vi.clearAllMocks(); r.start(mission({ type: 'earn', money: 6, text: '' })); r.update(0.1, world({ money: 6 })); expect(events.onComplete).toHaveBeenCalled();
+  });
+  test('water does not arrive in the Echo', () => {
+    r.start(mission({ type: 'goto', place: 'home', needsCar: true, kind: 'tanker', text: '' })); r.update(0.1, world({ kind: 'echo' })); expect(events.onComplete).not.toHaveBeenCalled();
+    r.update(0.1, world({ kind: 'tanker' })); expect(events.onComplete).toHaveBeenCalled();
+  });
+  test('after borrowing something, every drive with cargo asks for that vehicle', () => {
+    for (const m of MISSIONS) { const b = m.steps.find((s) => s.type === 'borrow'); if (b?.type === 'borrow') for (const s of m.steps) if (s.type === 'goto') expect(s.kind, `${m.id}: ${s.text}`).toBe(b.kind); }
+  });
+  test.each(['noticed', 'lost'] as const)('a car that was %s ends the mission', (result) => { r.start(mission({ type: 'tail', places: ['fuel'], pace: 9, text: '' })); r.happened({ type: 'tail', result }, here); expect(events.onFail).toHaveBeenCalledWith(expect.anything(), result); });
+  test('following to the end and three goals go on', () => {
+    r.start(mission({ type: 'tail', places: ['fuel'], pace: 9, text: '' }, { type: 'penalties', text: '' })); r.happened({ type: 'tail', result: 'arrived' }, here); expect(r.step?.type).toBe('penalties'); r.happened({ type: 'penalties', won: true }, here); expect(events.onComplete).toHaveBeenCalled();
+    r.start(mission({ type: 'penalties', text: '' })); r.happened({ type: 'penalties', won: false }, here); expect(events.onFail).toHaveBeenCalledWith(expect.anything(), 'missed');
+  });
   test('nothing happens to a step of another type', () => { r.start(mission(go)); r.happened({ type: 'photo' }, here); r.happened({ type: 'race', won: true }, here); expect(r.step).toBe(go); });
 });
 
@@ -73,6 +91,13 @@ test('an older save continues with the same mission, and a finished story stays 
 test('the rival waits for a slow driver and hurries after a fast one', () => {
   expect(eagerness(80)).toBeLessThan(1); expect(eagerness(-80)).toBeGreaterThan(1); expect(eagerness(5000)).toBeGreaterThan(0.7);
   expect(toGo([[0, 0], [0, 10], [0, 30]], 1, 0, 5)).toBe(25);
+});
+
+describe('following a car', () => {
+  const stay = (gap: number, seconds: number, from = HIDDEN) => { let c = from; for (let i = 0; i < seconds * 30; i++) c = follow(c, gap, 1 / 30); return c; };
+  test('between too close and out of sight nothing happens, for as long as he likes', () => { expect(stay((TOO_CLOSE + OUT_OF_SIGHT) / 2, 300)).toEqual(HIDDEN); });
+  test('a moment too close is forgiven, staying there is not', () => { const brief = stay(TOO_CLOSE - 5, 2); expect(brief.suspicion).toBeLessThan(0.6); expect(stay(50, 8, brief)).toEqual(HIDDEN); expect(stay(TOO_CLOSE - 5, 8).suspicion).toBe(1); });
+  test('falling far behind loses him, but not at once', () => { expect(stay(OUT_OF_SIGHT + 20, 5).lost).toBeLessThan(1); expect(stay(OUT_OF_SIGHT + 20, 15).lost).toBe(1); });
 });
 
 test('mission data: unique ids, one ending, answerable quizzes', () => {

@@ -16,8 +16,10 @@ const KINDS: readonly VehicleKind[] = ['saloon', 'suv', 'pickup', 'saloon', 'suv
 /** Rarer things on the road, after the ordinary cars. */
 const RARE: readonly { kind: VehicleKind; color: string }[] = [{ kind: 'bike', color: '#b3202a' }, { kind: 'tanker', color: '#2f6f9f' }, { kind: 'muscle', color: '#3d4a2c' }, { kind: 'tipper', color: '#c98a1c' }, { kind: 'bike', color: '#e0b020' }];
 const ROLLING = { power: 0, topSpeed: 20, grip: 4, brake: 9 }, ORDINARY = 14, HALF_CAR = 2.3, STUNNED = 1.6;
+/** Seconds of standing before drivers who wait for each other in a ring let one of them go. */
+const PATIENCE = 2.5, STANDING = 0.4;
 const RIDER: Look = { face: 'slim', headgear: 'helmet', outfit: 'kurta', robe: '#4a5a52', accent: '#d8d4c8', skin: '#a9714f' };
-interface Driver { car: Car; from: number; to: number; speed: number; cruise: number; /** Seconds of rolling free after a crash. */ stunned: number; rider?: Character }
+interface Driver { car: Car; from: number; to: number; speed: number; cruise: number; /** Seconds of rolling free after a crash. */ stunned: number; /** Seconds of standing behind something. */ waited: number; /** The driver he waits for, or -1. */ by: number; /** Drivers he no longer waits for, until he is moving again. */ past: number[]; rider?: Character }
 
 /** Ambient traffic that follows the real road graph, driving on the right. */
 export class Traffic {
@@ -26,7 +28,7 @@ export class Traffic {
   constructor(private readonly graph: RoadGraph, private readonly field: HeightField, private readonly world: CollisionWorld) {
     const styles = [...Array.from({ length: ORDINARY }, (_, i) => ({ color: COLORS[i % COLORS.length], kind: KINDS[(i * 3) % KINDS.length] })), ...RARE];
     for (const style of styles) {
-      const d: Driver = { car: this.build(style), from: -1, to: -1, speed: 0, stunned: 0, cruise: isTruck(style.kind) ? 7 + Math.random() * 2 : 8 + Math.random() * 6 };
+      const d: Driver = { car: this.build(style), from: -1, to: -1, speed: 0, stunned: 0, waited: 0, by: -1, past: [], cruise: isTruck(style.kind) ? 7 + Math.random() * 2 : 8 + Math.random() * 6 };
       if (isBike(style.kind)) this.mount(d); this.drivers.push(d);
     }
   }
@@ -47,7 +49,7 @@ export class Traffic {
       const to = a.links.find((n) => this.graph.nodes[n].major);
       if (to === undefined || this.drivers.some((o) => o !== d && dist(o.car.state.x, o.car.state.z, a.x, a.z) < 14)) continue;
       const b = this.graph.nodes[to], heading = Math.atan2(b.x - a.x, b.z - a.z);
-      Object.assign(d, { from, to, speed: d.cruise });
+      Object.assign(d, { from, to, speed: d.cruise, waited: 0, by: -1, past: [] });
       d.car.state = { x: a.x - Math.cos(heading) * LANE, z: a.z + Math.sin(heading) * LANE, heading, vx: 0, vz: 0, steer: 0 };
       return;
     }
@@ -56,9 +58,14 @@ export class Traffic {
     const node = this.graph.nodes[d.to], options = node.links.filter((n) => n !== d.from && this.graph.nodes[n].major), next = options.length ? options[Math.floor(Math.random() * options.length)] : d.from;
     d.from = d.to; d.to = next;
   }
+  /** Does everybody in this row wait for the next, until it comes back to him? */
+  private inRing(i: number): boolean {
+    let k = this.drivers[i].by; for (let n = 0; n < this.drivers.length && k >= 0 && k !== i; n++) k = this.drivers[k].by;
+    return k === i;
+  }
   update(dt: number, night: number, focus: { x: number; z: number }, obstacles: readonly Obstacle[]) {
     const taken = this.drivers.map((d) => d.car.footprint);
-    for (const d of this.drivers) {
+    for (const [i, d] of this.drivers.entries()) {
       const s = d.car.state;
       if (d.from < 0 || dist(s.x, s.z, focus.x, focus.z) > DESPAWN) { this.respawn(d, focus.x, focus.z); if (d.from < 0) continue; }
       if (d.stunned > 0) { d.stunned -= dt; if (dt) d.car.drive({ throttle: 0, steer: 0, handbrake: true }, ROLLING, dt); d.speed = 0; d.car.place(dt, night, { braking: true }); continue; }
@@ -67,8 +74,11 @@ export class Traffic {
       if (t > len - 2.5) { this.advance(d); continue; }
       const look = Math.min(len, t + 7), tx = a.x + dx * look - dz * LANE, tz = a.z + dz * look + dx * LANE;
       const turn = wrapAngle(Math.atan2(tx - s.x, tz - s.z) - s.heading), sin = Math.sin(s.heading), cos = Math.cos(s.heading);
-      const extra = BODIES[d.car.kind].half - HALF_CAR, blocked = [...obstacles, ...taken.filter((_, k) => this.drivers[k] !== d).flat()].some((o) => { const ox = o.x - s.x, oz = o.z - s.z, ahead = ox * sin + oz * cos; return ahead > 0.5 && ahead < 5 + extra + d.speed * 1.1 && Math.abs(ox * cos - oz * sin) < 1.4 + o.r * 0.85; });
+      const extra = BODIES[d.car.kind].half - HALF_CAR, inWay = (o: Obstacle) => { const ox = o.x - s.x, oz = o.z - s.z, ahead = ox * sin + oz * cos; return ahead > 0.5 && ahead < 5 + extra + d.speed * 1.1 && Math.abs(ox * cos - oz * sin) < 1.4 + o.r * 0.85; };
+      d.by = taken.findIndex((o, k) => k !== i && !d.past.includes(k) && o.some(inWay)); const blocked = d.by >= 0 || obstacles.some(inWay);
       d.speed += ((blocked ? 0 : d.cruise * clamp(1 - Math.abs(turn) * 1.1, 0.25, 1)) - d.speed) * damp(blocked ? 5 : 1.2, dt);
+      d.waited = blocked && d.speed < STANDING ? d.waited + dt : 0; if (d.speed > d.cruise * 0.6) d.past = [];
+      if (d.waited > PATIENCE && this.inRing(i)) { d.past = [...d.past, d.by]; d.by = -1; }
       const heading = s.heading + turn * damp(4, dt) * Math.min(1, d.speed / 3), vx = Math.sin(heading) * d.speed, vz = Math.cos(heading) * d.speed;
       d.car.state = { x: s.x + vx * dt, z: s.z + vz * dt, heading, vx, vz, steer: clamp(turn, -0.5, 0.5) };
       d.car.model.root.visible = dist(d.car.state.x, d.car.state.z, focus.x, focus.z) < seen(SEEN, NEAR);

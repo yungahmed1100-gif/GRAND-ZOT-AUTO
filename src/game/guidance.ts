@@ -7,6 +7,7 @@ import { Beacons, type Aim } from './beacons';
 import type { Game } from './game';
 import { ARRIVE_CAR, ARRIVE_FOOT } from './missionRunner';
 import { MISSIONS, type Step } from './missions';
+import { TOO_CLOSE } from './tail';
 import { countSteps, distanceText, nextStep, Nudge, reach, walkUp, type Now, type Scene } from './nextStep';
 import { calling } from './tales';
 
@@ -33,16 +34,16 @@ export class Guidance {
   // ---- the right car ----
   private get needsCar(): boolean {
     const { g, step } = this; if (g.activities.delivery || g.race) return false; if (g.jobs.haul) return Boolean(g.jobs.haul.next); if (g.jobs.ride) return true;
-    return step?.type === 'drift' || step?.type === 'topple' || (step?.type === 'goto' && Boolean(step.needsCar));
+    return step?.type === 'drift' || step?.type === 'tail' || step?.type === 'topple' || (step?.type === 'goto' && Boolean(step.needsCar));
   }
   private get rightCar(): boolean {
     const { g, step } = this; if (!g.inCar) return false;
-    if (g.jobs.haul) return g.ride.kind === g.jobs.haul.rules.kind; if (step?.type === 'borrow') return g.ride.kind === step.kind;
+    if (g.jobs.haul) return g.ride.kind === g.jobs.haul.rules.kind; if (step?.type === 'borrow' || (step?.type === 'goto' && step.kind)) return g.ride.kind === step.kind;
     return !(step?.type === 'goto' && g.driving.borrowed && g.runner.mission?.passengers);
   }
   /** The nearest car of his that would do. */
   private car(): Car {
-    const { g } = this, { haul } = g.jobs, all = g.driving.standing.filter((c) => (haul ? c.kind === haul.rules.kind : c === g.car || !g.runner.mission?.passengers));
+    const { g, step } = this, kind = g.jobs.haul?.rules.kind ?? (step?.type === 'goto' ? step.kind : undefined), all = g.driving.standing.filter((c) => (kind ? c.kind === kind : c === g.car || !g.runner.mission?.passengers));
     return all.sort((a, b) => this.away(a.state) - this.away(b.state))[0] ?? g.car;
   }
 
@@ -56,7 +57,7 @@ export class Guidance {
     return goals.map((t) => ({ x: t.x, z: t.z, name: t.name, r: this.radius() })).sort((a, b) => this.away(a) - this.away(b));
   }
   private radius(): number {
-    const { g, step } = this; if (g.race) return RACE_REACH; if (g.activities.delivery || g.jobs.ride || g.jobs.haul?.next) return ARRIVE_CAR; if (g.jobs.haul) return PERSON;
+    const { g, step } = this; if (g.race) return RACE_REACH; if (step?.type === 'tail') return TOO_CLOSE; if (g.activities.delivery || g.jobs.ride || g.jobs.haul?.next) return ARRIVE_CAR; if (g.jobs.haul) return PERSON;
     if (step?.type === 'topple' || step?.type === 'throw') return MEET_REACH; if (step?.type === 'enter' || step?.type === 'fight' || step?.type === 'borrow') return PERSON;
     if (!this.busy && !g.waypoint) return PERSON; return g.inCar ? ARRIVE_CAR : ARRIVE_FOOT;
   }
@@ -75,13 +76,13 @@ export class Guidance {
     const { g, step } = this, { jobs, runner, activities } = g, s = this.scene(aim), leave = s.mustLeave ? nextStep({ type: 'tour', places: [], text: '' }, s) : null;
     if (activities.delivery) return { title: 'شغل: توصيل كرك', count: '', goal: `وصّل الكرك: ${activities.delivery.name}`, now: leave ?? (s.inCar || s.away < 60 ? { text: s.away > 60 ? 'تبع الخط الوردي لين الدائرة' : 'ادخل الدائرة الوردية' } : reach(s)) };
     if (jobs.objective) {
-      const now = jobs.shootout ? null : g.race ? nextStep({ type: 'race', places: [], pace: 0, text: '' }, s) : jobs.haul && !jobs.haul.next ? nextStep({ type: 'borrow', kind: jobs.haul.rules.kind, text: '' }, s) : reach({ ...s, speed: s.speed > 3 ? Math.max(s.speed, 7) : 0 }, true);
-      return { title: 'شغل', count: '', goal: jobs.objective, now: leave ?? now };
+      const now = jobs.shootout ? nextStep({ type: 'penalties', text: '' }, s) : g.race ? nextStep({ type: 'race', places: [], pace: 0, text: '' }, s) : jobs.haul && !jobs.haul.next ? nextStep({ type: 'borrow', kind: jobs.haul.rules.kind, text: '' }, s) : reach({ ...s, speed: s.speed > 3 ? Math.max(s.speed, 7) : 0 }, true);
+      return { title: jobs.shootout && runner.mission ? runner.mission.title : 'شغل', count: '', goal: jobs.objective, now: leave ?? now };
     }
     if (g.surprises.objective) return { title: 'موقف في الشارع', count: '', goal: g.surprises.objective, now: null };
     if (runner.mission) {
       if (!step || !('text' in step) || step.type === 'choose') return null;
-      const { at, of } = countSteps(runner.mission.steps, runner.at, runner.choices), more = step.type === 'tour' ? ` (باقي ${arabicNumber(runner.remaining.length)})` : step.type === 'earn' ? ` · معك ${arabicNumber(Math.floor(g.state.money))} من ${arabicNumber(step.money)}` : step.type === 'race' && g.race ? ` (باقي ${arabicNumber(g.race.left)})` : '';
+      const { at, of } = countSteps(runner.mission.steps, runner.at, runner.choices), more = step.type === 'tour' ? ` (باقي ${arabicNumber(runner.remaining.length)})` : step.type === 'earn' ? `${step.work ? ` · جمعت ${arabicNumber(runner.earned, 1)}` : ` · معك ${arabicNumber(Math.floor(g.state.money))}`} من ${arabicNumber(step.money)}` : step.type === 'race' && g.race ? ` (باقي ${arabicNumber(g.race.left)})` : '';
       return { title: runner.mission.title, count: of > 1 ? `${arabicNumber(at)} من ${arabicNumber(of)}` : '', goal: step.text + more, now: nextStep(step, s) };
     }
     if (g.waypoint) return { title: 'مشوار', count: '', goal: `روح ${g.waypoint.name}`, now: leave ?? reach(s) };

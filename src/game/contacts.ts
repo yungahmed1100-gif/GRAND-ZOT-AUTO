@@ -30,9 +30,13 @@ const fromMother = (s: GameState): string => {
   if (done('last-bus')) return 'كم جبت اليوم؟ قول الرقم الصدق. ما بزعل. بس بتصل بالدكتور.';
   if (s.plot.includes('table') && done('dinner')) return 'خبرت الجيران إنك مجتهد. هذي صدق. تعبت لين لقيت وحدة.';
   if (s.plot.includes('hide') && done('dinner')) return 'وصلت البيت. القدر عندكم. ما في شي ثاني.';
+  if (done('gamer')) return 'اشتريت رز حال العزيمة. عبود ينحسب واحد ولا ثلاثة؟';
+  if (done('interview')) return 'صاحبك الرياضي بيشتغل؟ ما شاء الله. وأنت متى دورك؟ أسأل بس.';
   if (done('inspection')) return 'غرفتكم كانت نظيفة. نظيفة وايد. أفكر فيها من أمس.';
+  if (done('thursday')) return 'أبوك يقول كان قريب منكم. قريب من وين؟ ساعة وهو قريب.';
   if (done('trophy')) return 'حطيت مكان للدرع على الرف. ونقلت صورة أبوك شوي.';
   if (done('honours')) return 'خالتك تسأل كيف يصير الواحد الأول. قلت لها يتصل بك ولدها.';
+  if (done('water')) return 'يقولوا الماي انقطع عندكم. كيف تغسل وجهك؟ لا تجاوب.';
   return 'الله يوفقك يا ولدي. والبس شي دافي.';
 };
 /** The inbox follows the save, so it is always up to date and never has to be stored. */

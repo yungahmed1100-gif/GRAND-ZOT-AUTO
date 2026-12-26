@@ -8,6 +8,7 @@ import { createServer } from 'vite';
 const SCENES = {
   honours: ['honours', [], 3, 1, 13], trophy: ['trophy', [], 0, 1, 17], oil: ['oil', [], -1, 0, 17], inspection: ['inspection', [], -1, 1, 12], dinner: ['dinner', ['car'], 5, 0, 19.5], dinnerTable: ['dinner', ['car', 'table'], 7, 1, 19.5],
   busHide: ['last-bus', ['car', 'hide'], 4, 2, 17.8], busTable: ['last-bus', ['car', 'table'], 5, 0, 17.8], endFather: ['graduation', ['father', 'table'], -1, 0, 9], endTable: ['graduation', ['car', 'table'], -1, 0, 9], endHide: ['graduation', ['car', 'hide'], -1, 0, 9],
+  water: ['water', [], 0, 0, 10.4], dateKarak: ['date', [], 2, 0, 16.6], dateCastle: ['date', [], 4, 1, 17], keeper: ['keeper', [], 2, 0, 17], keeperEnd: ['keeper', [], 4, 0, 17.2], awake: ['awake', [], 2, 0, 9], awakeEnd: ['awake', [], -1, 1, 11], thursday: ['thursday', [], 2, 2, 22.6], interview: ['interview', [], 2, 0, 9.5], interviewEnd: ['interview', [], 4, 0, 9.6], gamer: ['gamer', [], 5, 1, 19.9],
   bikeDay: 'bike', bikeNight: 'bike', hostel: 'hostel', shout: 'shout', caption: 'caption',
 };
 const only = process.argv.slice(2); mkdirSync('shots', { recursive: true });
@@ -34,11 +35,11 @@ try {
       const m = MISSIONS[index], at = wanted < 0 ? m.steps.findLastIndex((s) => s.type === 'say' && (!s.when || plot.includes(s.when))) : wanted, talk = g.dialog.talk.bind(g.dialog), choose = g.dialog.choose.bind(g.dialog);
       // The real runner plays everything before the picture; he is carried from stop to stop.
       g.dialog.talk = async () => {}; g.dialog.choose = async (who, text, options) => Math.max(0, options.findIndex((o) => m.steps.some((s) => s.type === 'choose' && s.options.some((c) => c.label === o.label && plot.includes(c.id)))));
-      let step = null; const go = async (s, onStep) => { step = s; if (g.runner.at === at) { g.dialog.talk = async (lines, act) => { void talk(lines, act); await new Promise(() => {}); }; } return onStep(s); };
+      let step = null; const go = async (s, onStep) => { step = s; if (g.runner.at === at) { g.dialog.talk = async (lines, act) => { void talk(lines, act); await new Promise(() => {}); }; } if (s.type !== 'quiz') return onStep(s); }; // the loop below answers exams
       const original = g.onStep.bind(g); g.runner.events.onStep = (s) => void go(s, original); g.state = { ...g.state, plot }; g.indoors.reset(); g.goHome(); g.play(m, plot);
       for (let i = 0; i < 60 && g.runner.at < at; i++) {
         await pause(60); const s = g.runner.step; if (!s || g.runner.at >= at) break;
-        if (s.type === 'goto' || s.type === 'film') { const [x, z] = g.world.places[s.place]; if (s.needsCar) { g.board(); g.car.state = { ...g.car.state, x, z, vx: 0, vz: 0 }; } else { g.inCar = false; g.player.teleport(...g.world.free(x + 2.6, z + 1.5), 0); } g.runner.advance(); }
+        if (s.type === 'goto' || s.type === 'film' || s.type === 'tail') { if (g.indoors.room) g.indoors.reset(); const [x, z] = g.world.places[s.place ?? s.places.at(-1)]; if (s.needsCar || s.type === 'tail') { g.board(); g.car.state = { ...g.car.state, x, z, vx: 0, vz: 0 }; if (g.tail) { g.tail.car.state = { ...g.tail.car.state, x, z }; g.car.state = { ...g.car.state, x: x + 18, z: z + 14, heading: Math.atan2(-18, -14) }; g.chase.snap(x + 18, z + 14, Math.atan2(-18, -14)); await pause(700); continue; } } else { g.inCar = false; g.player.teleport(...g.world.free(x + 2.6, z + 1.5), 0); } g.runner.advance(); }
         else if (s.type === 'enter') { g.driving.reset(); g.inCar = false; g.indoors.enter(s.room); await pause(1500); } else if (s.type !== 'say' && s.type !== 'choose') g.runner.advance();
       }
       await pause(500); g.dialog.choose = choose; g.dialog.talk = talk;

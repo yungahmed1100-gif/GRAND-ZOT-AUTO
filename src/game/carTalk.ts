@@ -16,6 +16,14 @@ export const EXCHANGES: readonly Exchange[] = [
   { during: ['influencer'], lines: [['haidozo', 'ليش وقفت سيارة الشايب؟'], ['arees', 'تايره ناقص هوا. هددته لين نفخناه.']] },
   { during: ['trophy'], lines: [['arees', 'الدرع ثقيل.'], ['haidozo', 'الذنب ثقيل.'], ['arees', 'لا، الدرع. خمسة كيلو.']] },
   { during: ['trophy'], lines: [['haidozo', 'ليش تاخذ أشياء الناس؟'], ['arees', 'لو قلت لهم إنها خربانة ما يسمعوا. لو اختفت، يلاحظوا.'], ['haidozo', '...هذا منطق.'], ['arees', 'لا تخبر حد.']] },
+  { during: ['date'], lines: [['jaddo', 'كيف شكلي؟'], ['haidozo', 'المصر مايل.'], ['jaddo', 'هذا ميلان خبرة.'], ['haidozo', '...'], ['jaddo', 'عدله لي يا ولدي. يدي ترجف.']] },
+  { during: ['date'], lines: [['jaddo', 'لو سألتني عن شغلي؟'], ['haidozo', 'أي واحد فيهم؟'], ['jaddo', 'هذي هي المشكلة.']] },
+  { during: ['keeper'], lines: [['arees', 'الخباز يطالع كتفك قبل الكورة. لا تطالع وين بتشوت.'], ['haidozo', 'كيف عرفت؟'], ['arees', 'راقبته أسبوع. كنت أبغى خبز.']] },
+  { during: ['keeper'], lines: [['haidozo', 'ليش ما تعتذر له وبس؟'], ['arees', 'اعتذرت.'], ['haidozo', 'متى؟'], ['arees', 'لصقت له القاعدة. أكثر من كذا كلام.']] },
+  { during: ['thursday'], lines: [['tannah', 'عندي في الجدول خانة فاضية من ستة أسابيع. «الفاعل».'], ['haidozo', 'وموه بتكتب؟'], ['tannah', '...بمسح الخانة.']] },
+  { during: ['thursday'], lines: [['haidozo', 'أبوك يتصل بك؟'], ['tannah', 'كل أحد. ست دقايق. خمس منهن عن الطقس.'], ['haidozo', 'والسادسة؟'], ['tannah', 'نسكت. هذي أحسن دقيقة.']] },
+  { during: ['interview'], lines: [['tannah', 'اسألني أي سؤال.'], ['haidozo', 'كيف حالك؟'], ['tannah', '...هذا ما تدربت عليه.']] },
+  { during: ['interview'], lines: [['tannah', 'المرة السادسة سألوني عن هواياتي. قلت: الجداول.'], ['haidozo', 'وموه قالوا؟'], ['tannah', 'يؤسفنا.']] },
   { during: ['groom'], lines: [['haidozo', 'موه في الهدية؟'], ['arees', 'ساعة جدارية.'], ['haidozo', 'اشتريتها؟'], ['arees', 'كانت لهم. أخذتها من العرس بالغلط. كانت واقفة، وصلحتها.']] },
   { during: ['oil'], lines: [['father', 'يمين.'], ['haidozo', 'أعرف الطريق يبه.'], ['father', 'أدري.']] },
   { during: ['oil'], lines: [['haidozo', 'الراديو يضايقك؟'], ['father', 'لا.'], ['haidozo', 'أطفيه؟'], ['father', 'خله. أمك تحب هذي.']] },
@@ -57,6 +65,8 @@ export const JOLTS: readonly Reply[] = [
   ['crash', 'layan', 'الترمس! شوف الطريق، الترمس ما له إلا أنا!'], ['fast', 'layan', 'الكرك بيوصل زبدة.'],
 ];
 
+/** Missions in which nobody starts an old argument. */
+const SOLEMN = ['oil', 'thursday'];
 const READ_BASE = 1.7, READ_LETTER = 0.055, REST = [7, 13] as const, FIRST = 4, CALM = 9;
 /** Seconds a line stays on screen. */
 export const readTime = (text: string): number => READ_BASE + text.length * READ_LETTER;
@@ -82,7 +92,7 @@ export class CarTalk {
     }
     if (!ride.aboard.length) { this.rest = FIRST; return; }
     if ((this.rest -= dt) > 0) return;
-    const fits = EXCHANGES.filter((e) => !this.heard.has(e.lines[0][1]) && (e.during ? ride.mission !== null && e.during.includes(ride.mission) : ride.mission !== 'oil') && e.lines.every(([who]) => this.present(who, ride))), own = fits.filter((e) => e.during), pool = own.length ? own : fits;
+    const fits = EXCHANGES.filter((e) => !this.heard.has(e.lines[0][1]) && (e.during ? ride.mission !== null && e.during.includes(ride.mission) : !SOLEMN.includes(ride.mission ?? '')) && e.lines.every(([who]) => this.present(who, ride))), own = fits.filter((e) => e.during), pool = own.length ? own : fits;
     this.rest = REST[0] + this.random() * (REST[1] - REST[0]); if (!pool.length) return;
     const pick = pool[Math.floor(this.random() * pool.length)]; this.heard.add(pick.lines[0][1]); this.queue = pick.lines; this.next();
   }

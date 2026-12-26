@@ -146,9 +146,14 @@ export class Jobs {
   /** A point on the goal line; -1 and 1 are the posts. */
   private onLine(aim: number, out = 0.5): [number, number] { const { x, z, shoot } = this.goal, u = (aim * GOAL_WIDTH) / 2; return [x + Math.cos(shoot) * u - Math.sin(shoot) * out, z - Math.sin(shoot) * u - Math.cos(shoot) * out]; }
   startShootout(): void {
-    const { g, goal } = this; if (g.runner.mission || this.busy) { g.hud.toast('مشغول', 'خلّص اللي في يدك أول'); return; }
-    this.shootout = new Shootout(); this.keeper.busy = true; const [x, z] = this.onLine(-0.42, SPOT + 1.3); g.player.teleport(x, z, goal.shoot); g.chase.snap(x, z, goal.shoot);
-    g.hud.toast('ضربات جزاء', `سجّل ${arabicNumber(TO_WIN)} من ${arabicNumber(KICKS)}. الحارس خباز، إيده طويلة.`);
+    if (this.g.runner.mission || this.busy) { this.g.hud.toast('مشغول', 'خلّص اللي في يدك أول'); return; } this.kickOff();
+  }
+  /** Where friends stand to watch: behind the ball, a little to the side. */
+  sideline(i: number): { x: number; z: number; heading: number } { const [x, z] = this.onLine(0.75 + i * 0.35, SPOT + 1.6); return { x, z, heading: this.goal.shoot }; }
+  /** The first of five kicks, for fun or for a mission. */
+  kickOff(): void {
+    const { g, goal } = this; this.shootout = new Shootout(); this.keeper.busy = true; const [x, z] = this.onLine(-0.42, SPOT + 1.3); g.player.teleport(x, z, goal.shoot); g.chase.snap(x, z, goal.shoot);
+    g.hud.toast('ضربات جزاء', `سجّل ${arabicNumber(TO_WIN)} من ${arabicNumber(KICKS)}. الحارس خباز، يده طويلة.`);
   }
   private play(dt: number) {
     const s = this.shootout, { g } = this; if (!s) return;
@@ -161,11 +166,11 @@ export class Jobs {
     if (s.over) this.finishShootout(s);
   }
   private finishShootout(s: Shootout) {
-    const { g } = this, won = s.goals >= TO_WIN; this.endShootout();
+    const { g } = this, won = s.goals >= TO_WIN; this.endShootout(); if (g.runner.step?.type === 'penalties') { if (won) g.update((st) => addStat(st, 'shootouts')); g.happened({ type: 'penalties', won }); return; }
     if (won) g.update((st) => addStat(applyReward(st, { money: 2, rep: 2 }), 'shootouts'));
     g.hud.toast(won ? 'كسبت التحدي · +٢ ر.ع' : 'الحارس كسب', won ? 'الحارس يقول الشمس. الشمس وراه.' : 'ويوزع خبز على الجمهور', won ? 'win' : 'bad');
   }
-  private endShootout() { if (!this.shootout) return; this.shootout = null; this.mark.visible = false; this.keeper.busy = false; this.keeper.walking = 0; [this.keeper.x, this.keeper.z] = this.onLine(0); this.g.kickabout.held = null; }
+  endShootout() { if (!this.shootout) return; this.shootout = null; this.mark.visible = false; this.keeper.busy = false; this.keeper.walking = 0; [this.keeper.x, this.keeper.z] = this.onLine(0); this.g.kickabout.held = null; }
 
   // ---- photo contest and jumps ----
   photo(): void {

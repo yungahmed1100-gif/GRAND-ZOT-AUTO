@@ -107,7 +107,8 @@ export class Driving {
   stand(car: Car): void { this.g.addToScene(car.model.root); this.keep(car); }
   private keep(car: Car) {
     this.left.push(car); if (this.left.length <= KEPT) return;
-    const far = this.left.filter((c) => c !== this.ride && c !== car).sort((a, b) => dist(b.state.x, b.state.z, car.state.x, car.state.z) - dist(a.state.x, a.state.z, car.state.x, car.state.z))[0];
+    // The one that a mission needs stays, however far away it is.
+    const { step } = this.g.runner, needed = step?.type === 'goto' ? step.kind : undefined, far = this.left.filter((c) => c !== this.ride && c !== car && c.kind !== needed).sort((a, b) => dist(b.state.x, b.state.z, car.state.x, car.state.z) - dist(a.state.x, a.state.z, car.state.x, car.state.z))[0]; if (!far) return;
     this.left.splice(this.left.indexOf(far), 1); far.model.root.removeFromParent();
   }
   private takeParked(p: ParkedCar) {
@@ -196,7 +197,7 @@ export class Driving {
   /** Touching vehicles share their speed by weight: a lorry hardly notices, a motorcycle does. */
   private hitCars() {
     const { g, ride } = this, traffic = g.traffic.drivers.map((d) => d.car), police = new Set(g.police.active);
-    for (const other of [...traffic, ...g.police.active, ...(g.race ? [g.race.car] : []), ...this.standing]) {
+    for (const other of [...traffic, ...g.police.active, ...(g.race ? [g.race.car] : []), ...(g.tail ? [g.tail.car] : []), ...this.standing]) {
       const near = ride.body.half + other.body.half + 1; if (other === ride || dist(other.state.x, other.state.z, ride.state.x, ride.state.z) > near) continue;
       const total = ride.body.mass + other.body.mass, reach = ride.body.width + other.body.width;
       for (const a of ride.body.bumpers) for (const b of other.body.bumpers) {

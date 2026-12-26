@@ -5,7 +5,7 @@ import type { HeightField } from '../world/heightField';
 
 const SENSITIVITY = 0.0025, RECENTRE_DELAY = 1.4;
 /** Metres behind him inside a room, and how far below the ceiling the camera stays. */
-const STEPS = 12, INDOORS = 2.7, HEADROOM = 0.18;
+const CUT = 14, STEPS = 12, INDOORS = 2.7, HEADROOM = 0.18;
 
 /** The shot over one person's shoulder at the face of another: metres back, aside and up, the height it looks at, and its lens. */
 const SHOULDER = { back: 1.0, side: 0.56, up: 1.66, look: 1.1, fov: 42 };
@@ -24,6 +24,7 @@ export class ChaseCamera {
   private jolt = 0;
   /** 1 while the conversation shot has the picture. */
   private close = 0;
+  private cut = false;
   private readonly shotAt = new THREE.Vector3();
   private readonly shotTo = new THREE.Vector3();
   private side = 1;
@@ -59,6 +60,8 @@ export class ChaseCamera {
     this.jolt *= 1 - damp(6, dt);
     if (this.jolt > 0.002) pos.add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(this.jolt));
     const look = new THREE.Vector3(this.focus.x, this.focus.y + (o.inCar ? 0.35 : 0.12), this.focus.z), talking = o.talk ? this.frame(o.talk) : false;
+    // Somebody watched from afar: cut to him and back, or the picture would fly through the houses.
+    const far = talking && this.shotAt.distanceTo(pos) > CUT; if (far || this.cut) this.close = talking ? 1 : 0; this.cut = far;
     this.close += ((talking ? 1 : 0) - this.close) * damp(7, dt); if (this.close < 0.002) this.close = 0;
     if (this.close) { pos.lerp(this.shotAt, this.close); look.lerp(this.shotTo, this.close); }
     this.camera.position.copy(pos); this.camera.lookAt(look);

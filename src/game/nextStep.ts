@@ -14,6 +14,8 @@ export interface Scene {
 export interface Now { text: string; /** He is doing something that keeps the step from finishing. */ warn?: boolean }
 
 export const STOPPED = 7;
+/** Metres behind a followed car at which it is time to brake, or to catch up. */
+const BACK_OFF = 24, CATCH_UP = 95;
 const NEAR = 60, FAR_ON_FOOT = 150, AT_CAR = 4, SHORT_WALK = 40, IN_FRAME = 55, PARK = 25;
 
 /** How to get into the car this step needs. */
@@ -48,6 +50,8 @@ export function nextStep(step: Step, s: Scene): Now | null {
     case 'goto': return reach(s, step.needsCar);
     case 'tour': return reach(s);
     case 'race': return { text: 'مرّ داخل الدائرة بسرعتك، بدون ما توقف' };
+    case 'tail': return !s.inCar ? fetchCar(s) : s.away < BACK_OFF ? { text: 'قريب واجد! خفف قبل ما يحس بك', warn: true } : s.away > CATCH_UP ? { text: 'بيضيع منك! قرّب شوي', warn: true } : { text: 'خلك وراه من بعيد. لا تدخل الدائرة ولا تضيّعه' };
+    case 'penalties': return { text: `اضغط ${s.key('E')} يوم توصل العلامة الوردية طرف المرمى، قبل القايم` };
     case 'enter': return walkUp(s, 'الباب', 'وادخل');
     case 'fight': return s.fighting ? { text: fightKeys(s.key) } : walkUp(s, 'صاحب الهوشة', 'وابدأ');
     case 'earn': return walkUp(s, 'راعي الكرك', 'واختر «اشتغل: توصيل طلب»');

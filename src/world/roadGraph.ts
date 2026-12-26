@@ -60,6 +60,8 @@ export class RoadGraph {
     return best;
   }
 
+  /** One line of road points through every place in turn. */
+  through(places: readonly Vec2[]): Vec2[] { return places.flatMap((p, i) => (i ? this.route(places[i - 1], p) : [])); }
   /** A* route between two positions, as a polyline. */
   route(from: Vec2, to: Vec2): Vec2[] {
     const start = this.snap(...from), goal = this.snap(...to);

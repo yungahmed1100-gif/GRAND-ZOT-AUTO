@@ -15,9 +15,9 @@ function play(m: Mission, plot: readonly string[], pick = 0): { seen: Step[]; pl
 const said = (steps: readonly Step[]) => steps.flatMap((s) => (s.type === 'say' ? s.lines : [])).map(([who, text]) => `${who}: ${text}`);
 
 describe('the lie', () => {
-  test('there are six new missions, and the story is 22 long', () => {
-    expect(MISSIONS).toHaveLength(22);
-    for (const id of ['honours', 'trophy', 'oil', 'inspection', 'dinner', 'last-bus']) expect(at(id), id).toBeGreaterThan(0);
+  test('every friend has a mission of his own, and the story is 29 long', () => {
+    expect(MISSIONS).toHaveLength(29);
+    for (const id of ['honours', 'trophy', 'oil', 'inspection', 'dinner', 'last-bus', 'water', 'date', 'keeper', 'awake', 'thursday', 'interview', 'gamer']) expect(at(id), id).toBeGreaterThan(0);
     expect(at('oil')).toBeLessThan(at('dinner')); expect(at('dinner')).toBeLessThan(at('last-bus')); expect(at('last-bus')).toBeLessThan(at('final'));
   });
   test('lines for a decision come only after it can be made', () => {
@@ -40,12 +40,13 @@ describe('the lie', () => {
     for (const id of ['honours', 'trophy', 'oil', 'inspection', 'dinner']) expect(tells(id), id).toBeGreaterThan(0);
     for (const id of ['last-bus', 'final', 'graduation']) expect(tells(id), id).toBe(0);
   });
+  test('his father has been there before anybody follows the white car', () => { expect(at('oil')).toBeLessThan(at('thursday')); expect(at('date')).toBeLessThan(at('awake')); expect(at('trophy')).toBeLessThan(at('keeper')); });
   test('everybody who speaks has a name', () => { for (const [who] of MISSIONS.flatMap((m) => m.steps).flatMap((s) => (s.type === 'say' ? s.lines : []))) expect(NAMES[who]).toBeTruthy(); });
 });
 
 describe('saves from an older story', () => {
-  const OLD = { 1: 10, 2: 14, 3: 16 } as const;
-  test.each([1, 2, 3] as const)('version %i: every point continues in order, with its decisions made', (story) => {
+  const OLD = { 1: 10, 2: 14, 3: 16, 4: 22 } as const;
+  test.each([1, 2, 3, 4] as const)('version %i: every point continues in order, with its decisions made', (story) => {
     let before = -1;
     for (let i = 0; i <= OLD[story]; i++) { const now = resumeAt(i, story === 1 ? undefined : story); expect(now).toBeGreaterThan(before); before = now; expect(settlePlot(now, [])).toHaveLength(Number(now > at('oil')) + Number(now > at('dinner'))); }
     expect(before).toBe(MISSIONS.length);
@@ -66,7 +67,7 @@ test('whoever steps out of the car for a talk is there: a passenger, a guest who
     if (s.type !== 'goto' || !s.outside) return; expect(m.steps.slice(i + 1).some((n) => n.type === 'say')).toBe(true);
     for (const who of s.outside) expect(who === 'prof' || m.passengers?.includes(who) || s.meet?.includes(who), `${m.id}: ${who}`).toBe(true);
     // Everybody who speaks before the next drive can be seen.
-    const talk = m.steps.slice(i + 1), end = talk.findIndex((n) => n.type === 'goto'), heard = (end < 0 ? talk : talk.slice(0, end)).flatMap((n) => (n.type === 'say' ? n.lines.map(([who]) => who) : []));
+    const talk = m.steps.slice(i + 1), end = talk.findIndex((n) => !['say', 'choose', 'quiz', 'penalties'].includes(n.type)), heard = (end < 0 ? talk : talk.slice(0, end)).flatMap((n) => (n.type === 'say' ? n.lines.map(([who]) => who) : []));
     for (const who of heard) if (who !== 'haidozo') expect(s.outside, `${m.id}: ${who}`).toContain(who);
   });
 });

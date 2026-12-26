@@ -82,6 +82,10 @@ node tools/assets/pack-models.mjs            # after any of them: compress the m
 
 **Speed cameras.** `radarSpots` (`src/world/landmarks/radars.ts`) spaces them along the main road and `SpeedCameras` (`src/game/speedCameras.ts`) flashes above 90 km/h. They cost three rials at most, nothing during missions and jobs or in a borrowed car, and never call the police. A camera that has been knocked over stops working.
 
+**Following a car.** `Chauffeur` (`src/game/chauffeur.ts`) drives a car along a line of road points; `Race` and `Tail` both use it. `Tail` (`src/game/tail.ts`) judges the distance with the pure `follow`: too close for some seconds and the driver notices, too far and he is lost. He dawdles when Haidozo falls behind, and the line on the map shows the way he took. At the end `Game.stakeout` films whoever got out while Haidozo stays in the car.
+
+**Traffic jams.** Drivers whose ways cross wait for each other. `Traffic.inRing` finds rings of drivers who all wait for the next, and lets one go; without it a junction stays blocked for ever (`tests/traffic.test.ts`, more seeds with `SEEDS=1,2,3`).
+
 **Personal stories.** `src/game/tales/` holds nine stories as data: parts (`Chapter` is a `Mission`), choices and endings. `Stories` (`src/game/stories.ts`) plays them through `MissionRunner`, brings the people a step needs (`meet`), and never raises `state.mission`. A step with `when` is played only after that choice. Every ready story can begin face to face (`ready`), but only two call by phone (`calling`). Endings follow the choice, kept in `state.tales`.
 
 **Conversations on camera.** While a dialog is open on foot, `Game.conversation` picks who is filmed and `ChaseCamera` shows them over the other one's shoulder; where walls leave no room the normal view stays. At night `home.lend` moves the lamp over the hostel door to the talk, so no light is ever added.
@@ -116,11 +120,11 @@ node tools/assets/pack-models.mjs            # after any of them: compress the m
 
 **The lie.** Haidozo told his mother that he is first in his class. The main story remembers his decisions in `state.plot` (`oil`: `father` or `car`; `dinner`: `table` or `hide`), steps with `when` follow them, and `graduationOf` picks one of three endings. `settlePlot` fills in decisions that an old save has already passed. The gesture `scratch` (he scratches his head) comes before every lie and never with the truth; `tests/story.test.ts` checks this.
 
-**Parents.** `GUESTS` in `cast.ts` are people who are not in town until a step brings them (`meet`). A `goto` with `outside` makes everybody leave the car for the talk that follows (`Stories.alight`), because inside the car no faces can be seen.
+**Parents.** `GUESTS` in `cast.ts` are people who are not in town until a step brings them (`meet`). A `goto` with `outside` makes everybody leave the car for the talk that follows (`Stories.alight`), because inside the car no faces can be seen. After a `film` step with `meet`, and after penalties, the people step in front of him (`Stories.surround`). ولد الجيران is only a voice in a headset and has no body.
 
 **Unasked words.** `Chatter` (`src/game/chatter.ts`) connects two pure modules to the game. `reactions.ts` picks what friends and strangers say from what just happened (`Facts`); lines with `when` come first, and nobody repeats himself before he runs out. `carTalk.ts` lets passengers talk while driving: `EXCHANGES` belong to missions or to a pair with an old argument, `JOLTS` answer a crash, speed, a drift or an escape. It is silent in chases, talks and the last 20 seconds of a limit. `HudFrame.caption` shows it under the task panel.
 
-**Missions** are data in `src/game/missions/` (one file per act), executed by `MissionRunner`, which knows nothing about rendering or UI. `say` and `quiz` steps wait for the UI to call `advance()`. The order of `MISSIONS` is the story order and the save stores an index into it, so inserting missions needs a new `STORY` number and a list of the old order for `resumeAt`. `fight`, `film`, `race`, `throw` and `topple` steps finish through `Game.happened`. After changing missions, the map, car or police, run `npm run playthrough`.
+**Missions** are data in `src/game/missions/` (one file per act), executed by `MissionRunner`, which knows nothing about rendering or UI. `say` and `quiz` steps wait for the UI to call `advance()`. The order of `MISSIONS` is the story order and the save stores an index into it, so inserting missions needs a new `STORY` number and a list of the old order for `resumeAt`. `fight`, `film`, `race`, `throw`, `topple`, `tail` and `penalties` steps finish through `Game.happened`. An `earn` step with `work` counts only what he is paid from then on, not what he already has. After changing missions, the map, car or police, run `npm run playthrough`.
 
 ## Performance rules that are easy to break
 

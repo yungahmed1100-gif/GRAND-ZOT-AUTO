@@ -28,7 +28,7 @@ export class Chatter {
 
   private ride(): Ride {
     const { g } = this, { mission, step, timeLeft } = g.runner, aboard = g.inCar && !g.driving.borrowed && !g.awaitingPickup ? mission?.passengers ?? [] : [];
-    return { aboard, mission: mission?.id ?? null, hush: !g.inCar || g.quiet || g.police.stars > 0 || step?.type === 'chase' || step?.type === 'race' || step?.type === 'drift' || (timeLeft !== null && timeLeft < LAST_SECONDS) || step?.type === 'goto' && step.careful === 'نومة طناح' };
+    return { aboard, mission: mission?.id ?? null, hush: !g.inCar || g.quiet || g.police.stars > 0 || step?.type === 'chase' || step?.type === 'tail' || step?.type === 'race' || step?.type === 'drift' || (timeLeft !== null && timeLeft < LAST_SECONDS) || step?.type === 'goto' && step.careful === 'نومة طناح' };
   }
   jolt(what: Jolt): void { this.car.jolt(what, this.ride()); }
   /** A crash: a passenger has an opinion, or else somebody on the pavement. */
