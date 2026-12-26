@@ -1,0 +1,6 @@
+{
+  "name": "جراند زوط أوتو", "short_name": "جراند زوط", "lang": "ar", "dir": "rtl",
+  "start_url": "/", "scope": "/", "display": "fullscreen", "display_override": ["fullscreen", "standalone"], "orientation": "landscape",
+  "background_color": "#1d0f1a", "theme_color": "#1d0f1a",
+  "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }, { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

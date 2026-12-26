@@ -51,8 +51,3 @@ export class TouchPad {
   }
   private letGo() { this.origin = null; this.base.hidden = true; this.input.stick({ steer: 0, drive: 0, full: false }); }
 }
-
-/** Fills the screen on a phone where the browser allows it, and turns it sideways. iPhones allow neither, which is fine. */
-export async function fillScreen(): Promise<void> {
-  try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await (screen.orientation as ScreenOrientation & { lock?(way: string): Promise<void> }).lock?.('landscape'); } catch { /* the game works in a window too */ }
-}

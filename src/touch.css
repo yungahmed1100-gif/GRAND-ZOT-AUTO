@@ -27,14 +27,14 @@ html, body { overscroll-behavior: none; } #view { touch-action: none; }
 .by-touch .toast { padding: 7px 12px; } .by-touch .toast strong { font-size: 1rem; } .by-touch .toast span { font-size: 0.78rem; }
 .by-touch .speedo { right: auto; left: 50%; bottom: calc(10px + var(--safe-b)); transform: translateX(-50%); } .by-touch .speedo b { font-size: 2.5rem; }
 .by-touch .lower { left: 25%; right: 34%; bottom: calc(58px + var(--safe-b)); gap: 6px; } .by-touch .prompt { padding: 4px 12px; font-size: 0.86rem; } .by-touch .timer, .by-touch .drift { font-size: 1.6rem; } .by-touch .meter { width: 190px; font-size: 0.85rem; }
-.by-touch .coach { right: auto; left: 12px; top: 116px; bottom: auto; width: min(270px, 32vw); padding: 8px 13px; font-size: 0.84rem; } .by-touch .fight { top: 66px; gap: 12px; } .by-touch .fighter { font-size: 1.05rem; } .by-touch .finder { place-items: start center; } .by-touch .finder p { margin-top: 14px; font-size: 0.9rem; }
+.by-touch .coach { right: auto; left: 68px; top: 116px; bottom: auto; width: min(270px, 32vw); padding: 8px 13px; font-size: 0.84rem; } .by-touch .fight { top: 66px; gap: 12px; } .by-touch .fighter { font-size: 1.05rem; } .by-touch .finder { place-items: start center; } .by-touch .finder p { margin-top: 14px; font-size: 0.9rem; }
 .by-touch .dialog-layer { padding: 0 calc(12px + var(--safe-r)) calc(10px + var(--safe-b)) calc(12px + var(--safe-l)); }
 @media (max-height: 520px) {
-  .talk, .menu-card { padding: 12px 20px; max-height: 94vh; overflow: auto; } .talk h3, .menu-card h3 { font-size: 1.25rem; } .talk p { font-size: 1.05rem; line-height: 1.6; } .menu-card > p { margin-bottom: 7px; } .choice { padding: 9px 13px; min-height: 44px; } .next { min-height: 44px; min-width: 88px; }
+  .talk, .menu-card { padding: 12px 20px; max-height: 94dvh; overflow: auto; } .talk h3, .menu-card h3 { font-size: 1.25rem; } .talk p { font-size: 1.05rem; line-height: 1.6; } .menu-card > p { margin-bottom: 7px; } .choice { padding: 9px 13px; min-height: 44px; } .next { min-height: 44px; min-width: 88px; }
   .title-screen { padding: 14px calc(26px + var(--safe-r)) 10px calc(26px + var(--safe-l)); overflow: auto; pointer-events: auto; } .title-screen h1 { font-size: 2.7rem; margin: 4px 0 12px; } .tagline { font-size: 1rem; margin-bottom: 12px; } .kicker { font-size: 0.9rem; } .title-block .progress { margin: -4px 0 10px; font-size: 0.92rem; } .primary { padding: 10px 26px; font-size: 1.2rem !important; } .secondary { padding: 10px 18px; }
   .title-settings { padding: 12px 20px; gap: 8px; } .title-settings h2 { font-size: 1.6rem; } .setting { min-height: 56px; padding: 6px 0; } .setting small { font-size: 0.8rem; }
   .pause { padding: 10px calc(16px + var(--safe-r)) 10px calc(16px + var(--safe-l)); gap: 8px; } .pause h2 { display: none; } .pause nav button { padding: 9px 11px; min-height: 44px; } .pause .primary, .pause .secondary { padding: 8px 14px; font-size: 0.95rem !important; }
-  .phone { left: calc(50% - 190px); bottom: 6px; width: 380px; height: calc(100vh - 12px); border-width: 5px; border-radius: 28px; padding: 8px; } .phone::after { border-radius: 22px; } .phone-page.home { grid-template-columns: repeat(3, 1fr); gap: 8px; } .app { min-height: 92px; padding: 11px; font-size: 1.1rem !important; } .app svg { width: 28px; }
+  .phone { left: calc(50% - 190px); bottom: 6px; width: 380px; height: calc(100dvh - 12px); border-width: 5px; border-radius: 28px; padding: 8px; } .phone::after { border-radius: 22px; } .phone-page.home { grid-template-columns: repeat(3, 1fr); gap: 8px; } .app { min-height: 92px; padding: 11px; font-size: 1.1rem !important; } .app svg { width: 28px; }
   .splash h2 { font-size: 2.6rem; } .splash p { font-size: 1rem; } .loading { gap: 7px; } .loading h1 { font-size: 2.3rem; } .loading-text { font-size: 1.05rem; } .loading-tip { margin-top: 10px; font-size: 0.9rem; }
 }
 /* A phone held upright. */
@@ -42,3 +42,14 @@ html, body { overscroll-behavior: none; } #view { touch-action: none; }
 .turn-me i { width: 54px; height: 96px; border: 5px solid var(--cream); border-radius: 12px; animation: turn-me 2.4s var(--ease) infinite; } @keyframes turn-me { 0%, 20% { transform: none; } 60%, 100% { transform: rotate(-90deg); } }
 @media (orientation: portrait) { .by-touch .turn-me { display: grid; } }
 .by-touch .caption { padding: 5px 11px 6px; } .by-touch .caption strong { font-size: 0.7rem; } .by-touch .caption p { font-size: 0.84rem; line-height: 1.45; }
+
+/* Instructions fold to one line once they have been read. */
+/* Only the title line takes a tap: the rest may reach over the buttons. */
+.by-touch .task header, .by-touch .task.folded { pointer-events: auto; } .by-touch .task.folded { justify-self: start; max-width: 100%; min-height: 44px; padding: 9px 14px; opacity: 0.85; } .by-touch .task.folded .goal, .by-touch .task.folded .next-step, .by-touch .task.folded .count { display: none; } .by-touch .task.folded header::after { content: '▾'; }
+/* The whole screen. */
+.fill { display: none; } .by-touch .fill:not([hidden]) { display: block; }
+#ui .fill-button { position: absolute; left: calc(12px + var(--safe-l)); top: 116px; width: 46px; height: 46px; border: 2px solid rgb(255 242 220 / 0.55); border-radius: 4px 14px 4px 14px; background: rgb(29 15 26 / 0.58) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff2dc' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'/%3E%3C/svg%3E") center / 24px no-repeat; }
+#ui .fill-button.full { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff2dc' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5'/%3E%3C/svg%3E"); } #ui .fill-button:active { background-color: var(--rose); }
+.fill-help { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(400px, 60vw); padding: 14px 20px 16px; background: var(--cream); color: var(--night); border-radius: 6px 24px 6px 24px; border-top: 4px solid var(--rose); pointer-events: auto; animation: rise 0.3s var(--ease); } .fill-help strong { font: 400 1.3rem/1.3 var(--display); } .fill-help p { margin-top: 4px; font-weight: 600; line-height: 1.7; }
+#ui .fill-close { position: absolute; left: 4px; top: 2px; width: 44px; height: 44px; background: none; font-size: 1.6rem; }
+.settings-page { display: grid; gap: 12px; } .settings-page > .secondary { justify-self: start; }

@@ -20,6 +20,9 @@ const PERSON = 2.5, CALL_REACH = 80, SAME = 1.5, MEET_REACH = 18, RACE_REACH = 1
 const EDGE = 74, TOP = 96, FLOOR = 250, PANEL = 460, UNDER_PANEL = 262, SIDE_HEIGHT = 0.46;
 
 /** Works out where he has to go next and what he has to press, detours included. */
+/** The left corner of a phone, in pixels: how far it reaches, and the height just below it. */
+const UNDER_BUTTON = { width: 130, y: 232 }, UNDER_NUMBERS = { width: 370, y: 186 };
+
 export class Guidance {
   readonly beacons: Beacons;
   private readonly nudge = new Nudge();
@@ -96,11 +99,16 @@ export class Guidance {
     const metres = aim ? this.away(aim) : null, distance = metres === null || metres < aim.r ? '' : distanceText(metres), now = words.now?.text ?? '';
     return { task: { title: words.title, count: words.count, goal: words.goal, now, warn: words.now?.warn ?? false, distance, nudge: this.nudge.update(dt, words.goal + now, this.busy ? metres : null) }, marker: aim ? this.mark(aim, distance) : null };
   }
+  /** The highest a marker may stand at this place: on a phone the map, the numbers and the full-screen button fill the left corner. */
+  private ceiling(x: number): number {
+    const top = x > innerWidth - PANEL ? UNDER_PANEL : TOP; if (!this.g.input.usingTouch) return top;
+    return Math.max(top, x < UNDER_BUTTON.width ? UNDER_BUTTON.y : x < UNDER_NUMBERS.width ? UNDER_NUMBERS.y : 0);
+  }
   /** Where the place is on the screen; out of view it waits at the side he should turn to. */
   private mark(aim: Aim, distance: string): Marker {
     const { camera } = this.g.chase, p = this.point.set(aim.x, this.g.world.field.at(aim.x, aim.z) + (aim.r > PERSON ? 4.5 : 2.5), aim.z); camera.updateMatrixWorld(); p.applyMatrix4(camera.matrixWorldInverse);
     const right = p.x > 0, behind = p.z > -0.5; p.applyMatrix4(camera.projectionMatrix); const x = ((p.x + 1) / 2) * innerWidth, y = ((1 - p.y) / 2) * innerHeight, common = { name: aim.name, distance };
-    if (behind || x < EDGE || x > innerWidth - EDGE) return { ...common, side: (behind ? right : x > innerWidth / 2) ? 'right' : 'left', x: (behind ? right : x > innerWidth / 2) ? innerWidth - EDGE : EDGE, y: innerHeight * SIDE_HEIGHT };
-    return { ...common, side: null, x, y: Math.min(innerHeight - FLOOR, Math.max(x > innerWidth - PANEL ? UNDER_PANEL : TOP, y)) };
+    if (behind || x < EDGE || x > innerWidth - EDGE) return { ...common, side: (behind ? right : x > innerWidth / 2) ? 'right' : 'left', x: (behind ? right : x > innerWidth / 2) ? innerWidth - EDGE : EDGE, y: Math.max(innerHeight * SIDE_HEIGHT, this.ceiling((behind ? right : x > innerWidth / 2) ? innerWidth - EDGE : EDGE)) };
+    return { ...common, side: null, x, y: Math.max(this.ceiling(x), Math.min(innerHeight - FLOOR, y)) };
   }
 }

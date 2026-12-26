@@ -12,8 +12,9 @@ import { RenderScale } from './renderScale';
 import { Traffic } from '../entities/traffic';
 import { Dialog } from '../ui/dialog';
 import { arabicNumber } from '../ui/dom';
-import { DEFAULTS, FEATURES, lookSpeed, loudness, type Features, type Settings } from '../core/settings';
-import { Coach } from './coach';
+import { DEFAULTS, FEATURES, featuresOf, lookSpeed, loudness, type Features, type Settings } from '../core/settings';
+import { Coach, type Hint } from './coach';
+import { fullScreenButton } from '../ui/fullScreen';
 import { Hud, type HudFrame } from '../ui/hud';
 import type { Room } from '../world/rooms/room';
 import { PauseMenu, type SettingsAccess } from '../ui/menu';
@@ -193,8 +194,8 @@ export class Game {
     this.mapView = new MapView(map); this.hud = new Hud(this.mapView.radar); this.hud.root.hidden = true;
     this.touchPad = new TouchPad(this.input); this.mapView.radar.addEventListener('click', () => { if (this.input.usingTouch) { this.input.press('KeyM'); this.input.release('KeyM'); } });
     this.dialog = new Dialog(() => this.audio.blip());
-    this.menu = new PauseMenu(this.mapView.full, { read: () => this.settings.read(), change: (s) => this.settings.change(s) }, () => this.menu.hide(), () => { this.menu.hide(); this.giveUp(); });
-    document.getElementById('ui')!.append(this.touchPad.root, this.hud.root, this.dialog.root, this.menu.root); this.phone.mount(document.getElementById('ui')!); this.cameras = new SpeedCameras(this, document.getElementById('ui')!);
+    this.menu = new PauseMenu(this.mapView.full, { read: () => this.settings.read(), change: (s) => this.settings.change(s) }, () => this.menu.hide(), () => { this.menu.hide(); this.giveUp(); }, () => { this.state = newGame(); save(this.state); location.reload(); });
+    document.getElementById('ui')!.append(this.touchPad.root, this.hud.root, fullScreenButton(), this.dialog.root, this.menu.root); this.phone.mount(document.getElementById('ui')!); this.cameras = new SpeedCameras(this, document.getElementById('ui')!);
     this.police.onStepOut = (inCar) => { this.audio.door(); const lines = STOP_LINES[inCar ? 'car' : 'foot']; this.hud.toast('الشرطي', lines[Math.floor(Math.random() * lines.length)], 'bad'); };
     this.runner = new MissionRunner({ onStep: (s) => void this.onStep(s), onComplete: (m) => this.onComplete(m), onFail: (m, r) => void this.onFail(m, FAIL_TEXT[r]), onVisit: (p) => this.update((s) => addUnique(s, 'visited', p)) });
     this.activities = new Activities(this); this.jobs = new Jobs(this); this.hands = new Hands(this); this.outing = new Outing(this); this.stories = new Stories(this); this.chatter = new Chatter(this); this.sergeant = new JunctionDuty(this); this.surprises = new Surprises(this); this.hostel = createHostel(this.world.home); this.scene.add(this.hostel.group); this.indoors = new Indoors(this, document.getElementById('ui')!);
@@ -214,7 +215,7 @@ export class Game {
 
   /** Puts the player's settings to work. */
   configure(s: Settings): void {
-    const f = FEATURES[s.quality], { reach, fineShadows, feet, springs, hair } = f;
+    const f = featuresOf(s.quality), { reach, fineShadows, feet, springs, hair } = f;
     this.audio.setLevels(loudness(s.sound), loudness(s.radio)); this.chase.look = lookSpeed(s.look);
     Object.assign(VIEW, { reach, fineShadows, feet, springs, hair }); this.sky.setShadows(f.shadowMap, f.shadowSpan);
     this.blurs = f.blur && s.blur; this.effects.setLimit(f.motes); this.mirrors.reach = f.mirrors;
@@ -223,10 +224,11 @@ export class Game {
   }
   /** The first-time hint for this moment, if there is one. */
   private hint(dt: number, spots: number, nearCar: boolean): string | null {
-    const s = this.settings.read(); if (!s.hints) return null;
+    const s = this.settings.read(); if (!s.hints || this.hud.announcing) return null;
     if (!this.inCar) this.onFoot += this.player.speed * dt;
     const moment = { inCar: this.inCar, nearCar, walked: this.onFoot, driven: this.state.stats.driven, radio: Boolean(this.audio.radio?.current), talkable: spots > 0, liftable: Boolean(this.hands.prompt()), mission: this.state.mission, busy: Boolean(this.runner.mission) || this.jobs.busy, stars: this.police.stars, atDoor: !this.inCar && !this.indoors.room && this.indoors.doors().some((d) => dist(d.x, d.z, this.player.x, this.player.z) < d.r + 1), stories: calling(this.state).length > 0 };
-    return this.coach.update(dt, moment, s.seen, (id) => this.settings.change({ ...this.settings.read(), seen: [...this.settings.read().seen, id] }))?.text((k) => this.input.name(k), this.input.device) ?? null;
+    const wording = (h: Hint) => h.text((k) => this.input.name(k), this.input.device), hint = this.coach.update(dt, moment, s.seen, (id) => this.settings.change({ ...this.settings.read(), seen: [...this.settings.read().seen, id] }), wording);
+    return hint && wording(hint);
   }
 
   begin(state: GameState) {
@@ -236,7 +238,10 @@ export class Game {
     this.audio.start();
     if (state.mission === 0) void this.startMission();
   }
-  run() { void this.loadPhysics(); this.renderer.setAnimationLoop((t) => { const gap = (t - this.last) / 1000 || 0; if (!this.renderScale.due(gap)) return; const dt = Math.min(MAX_FRAME, gap); this.last = t; if (this.renderScale.sample(gap)) this.resize(); this.frame(dt); }); }
+  run() { void this.loadPhysics(); this.renderer.setAnimationLoop((t) => { const gap = (t - this.last) / 1000 || 0; if (!this.renderScale.due(gap)) return; const dt = Math.min(MAX_FRAME, gap); this.last = t; if (this.renderScale.sample(gap)) this.resize(); if (this.renderScale.struggling) this.lighten(); this.frame(dt); }); }
+
+  /** Even 30 frames a second are too many for this device: draws a lighter picture, unless he chose this one himself. */
+  private lighten(): void { const s = this.settings.read(); if (this.input.usingTouch && !s.picked && s.quality !== 'low') this.settings.change({ ...s, quality: 'low', picked: true }); }
 
   /** Real physics arrives once the first screen is up; everything works without it too. */
   async loadPhysics() { this.physics = await Physics.load(this.world.field, this.world.collision); this.driving.props.physics = this.physics; this.tumbles.physics = this.physics; }
@@ -556,7 +561,7 @@ export class Game {
     this.touchPad.update(this.around(Boolean(spot), Boolean(nearCar)));
     const { task, marker } = this.guidance.update(dt, this.time, quiet), { bout } = this.brawl, { pursuit } = this.police;
     this.hud.render({
-      state: this.state, sky: SKY_NAMES[this.skyNow], stars: this.police.stars, kmh: this.inCar ? this.ride.kmh : null, task, marker, drift: this.drift.current, meter: this.meter(),
+      dt, folds: input.usingTouch, state: this.state, sky: SKY_NAMES[this.skyNow], stars: this.police.stars, kmh: this.inCar ? this.ride.kmh : null, task, marker, drift: this.drift.current, meter: this.meter(),
       caption: quiet ? null : this.chatter.caption, hint: quiet ? null : this.hint(dt, spot ? 1 : 0, Boolean(nearCar && 'car' in nearCar && nearCar.car === this.car)),
       timeLeft: this.activities.delivery?.left ?? this.jobs.left ?? this.surprises.left ?? this.runner.timeLeft, hidden: pursuit.searching ? pursuit.cooled : null,
       fight: bout ? { name: bout.name, you: bout.fight.playerHealth, foe: bout.fight.foeHealth } : null,

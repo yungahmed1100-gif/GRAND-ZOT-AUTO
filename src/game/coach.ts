@@ -1,4 +1,5 @@
 import type { Device } from '../core/input';
+import { readingTime } from '../core/reading';
 
 /** What the hints need to know about this moment. */
 export interface Moment { inCar: boolean; nearCar: boolean; walked: number; driven: number; radio: boolean; talkable: boolean; liftable: boolean; mission: number; busy: boolean; stars: number; /** Close to a door that opens. */ atDoor: boolean; /** Somebody has a story for him. */ stories: boolean }
@@ -18,22 +19,23 @@ export const HINTS: readonly Hint[] = [
   { id: 'story', when: (m) => m.stories && !m.busy, done: (m) => m.busy, text: (key) => `واحد من الشباب عنده سالفة. ${key('P')} وبعدين الرسايل، أو روح له.` },
   { id: 'lift', when: (m) => !m.inCar && m.liftable && m.mission > 0, done: () => false, text: (key) => `تقدر تشيل الأغراض وترميها بـ ${key('G')}. لا تعلّم حد.` },
 ];
-const SHOWN = 9, REST = 1.5;
+const REST = 1.5;
 
-/** Shows one hint at a time and remembers which ones he has had. */
+/** Shows one hint at a time, for as long as it takes to read, and remembers which ones he has had. */
 export class Coach {
   private current: Hint | null = null;
   private time = 0;
+  private enough = 0;
   private rest = REST;
   /** Takes one step in time and returns the hint to show. `learned` is called once for every finished hint. */
-  update(dt: number, m: Moment, seen: readonly string[], learned: (id: string) => void): Hint | null {
+  update(dt: number, m: Moment, seen: readonly string[], learned: (id: string) => void, wording: (h: Hint) => string = (h) => h.text((k) => k, 'keys')): Hint | null {
     if (this.current) {
       this.time += dt; const h = this.current;
-      if (this.time < SHOWN && !h.done(m)) return h;
+      if (this.time < this.enough && !h.done(m)) return h;
       this.current = null; this.rest = REST; learned(h.id); return null;
     }
     if ((this.rest -= dt) > 0) return null;
-    this.current = HINTS.find((h) => !seen.includes(h.id) && h.when(m) && !h.done(m)) ?? null; this.time = 0;
+    this.current = HINTS.find((h) => !seen.includes(h.id) && h.when(m) && !h.done(m)) ?? null; this.time = 0; if (this.current) this.enough = readingTime(wording(this.current));
     return this.current;
   }
 }

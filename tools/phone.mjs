@@ -5,14 +5,36 @@ import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
 /** The most one frame may draw on the lightest setting. */
-const MAX_CALLS = 500, MAX_TRIANGLES = 1.8e6;
+const MAX_CALLS = 500, MAX_TRIANGLES = 1.8e6, IPHONE_CALLS = 700, IPHONE_TRIANGLES = 2.6e6;
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
 /** [x, z, heading, hour] in the busiest places. */
 const VIEWS = { house: [-60, -31, 1.1, 17.2], karak: [-1000, -1132, -1.6, 17.6], falaj: [-905, -1190, 1.2, 9], fuel: [-745, -540, 0.7, 13], night: [-900, -1160, -1.55, 20.5], shops: [-440, -1192, -1.35, 16.5], town: [-1700, 306, 1.5, 9] };
 mkdirSync('shots', { recursive: true });
 const server = await createServer({ server: { port: 5198, hmr: false }, logLevel: 'error' }); await server.listen();
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 const errors = [], expect = (what, ok) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) errors.push(what); };
-try {
+/** What one frame draws in the busiest places. */
+async function measure(page, label, calls, triangles, shot) {
+  for (const [name, view] of Object.entries(VIEWS)) {
+    await page.evaluate(([x, z, h, hour]) => { const g = window.game; g.runner.abort(); g.police.clear(); g.indoors.reset(); g.inCar = true; g.player.body.root.visible = false; g.car.state = { x, z, heading: h, vx: 0, vz: 0, steer: 0 }; g.chase.snap(x, z, h); g.state = { ...g.state, hour }; }, view);
+    await page.waitForTimeout(700); await shot(label + name);
+    const cost = await page.evaluate(() => { const g = window.game, r = g.renderer; r.info.autoReset = false; r.info.reset(); g.frame(0.016); const c = { ...r.info.render }; r.info.autoReset = true; return c; });
+    expect(`${(label + name).padEnd(13)} ${cost.calls} calls ${(cost.triangles / 1e6).toFixed(2)}M triangles`, cost.calls <= calls && cost.triangles <= triangles);
+  }
+}
+/** An iPhone: a better picture, and a full-screen button that explains itself, because Safari gives no page the whole screen. */
+async function iphone() {
+  const context = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: IPHONE }), page = await context.newPage(), models = [], shot = (name) => page.screenshot({ path: `shots/phone-${name}.jpg`, type: 'jpeg', quality: 80 });
+  page.setDefaultTimeout(8000); page.on('console', (m) => m.type() === 'error' && errors.push(m.text())); page.on('pageerror', (e) => errors.push(e.message)); page.on('request', (r) => r.url().endsWith('.glb') && models.push(r.url().split('/').pop()));
+  await page.addInitScript(() => { delete Element.prototype.requestFullscreen; });
+  await page.goto(server.resolvedUrls.local[0]); await page.waitForSelector('.talk', { timeout: 60000 }); expect('an iPhone loads the better people', models.includes('people-m-mid.glb'));
+  await page.evaluate(() => { window.game.dialog.unmount(); window.game.runner.abort(); }); await page.waitForTimeout(500);
+  const size = await page.evaluate(() => { const g = window.game; return { quality: g.settings.read().quality, picked: g.settings.read().picked, ratio: g.renderer.getPixelRatio() }; }); expect(`its picture is ${size.quality} at ${size.ratio} pixels`, size.quality === 'medium' && size.ratio === 2);
+  await page.tap('.fill-button'); await page.waitForTimeout(300); expect('the full-screen button shows how', await page.locator('.fill-help').isVisible()); await shot('iphone-fill'); await page.waitForTimeout(17000); expect('the steps close by themselves', !await page.locator('.fill-help').isVisible());
+  await measure(page, 'iphone-', IPHONE_CALLS, IPHONE_TRIANGLES, shot); await context.close();
+}
+/** Any other phone: the light picture, and every button. */
+async function phone() {
   const context = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }), page = await context.newPage(), models = [];
   page.setDefaultTimeout(8000);
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text())); page.on('pageerror', (e) => errors.push(e.message)); page.on('request', (r) => r.url().endsWith('.glb') && models.push(r.url().split('/').pop()));
@@ -22,9 +44,9 @@ try {
   const middle = async (code) => { const b = await page.locator(`.key-${code}`).boundingBox(); if (!b) throw new Error(`No button for ${code}`); return [b.x + b.width / 2, b.y + b.height / 2]; };
   const tap = async (code) => { await touch('touchStart', [await middle(code)]); await wait(70); await touch('touchEnd'); await wait(350); };
 
-  await page.goto(server.resolvedUrls.local[0]); await page.waitForSelector('.title-screen', { timeout: 60000 });
+  await page.goto(server.resolvedUrls.local[0]); await page.waitForSelector('.talk', { timeout: 60000 }); expect('a phone goes straight into the game', !await page.locator('.title-screen').count());
   expect('a phone loads the small people', models.includes('people-m-small.glb') && !models.includes('people-m.glb'));
-  await page.tap('.title-screen .primary'); await page.waitForSelector('.talk'); await wait(600);
+  await wait(600);
   for (let i = 0; i < 30 && await page.evaluate(() => window.game.dialog.open); i++) { await page.locator('.talk .next, .choice').first().tap().catch(() => undefined); await wait(120); }
   await wait(300); const start = await now();
   await touch('touchStart', [[150, 260]]); await touch('touchMove', [[150, 200]]); await wait(900); await touch('touchEnd'); const walked = await now();
@@ -52,14 +74,24 @@ try {
     return [...document.querySelectorAll('.touch-keys .key:not([hidden]), .radar, .timer:not([hidden])')].filter((b) => hit(b.getBoundingClientRect())).map((b) => b.className);
   });
   await shot('caption'); expect(`a passenger's words leave the buttons free ${covered.join(' | ')}`, !covered.length);
-  for (const [name, view] of Object.entries(VIEWS)) {
-    await page.evaluate(([x, z, h, hour]) => { const g = window.game; g.runner.abort(); g.police.clear(); g.indoors.reset(); g.inCar = true; g.player.body.root.visible = false; g.car.state = { x, z, heading: h, vx: 0, vz: 0, steer: 0 }; g.chase.snap(x, z, h); g.state = { ...g.state, hour }; }, view);
-    await wait(700); await shot(name);
-    const { calls, triangles } = await page.evaluate(() => { const g = window.game, r = g.renderer; r.info.autoReset = false; r.info.reset(); g.frame(0.016); const c = { ...r.info.render }; r.info.autoReset = true; return c; });
-    expect(`${name.padEnd(6)} ${calls} calls ${(triangles / 1e6).toFixed(2)}M triangles`, calls <= MAX_CALLS && triangles <= MAX_TRIANGLES);
-  }
+  await page.evaluate(() => { const g = window.game; g.runner.abort(); g.guideTo({ x: g.player.x + 400, z: g.player.z, name: 'مكان بعيد' }); }); await wait(500);
+  const folded = () => page.locator('.task').evaluate((n) => n.classList.contains('folded'));
+  expect('a new instruction opens', !await folded()); await shot('open'); await wait(9000); expect('and closes by itself', await folded()); await shot('folded'); await page.tap('.task'); await wait(300); expect('a tap opens it again', !await folded());
+  const under = await page.evaluate(async () => { const g = window.game, bad = [], tag = document.querySelector('.marker .tag'); // the marker, all around him
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.guideTo({ x: g.player.x + Math.sin(a) * 300, z: g.player.z + Math.cos(a) * 300, name: 'مكان بعيد' }); await new Promise((r) => setTimeout(r, 120)); const b = tag.getBoundingClientRect();
+      for (const n of document.querySelectorAll('.radar, .fill-button, .money, .chips')) { const r = n.getBoundingClientRect(); if (b.width && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) bad.push(n.className); } }
+    return [...new Set(bad)]; });
+  expect(`the marker stays off the map, numbers and full-screen button ${under.join(' | ')}`, !under.length);
+  const both = await page.evaluate(async () => { const g = window.game; g.settings.change({ ...g.settings.read(), hints: true, seen: [] }); g.hud.announce('عنوان', 'كلام', 'info'); let clash = false; for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 100)); clash ||= !document.querySelector('.coach').hidden; } return clash; });
+  expect('hints wait for the big title', !both);
+  await page.evaluate(() => { window.game.waypoint = null; });
+  await measure(page, '', MAX_CALLS, MAX_TRIANGLES, shot);
   await page.setViewportSize({ width: 390, height: 844 }); await wait(300); const held = (await now()).clock; await wait(400);
   expect('held upright, the game waits and asks to be turned', await page.locator('.turn-me').isVisible() && (await now()).clock === held);
+  await context.close();
+}
+try {
+  await Promise.all([phone(), iphone()]); // both count what is drawn, not how fast, so they may share the graphics card
 } catch (e) { errors.push(String(e.message).slice(0, 500)); } finally { await browser.close(); await server.close(); }
 if (errors.length) { console.error('Errors:', [...new Set(errors)]); process.exit(1); }
 console.log('No errors.');
