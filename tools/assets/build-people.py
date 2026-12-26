@@ -4,7 +4,7 @@ Run: Blender -b --factory-startup -P tools/assets/build-people.py
 Every male avatar shares one skeleton, so bodies and heads become interchangeable parts. Face and finger bones are
 folded into the head and hands, and the motions are copied over with their forward travel removed.
 """
-import bmesh, bpy, math
+import bmesh, bpy, math, sys
 import numpy as np
 from pathlib import Path
 from mathutils import Matrix, Vector
@@ -167,15 +167,23 @@ def sew_back(robe, donor):
     bmesh.ops.remove_doubles(bm, verts=[v for row in rows for v in row], dist=3e-4)
     bm.to_mesh(robe.data); bm.free()
 
-def fatten(obj):
+def blank_logo(image):
+    """Covers the maker's name on the hoodie's chest with the black of the stripe around it."""
+    w, h = image.size
+    px = np.empty(w * h * 4, np.float32); image.pixels.foreach_get(px); px = px.reshape(h, w, 4)
+    rows, cols = slice(int(h * 0.478), int(h * 0.504)), slice(int(w * 0.518), int(w * 0.563))
+    patch = px[rows, cols, :3]; patch[patch.max(2) > 0.13] = np.median(patch.reshape(-1, 3), axis=0)
+    image.pixels.foreach_set(px.ravel()); image.update(); image.pack()
+
+def fatten(obj, more=1.0):
     """A generous belly for Abboud: widens the torso and pushes the front out, leaving the arms alone."""
     for v in obj.data.vertices:
         x, y, z = v.co
         body = max(0.0, min(1.0, (0.27 - abs(x)) / 0.07))
         torso = max(0.0, 1 - ((z - 1.04) / 0.44) ** 2) * body
         lower = max(0.0, min(1.0, (1.0 - z) / 0.3)) * max(0.0, min(1.0, z / 0.25)) * 0.55 * body
-        k = max(torso, lower)
-        v.co = Vector((x * (1 + 0.38 * k), y * (1 + 0.5 * k) - (0.1 * torso if y < 0 else 0), z))
+        k = max(torso, lower) * more
+        v.co = Vector((x * (1 + 0.38 * k), y * (1 + 0.5 * k) - (0.1 * torso * more if y < 0 else 0), z))
 
 def prepare(folder, size=1024):
     arm, mesh, new = load(SRC / 'avatars' / folder / f'{folder}.fbx')
@@ -250,6 +258,7 @@ def gestures(arm, sex):
     """Short expressive motions, cut at eight seconds."""
     for name, file in {**GESTURES, 'angry': 'gestic_talk_angry_01' if sex == 'f' else 'gestic_listen_angry_01'}.items(): copy_motion(arm, SRC / 'motions' / f'{sex}_{file}.max.fbx', name, 1, 240)
 
+CASUAL = {'sporty': 'track', 'tourist': 'polo', 'office': 'shirt'}
 def men():
     reset()
     arm, thobe, _ = prepare('Male_Adult_21')
@@ -270,6 +279,13 @@ def men():
         whole = prepare(folder, size=512)[1]
         parts.append(part(whole, f'man-{name}', lambda m, c: 'tools' not in m, arm))
         if name in ('office', 'sporty', 'courier', 'gardener'): parts.append(part(whole, f'head-{name}', head, arm))
+        # Clothes without the person: any head can wear them.
+        if name in CASUAL: parts.append(part(whole, f'body-{CASUAL[name]}', lambda m, c: 'body' in m, arm))
+    parts.append(part(others['Male_Adult_12'], 'body-denim', lambda m, c: 'body' in m, arm))
+    hoodie = part(others['Male_Adult_17'], 'body-hoodie', lambda m, c: 'body' in m, arm); fatten(hoodie, 1.45); parts.append(hoodie) # only Abboud wears it
+    blank_logo(next(i for i in bpy.data.images if 'm022_body_color' in i.name))
+    # Tannah goes without a hat, so he needs the top of his head.
+    parts.append(part(others['Male_Adult_17'], 'crown-slim', lambda m, c: 'body' not in m and not head(m, c), arm))
     strip_bones(arm)
     for file, name, a, b in (('m_idle_breathe_01', 'idle', 1, 83), ('m_walk_neutral', 'walk', 1, 33), ('m_run_neutral', 'run', 1, 24), ('m_gestic_talk_neutral_01', 'talk', 1, 420), ('m_sit_chair_idle_neutral_01', 'sit', 1, 240), ('m_cell_phone_textmessage', 'phone', 1, 240)):
         copy_motion(arm, SRC / 'motions' / f'{file}.max.fbx', name, a, b)
@@ -342,4 +358,6 @@ def women():
     export('people-f.glb', [arm, *parts])
 
 if __name__ == '__main__':
-    men(); women()
+    wanted = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else ['men', 'women'] # e.g. -- men
+    if 'men' in wanted: men()
+    if 'women' in wanted: women()

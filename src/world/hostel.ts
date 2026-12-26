@@ -6,10 +6,10 @@ import { leafMaterial, SIDR, treeGeometry } from './town/trees';
 export interface HostelItem { id: string; name: string; cost: number; joke: string }
 /** What the homies buy for سكنات النازحون, in the order Abu Farah allows it. */
 export const HOSTEL_ITEMS: readonly HostelItem[] = [
-  { id: 'plants', name: 'زرع قدام الباب', cost: 6, joke: 'جدو يسقيه كل يوم. ويسولف معه.' },
-  { id: 'bulbs', name: 'لمبات زينة', cost: 9, joke: 'ابو فرح يطفّيها الساعة تسع ودقيقة.' },
+  { id: 'plants', name: 'زرع قدام الباب', cost: 6, joke: 'جدو يسقيه كل يوم. كان يشتغل في مشتل، يقول.' },
+  { id: 'bulbs', name: 'لمبات زينة', cost: 9, joke: 'ابو فرح يطفّيها الساعة تسع. وهو راقد.' },
   { id: 'carpet', name: 'زولية ومساند', cost: 14, joke: 'عبود حجز الزاوية قبل لا تنفرش.' },
-  { id: 'ac', name: 'مكيف جديد', cost: 22, joke: 'طناح نقل فراشه تحته بالضبط.' },
+  { id: 'ac', name: 'مكيف جديد', cost: 22, joke: 'طناح ضبطه على ٢٣. ومحد يتجرأ يغيره.' },
   { id: 'tv', name: 'تلفزيون برّع', cost: 30, joke: 'والريموت ضاع في أول ساعة.' },
 ];
 

@@ -24,7 +24,7 @@ const SQUARE = 280, SEEN = { facade: 1500, trim: 520, walls: 800, paving: 375, c
 export interface Town extends Omit<Swarm, 'hide'> { parked: ParkedCar[]; loose: Loose[]; setNight(amount: number): void }
 
 /** A parked car that can be driven away. `take` removes it from its bay and opens the yard gate. */
-export interface ParkedCar { kind: VehicleKind; x: number; z: number; yaw: number; color: string; take(): void }
+export interface ParkedCar { kind: VehicleKind; x: number; z: number; yaw: number; color: string; /** Belongs to a friend and carries strips of light. */ friend?: 'arees'; take(): void }
 
 /** Every walled house and shop row in Birkat Al Mouz. */
 export function createTown(plots: readonly Plot[], field: HeightField, world: CollisionWorld, facadeMaterial: THREE.Material): Town {

@@ -43,6 +43,15 @@ try {
       boxes.forEach(([a, p], i) => boxes.slice(i + 1).forEach(([b, q]) => { const px = (p.left + p.right) / 2, py = (p.top + p.bottom) / 2, qx = (q.left + q.right) / 2, qy = (q.top + q.bottom) / 2; if (Math.hypot(px - qx, py - qy) < (p.width + q.width) / 2) out.push(`${scene}: ${a} touches ${b}`); })); }
     g.run(); return out; });
   expect(`buttons on screen, large enough and apart ${crowded.join(' | ')}`, !crowded.length);
+  // The longest thing a passenger can say must leave every button and the speed free.
+  const covered = await page.evaluate(async () => {
+    const g = window.game, { EXCHANGES } = await import('/src/game/carTalk.ts'), { MISSIONS } = await import('/src/game/missions/index.ts'), longest = EXCHANGES.flatMap((e) => e.lines).reduce((a, b) => (b[1].length > a[1].length ? b : a));
+    g.runner.abort(); g.dialog.unmount(); g.board(); g.runner.events.onStep = () => {}; g.runner.start(MISSIONS.find((m) => m.id === 'mountain')); g.runner.advance(); Object.assign(g.chatter.car, { now: ['abboud', longest[1]], left: 60 });
+    await new Promise((r) => setTimeout(r, 500)); const box = document.querySelector('.caption')?.getBoundingClientRect(); if (!box?.width) return ['no caption'];
+    const hit = (r) => r.width && r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
+    return [...document.querySelectorAll('.touch-keys .key:not([hidden]), .radar, .timer:not([hidden])')].filter((b) => hit(b.getBoundingClientRect())).map((b) => b.className);
+  });
+  await shot('caption'); expect(`a passenger's words leave the buttons free ${covered.join(' | ')}`, !covered.length);
   for (const [name, view] of Object.entries(VIEWS)) {
     await page.evaluate(([x, z, h, hour]) => { const g = window.game; g.runner.abort(); g.police.clear(); g.indoors.reset(); g.inCar = true; g.player.body.root.visible = false; g.car.state = { x, z, heading: h, vx: 0, vz: 0, steer: 0 }; g.chase.snap(x, z, h); g.state = { ...g.state, hour }; }, view);
     await wait(700); await shot(name);

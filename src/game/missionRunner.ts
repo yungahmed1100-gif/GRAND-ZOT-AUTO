@@ -41,7 +41,7 @@ export class MissionRunner {
     const { steps } = this.mission; do this.index++; while (steps[this.index]?.when && !this.choices.includes(steps[this.index].when!));
     const next = steps[this.index];
     if (!next) { const done = this.mission; this.abort(); this.events.onComplete(done); return; }
-    this.timeLeft = next.type === 'goto' ? next.limit ?? null : null;
+    this.timeLeft = next.type === 'goto' || next.type === 'tour' ? next.limit ?? null : null;
     this.drift = 0; this.toppled = 0; this.chaseStarted = false;
     this.remaining = next.type === 'tour' ? [...next.places] : [];
     this.events.onStep(next);

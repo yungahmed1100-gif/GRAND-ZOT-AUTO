@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createRng, damp, dist, wrapAngle } from '../core/math';
 import { Character, WOMEN_FACES, type Look } from '../entities/character';
 import type { GameWorld } from '../world/createWorld';
-import { HOMIES, LOOKS, type HomieId } from './cast';
+import { GUESTS, HOMIES, LOOKS, type HomieId } from './cast';
 import { CRUSHES } from './rizz';
 import { TOWNSWOMEN } from './townswomen';
 import { aside } from './aside';
@@ -47,6 +47,7 @@ export class People {
     this.add('racer', LOOKS.racer, ...free(places.fuel[0] + 5, places.fuel[1] + 5), 2);
     this.add('prof', LOOKS.prof, ...free(places.lecture[0] - 6, places.lecture[1] + 3), Math.PI / 2);
     this.add('wadha', LOOKS.wadha, ...free(-225, -345), 1.2); this.add('uncle', LOOKS.uncle, ...free(places.mud[0] + 7, places.mud[1] + 5), Math.PI);
+    for (const id of GUESTS) this.add(id, LOOKS[id], ...home.spawn, 0).haunt = null; // not in town until the story brings them
     const onRoad = (x: number, z: number) => VERGE.some(([a, b]) => world.tarmac.has(x + a, z + b));
     for (const c of CRUSHES) this.add(c.id, c.look, ...aside(c.near, onRoad, free), Math.random() * 6).habit = c.habit;
     for (const t of TOWNSWOMEN) this.add(t.id, t.look, ...aside(t.near, onRoad, free), Math.random() * 6).habit = t.habit;
@@ -128,13 +129,15 @@ export class People {
     return true;
   }
   /** Brings somebody to a place, facing a point; `paved` allows a forecourt, which otherwise counts as road. */
-  bring(id: string, x: number, z: number, heading: number, paved = false) { const n = this.npcs.get(id)!; n.hosted = undefined; this.leaveSeat(n); n.body.root.rotation.x = 0; let reach = 0; [n.x, n.z] = paved ? this.world.free(x, z) : this.offRoad(() => { const a = Math.random() * 6.3, r = reach++; return this.world.free(x + Math.cos(a) * r, z + Math.sin(a) * r); }); n.heading = n.rest = heading; }
+  bring(id: string, x: number, z: number, heading: number, paved = false) { const n = this.npcs.get(id)!; n.hosted = undefined; if (this.isGuest(id)) n.haunt = undefined; this.leaveSeat(n); n.body.root.rotation.x = 0; let reach = 0; [n.x, n.z] = paved ? this.world.free(x, z) : this.offRoad(() => { const a = Math.random() * 6.3, r = reach++; return this.world.free(x + Math.cos(a) * r, z + Math.sin(a) * r); }); n.heading = n.rest = heading; }
   /** Back to where this person usually is. */
-  release(id: string) { const n = this.npcs.get(id)!, [x, z, h] = this.homes.get(id)!; Object.assign(n, { x, z, heading: h, rest: h }); }
+  release(id: string) { const n = this.npcs.get(id)!, [x, z, h] = this.homes.get(id)!; Object.assign(n, { x, z, heading: h, rest: h }); if (this.isGuest(id)) n.haunt = null; }
+  /** Lives elsewhere and is seen only when the story brings them. */
+  private isGuest(id: string): boolean { return (GUESTS as readonly string[]).includes(id); }
   send(id: HomieId, x: number, z: number) { const n = this.npcs.get(id)!; [n.x, n.z] = this.world.free(x, z); }
   /** Puts somebody inside a room until `recall`. */
   host(id: string, place: Hosted): void {
-    const n = this.npcs.get(id)!; if (n.busy) return;
+    const n = this.npcs.get(id)!; if (n.busy) return; if (this.isGuest(id)) n.haunt = undefined;
     if (n.mate) n.mate.still = false; this.leaveSeat(n); n.chase = undefined; n.dodge = undefined;
     if (place.seat) { place.seat.taken = true; n.seat = place.seat; }
     Object.assign(n, { x: place.x, z: place.z, heading: place.heading, rest: place.heading, still: true, hosted: place });
@@ -143,7 +146,7 @@ export class People {
   recall(hour: number): void {
     for (const n of this.npcs.values()) {
       if (!n.hosted) continue; n.hosted = undefined; this.leaveSeat(n); n.body.root.rotation.x = 0;
-      if (!n.role) { const [x, z, h] = this.homes.get(n.id)!; Object.assign(n, { x, z, heading: h, rest: h }); continue; }
+      if (!n.role) { const [x, z, h] = this.homes.get(n.id)!; Object.assign(n, { x, z, heading: h, rest: h }); if (this.isGuest(n.id)) n.haunt = null; continue; }
       const next = whereabouts(n.role, hour); if (next) this.settle(n, next, this.spotIn(next)); else { n.haunt = null; n.body.root.visible = false; }
     }
   }
@@ -157,7 +160,7 @@ export class People {
       n.body.animate(0, dt);
     }
   }
-  sendHome() { for (const id of HOMIES) { const n = this.npcs.get(id)!, [x, z, h] = this.homes.get(id)!; Object.assign(n, { x, z, heading: h }); n.body.root.visible = true; } }
+  sendHome(stays: (id: string) => boolean = () => false) { for (const id of HOMIES) { if (stays(id)) continue; const n = this.npcs.get(id)!, [x, z, h] = this.homes.get(id)!; Object.assign(n, { x, z, heading: h }); n.body.root.visible = true; } }
 
   update(dt: number, player: { x: number; z: number }, riding: ReadonlySet<string>, cars: readonly Mover[] = []) {
     for (const n of this.npcs.values()) {

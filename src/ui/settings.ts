@@ -18,7 +18,7 @@ export function settingsPanel(read: () => Settings, change: (next: Settings) => 
     draw(); return el('div', 'setting', el('div', '', el('strong', '', label), el('small', '', note)), el('div', 'options', ...buttons));
   };
   root.append(
-    stepper('الصوت', 'كل شي: المكينة، الناس، والعنز', 'sound', 0), stepper('الراديو', 'ثلاث إذاعات وطناح يغني فوقهن', 'radio', 0), stepper('سرعة الكاميرا', 'لو تدوخ، نزّلها', 'look', 1),
+    stepper('الصوت', 'كل شي: المكينة، الناس، والعنز', 'sound', 0), stepper('الراديو', 'ثلاث إذاعات وجدو يغني فوقهن', 'radio', 0), stepper('سرعة الكاميرا', 'لو تدوخ، نزّلها', 'look', 1),
     pick('جودة الصورة', 'نزّلها لو اللعبة تتقطع', QUALITIES.map(([id, name, title]) => [name, title, () => read().quality === id, () => change({ ...read(), quality: id })] as const)),
     pick('التلميحات', 'شرح الأزرار أول مرة', [['شغالة', 'تبدا من أول', () => read().hints, () => change({ ...read(), hints: true, seen: [] })], ['مسكّرة', '', () => !read().hints, () => change({ ...read(), hints: false })]]),
   );

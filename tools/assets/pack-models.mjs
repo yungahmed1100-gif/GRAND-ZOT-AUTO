@@ -13,10 +13,14 @@ const PEOPLE_SIZES = [['', Infinity], ['-mid', 1024], ['-small', 512]];
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 
+/** Relief finer than this many times the colour it belongs to cannot be seen. */
+const RELIEF = 2;
 async function shrink(doc, widest) {
-  await Promise.all(doc.getRoot().listTextures().map(async (t) => {
-    const size = t.getSize(); if (!size || Math.max(...size) <= widest) return;
-    t.setImage(new Uint8Array(await sharp(t.getImage()).resize({ width: widest, height: widest, fit: 'inside' }).webp(WEBP).toBuffer())).setMimeType('image/webp');
+  const textures = doc.getRoot().listTextures(), widths = new Map(textures.map((t) => [t.getName(), Math.max(...(t.getSize() ?? [0]))]));
+  await Promise.all(textures.map(async (t) => {
+    const name = t.getName(), colour = widths.get(name.replace('_normal', '_color')), most = name.includes('_normal') && colour ? Math.min(widest, colour * RELIEF) : widest;
+    if (!widths.get(name) || widths.get(name) <= most) return;
+    t.setImage(new Uint8Array(await sharp(t.getImage()).resize({ width: most, height: most, fit: 'inside' }).webp(WEBP).toBuffer())).setMimeType('image/webp');
   }));
 }
 async function pack(name, ending = '', widest = Infinity) {

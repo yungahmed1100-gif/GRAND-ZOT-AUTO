@@ -51,7 +51,7 @@ export function createPalms(spots: readonly Vec2[], field: HeightField, world: C
   const bark = palmBarkTexture(), leaf = new THREE.MeshStandardMaterial({ map: frondTexture(), vertexColors: true, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.7 }), wood = new THREE.MeshStandardMaterial({ map: bark, bumpMap: bark, bumpScale: 5, roughness: 1 });
   // Both faces of a leaf take the light from above, so the shaded side of the crown does not turn black.
   leaf.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );'); };
-  const high = crown(46, 6, 9, 3), mid = crown(28, 3, 4, 3, 1.3), low = crown(13, 2, 0, 4, 2), trunk = trunkShape(10, 14), post = trunkShape(6, 6), stub = trunkShape(4, 1);
+  const high = crown(46, 5, 9, 3), mid = crown(28, 3, 4, 3, 1.3), low = crown(13, 2, 0, 4, 2), trunk = trunkShape(8, 11), post = trunkShape(6, 6), stub = trunkShape(4, 1);
   const chunks = [...byChunk].map(([, list]) => {
     const near = new THREE.Group(), middle = new THREE.Group(), far = new THREE.Group(), matrices = list.map(([x, z]) => {
       const s = 0.72 + rnd() * 0.6;

@@ -1,3 +1,4 @@
+import { lightStrips } from '../world/specials';
 import * as THREE from 'three';
 import { rampAt } from '../world/ramps';
 import { wetGrip } from './weather';
@@ -84,6 +85,7 @@ export class Driving {
   }
   label(c: Candidate): string {
     const name = VEHICLE_NAMES[c.from === 'parked' ? c.parked.kind : c.car.kind];
+    if (c.from === 'parked' && c.parked.friend) return 'خذ دباب عريس الجنة';
     return c.from === 'own' ? 'اركب الإيكو' : c.from === 'prize' ? `اركب ${name}` : c.from === 'traffic' ? `استلف ${name} من راعيه` : c.from === 'left' ? `ارجع إلى ${name}` : `استلف ${name}`;
   }
 
@@ -111,8 +113,8 @@ export class Driving {
   private takeParked(p: ParkedCar) {
     const { g } = this, i = g.world.parked.indexOf(p); if (i < 0) return;
     g.world.parked.splice(i, 1); p.take();
-    this.ride = new Car({ color: p.color, kind: p.kind, close: true }, p.x, p.z, p.yaw, g.world.field, g.world.collision); g.addToScene(this.ride.model.root); this.keep(this.ride);
-    if (!canReachRoad(p.x, p.z, g.world.collision, g.world.graph)) { const s = g.world.graph.snap(p.x, p.z); this.ride.state = { ...this.ride.state, x: s.x, z: s.z, heading: s.heading }; g.hud.toast('محبوسة بين الجدران', 'طناح طلّعها. لا تسأل كيف، ولا تسأل الجدار.'); }
+    this.ride = new Car({ color: p.color, kind: p.kind, close: true }, p.x, p.z, p.yaw, g.world.field, g.world.collision); g.addToScene(this.ride.model.root); this.keep(this.ride); if (p.friend) { this.ride.model.root.add(lightStrips()); g.hud.toast('دباب عريس الجنة', 'خذه. بس لو رجع بخدش، هو بيصلحه وأنت بتسمع.'); return; }
+    if (!canReachRoad(p.x, p.z, g.world.collision, g.world.graph)) { const s = g.world.graph.snap(p.x, p.z); this.ride.state = { ...this.ride.state, x: s.x, z: s.z, heading: s.heading }; g.hud.toast('محبوسة بين الجدران', 'عريس الجنة طلّعها. لا تسأل كيف، ولا تسأل الجدار.'); }
     const seen = [...g.people.npcs.values()].some((n) => n.body.root.visible && dist(n.x, n.z, p.x, p.z) < WITNESS);
     const lent = (g.runner.step?.type === 'borrow' && g.runner.step.kind === p.kind) || g.jobs.haul?.rules.kind === p.kind;
     if (lent) g.hud.toast('المفتاح تحت الدعّاسة', 'وراعيه يدري. تقريبًا.'); else if (seen) { g.police.report(1); g.hud.toast('حد شافك!', 'واتصل على الشرطة قبل ما تلبس الحزام', 'bad'); } else g.hud.toast('استلفتها', 'محد شاف. ناوي ترجعها، صح؟');
@@ -132,7 +134,7 @@ export class Driving {
   /** Before a mission: a wreck becomes a car again, though the dents stay until somebody pays for them. */
   patchUp(): void {
     const { car, hud } = this.g; if (car.damage <= PATCHED) return;
-    car.damage = PATCHED; hud.toast('طناح رقّع الإيكو', 'شطرطون ودعاء الوالدة');
+    car.damage = PATCHED; hud.toast('حد رقّع الإيكو بالليل', 'عريس الجنة يقول ما هو. ويده فيها صبغ.');
   }
   /** Back in the Echo, wherever it stands. */
   reset(): void { this.ride = this.g.car; this.settleIn(); }
@@ -153,14 +155,14 @@ export class Driving {
     if (car.landed) { g.chase.shake(Math.min(0.4, car.landed * 0.02)); g.audio.thud(4 + car.landed * 0.3); g.input.rumble(0.8); if (car.landed > REAL_JUMP) g.jobs.jumped(car.landed); }
     this.hitCars();
     const s = car.state; g.player.x = s.x; g.player.z = s.z;
-    if (car.impact > 2.5) { g.audio.thud(car.impact); g.input.rumble(car.impact / 16); if (!this.excused) g.runner.addImpact(car.impact); g.jobs.bump(car.impact); g.drift.crash(); g.chase.shake(car.impact * 0.03); if (car.impact > NOISY_CRASH) g.people.startle(s.x, s.z, CRASH_HEARD); if (car.impact > CLIP_CRASH) g.phone.film('crash'); }
+    if (car.impact > 2.5) { g.audio.thud(car.impact); g.input.rumble(car.impact / 16); if (!this.excused) g.runner.addImpact(car.impact); g.jobs.bump(car.impact); g.drift.crash(); g.chase.shake(car.impact * 0.03); if (car.impact > NOISY_CRASH) g.people.startle(s.x, s.z, CRASH_HEARD); if (car.impact > CLIP_CRASH) g.phone.film('crash'); g.chatter.crashed(car.impact, s.x, s.z); }
     this.excused = false;
     g.jobs.haul?.feel(s.vx, s.vz, dt);
     if (isBike(car.kind) && (car.impact > THROWN || car.landed > TOO_FAR)) { this.thrown(before); return; }
     this.trail(dt, onTarmac, handbrake || (Boolean(spec.wild) && throttle > 0 && car.speed > 0.5 && car.speed < 10));
     const { gained, banked } = g.drift.update(car.slip, car.speed, dt);
     if (gained) g.runner.addDrift(gained);
-    if (banked > CLIP_DRIFT) g.phone.film('drift');
+    if (banked > CLIP_DRIFT) { g.phone.film('drift'); g.chatter.jolt('drift'); }
     if (banked > 60) { g.hud.toast(`تفحيطة ${arabicNumber(banked)}`); g.update((st) => bestStat(st, 'bestDrift', banked)); }
     g.state = drove(g.state, dist(before.x, before.z, s.x, s.z));
   }

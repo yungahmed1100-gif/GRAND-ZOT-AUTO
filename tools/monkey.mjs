@@ -12,11 +12,12 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=m
 /** Runs inside the page. */
 async function play({ seed, seconds, fault }) {
   let n = seed * 7919; Math.random = () => { n = (n + 0x6d2b79f5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const [{ MISSIONS }, { TALES }, { load, save }] = await Promise.all(['/src/game/missions.ts', '/src/game/tales/index.ts', '/src/game/state.ts'].map((m) => import(m)));
+  const [{ MISSIONS, settlePlot }, { TALES }, { load, save }] = await Promise.all(['/src/game/missions/index.ts', '/src/game/tales/index.ts', '/src/game/state.ts'].map((m) => import(m)));
   const g = window.game, DT = 1 / 30, { held, pressed } = g.input, any = (list) => list[Math.floor(Math.random() * list.length)], chance = (p) => Math.random() < p;
   g.renderer.setAnimationLoop(null); g.pipeline.render = () => {}; g.mapView.drawRadar = () => {}; g.sky.refreshEnvironment = () => {};
   g.runner.abort(); g.dialog.unmount();
   g.state = { ...g.state, mission: any([0, 3, 7, 11, MISSIONS.length, MISSIONS.length]), hour: Math.random() * 24, money: any([0, 3, 40]), tales: Object.fromEntries(TALES.filter(() => chance(0.4)).map((t) => [t.id, { part: Math.floor(Math.random() * t.chapters.length), choices: t.chapters.flatMap((c) => c.steps).filter((s) => s.type === 'choose').map((s) => any(s.options).id), at: -99 }])) };
+  g.state = { ...g.state, plot: settlePlot(g.state.mission, chance(0.5) ? ['father', 'hide'] : []) };
   const problems = [], trail = [], did = {}, seen = new Set(); let clock = 0;
   const note = (what) => { trail.push(`${Math.round(clock)}s ${what}`); if (trail.length > 14) trail.shift(); did[what.split(' ')[0]] = (did[what.split(' ')[0]] ?? 0) + 1; };
   const where = () => ({ at: [g.player.x, g.player.z].map((v) => Math.round(v * 10) / 10), car: g.inCar && g.ride.kind, room: g.indoors.room?.id ?? null, mission: g.runner.mission?.id, step: g.runner.step?.type, job: g.jobs.busy, brawl: g.brawl.active, race: Boolean(g.race), stars: g.police.stars, dialog: document.querySelector('.dialog-layer')?.textContent?.slice(0, 120) });

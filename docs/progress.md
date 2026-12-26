@@ -86,3 +86,17 @@ So accuracy and real street objects come first, right after the frame rate.
 - Phones load people files of 7 MB (laptops 22 MB), and the scene is drawn small and enlarged with FSR 1.
 - `npm run phone` measured at most 468 draw calls and 1.56M triangles on the light setting. That is a laptop pretending to be a phone: real speed, heat and memory are still untested.
 - iPhone Safari, fullscreen and the notch margins are also untested on a real device.
+
+## 26 December 2026: wet streets
+
+- Rain darkens walls, paving, ground and robes. Roads get puddles with rings from the drops, and on high they reflect the street from the last frame.
+
+## 26 December 2026: a longer story with deeper characters
+
+- 22 missions instead of 16. حيدوزو told his mother that he is first in his class, and she told the whole village. The player decides whether his father, the dinner table or the bus stop hears the truth, and there are three graduations.
+- New people: his mother and father. New clothes for طناح، عبود، عريس الجنة and ابو فرح, and every old scene was rewritten to fit the owner's descriptions. The voices are in `docs/characters.md`.
+- People react to what just happened: 90 lines for the friends, 26 for strangers, and shouts from the pavement after a crash. Passengers talk and argue while he drives.
+- Six more people with small problems, each met twice. عريس الجنة's motorcycle stands near the hostel. The hostel has weights, a controller and the ledger under a pillow.
+- For important talks everybody gets out of the car, so faces can be seen. A voice on the phone is no longer shown as a random passer-by.
+- Old saves continue at the same mission. Decisions they have already passed count as "talked about the car" and "told it at the table".
+- The dialect was written without a native reader. The owner should read it.

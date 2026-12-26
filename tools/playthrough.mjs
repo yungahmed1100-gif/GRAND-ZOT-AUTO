@@ -5,7 +5,7 @@ import { createServer } from 'vite';
 
 // Traffic and police are random, so like a player the bot may retry; it fails only if it never wins.
 const WORKERS = 3, TRIES = 8, args = process.argv.slice(2), only = args.filter((a) => !a.startsWith('--')), REPEAT = Number(args.find((a) => a.startsWith('--repeat='))?.slice(9) ?? 1);
-const server = await createServer({ server: { port: 5198 }, logLevel: 'error' }); await server.listen();
+const server = await createServer({ server: { port: 5198, hmr: false }, logLevel: 'error' }); await server.listen();
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 
 async function openGame() {
@@ -17,8 +17,8 @@ async function openGame() {
 
 /** Runs inside the page. */
 async function play({ id, maxSeconds }) {
-  const { MISSIONS } = await import('/src/game/missions.ts');
-  const g = window.game, DT = 1 / 30, held = g.input.held, index = MISSIONS.findIndex((m) => m.id === id), steps = [];
+  const { MISSIONS } = await import('/src/game/missions/index.ts');
+  const g = window.game, DT = 1 / 30, held = g.input.held, mission = id.startsWith('tale:') || id.startsWith('job:') ? null : id.split(':'), index = mission ? MISSIONS.findIndex((m) => m.id === mission[0]) : -1, steps = [];
   g.renderer.setAnimationLoop(null); g.pipeline.render = () => {}; g.mapView.drawRadar = () => {}; g.sky.refreshEnvironment = () => {};
   g.runner.abort(); g.dialog.unmount();
   let outcome = null, clock = 0, stuck = 0, reverse = 0, route = [], routeFor = '', thinkAt = 0, step = null, stepAt = 0, chaseGoal = 0;
@@ -69,10 +69,10 @@ async function play({ id, maxSeconds }) {
 
   // Side jobs: two deliveries and Mazen's races.
   const { TRACKS } = await import('/src/game/jobs.ts');
-  const tale = id.startsWith('tale:') ? id.split(':') : null, answer = Number(tale?.[2] ?? 0);
+  const tale = id.startsWith('tale:') ? id.split(':') : null, answer = Number((tale ? tale[2] : mission?.[1]) ?? 0), decided = MISSIONS.slice(0, Math.max(0, index)).flatMap((m) => m.steps).filter((s) => s.type === 'choose').map((s) => s.options[answer].id);
   const job = id.startsWith('job:') ? id.slice(4) : null, track = TRACKS.find((t) => t.id === job), mark = track ? `race:${job}` : `haul:${job}`;
   const gates = [];
-  g.state = job ? { ...g.state, mission: MISSIONS.length, hour: 10, money: 50, garage: [], upgrades: { engine: 0, tyres: 0, brakes: 0, ...(job === 'key' && { engine: 2, tyres: 2, brakes: 2 }) }, visited: g.state.visited.filter((v) => v !== mark) } : { ...g.state, mission: index };
+  g.state = job ? { ...g.state, mission: MISSIONS.length, hour: 10, money: 50, garage: [], upgrades: { engine: 0, tyres: 0, brakes: 0, ...(job === 'key' && { engine: 2, tyres: 2, brakes: 2 }) }, visited: g.state.visited.filter((v) => v !== mark) } : { ...g.state, mission: index, plot: decided };
   if (tale) {
     const { taleOf } = await import('/src/game/tales/index.ts'), t = taleOf(tale[1]), part = t.chapters.findIndex((c) => c.id === tale[1]), before = t.chapters.slice(0, part).flatMap((c) => c.steps).filter((s) => s.type === 'choose').map((s) => s.options[answer].id);
     g.state = { ...g.state, mission: MISSIONS.length, money: 1, hour: 6, tales: { [t.id]: { part, choices: before, at: -99 } } };
@@ -124,8 +124,8 @@ async function play({ id, maxSeconds }) {
 let failed = 0;
 const tries = new Map();
 try {
-  const first = await openGame(), all = await first.page.evaluate(async () => [...(await import('/src/game/missions.ts')).MISSIONS.map((m) => m.id), 'job:karak', 'job:water', 'job:campus', 'job:old', 'job:jebel', 'job:key', ...(await import('/src/game/tales/index.ts')).TALES.flatMap((t) => t.chapters.flatMap((c) => [`tale:${c.id}:0`, `tale:${c.id}:1`]))]);
-  const queue = Array.from({ length: REPEAT }, () => all.filter((id) => !only.length || only.some((o) => o === id || (o === 'tales' && id.startsWith('tale:')) || id.startsWith(`tale:${o}`)))).flat();
+  const first = await openGame(), all = await first.page.evaluate(async () => [...(await import('/src/game/missions/index.ts')).MISSIONS.flatMap((m) => (m.steps.some((s) => s.type === 'choose' || s.when) ? [`${m.id}:0`, `${m.id}:1`] : [m.id])), 'job:karak', 'job:water', 'job:campus', 'job:old', 'job:jebel', 'job:key', ...(await import('/src/game/tales/index.ts')).TALES.flatMap((t) => t.chapters.flatMap((c) => [`tale:${c.id}:0`, `tale:${c.id}:1`]))]);
+  const queue = Array.from({ length: REPEAT }, () => all.filter((id) => !only.length || only.some((o) => o === id || id.startsWith(`${o}:`) || (o === 'tales' && id.startsWith('tale:')) || id.startsWith(`tale:${o}`)))).flat();
   await Promise.all(Array.from({ length: Math.min(WORKERS, queue.length) }, async (_, i) => {
     const { page, errors } = i ? await openGame() : first;
     for (let id = queue.shift(); id; id = queue.shift()) {

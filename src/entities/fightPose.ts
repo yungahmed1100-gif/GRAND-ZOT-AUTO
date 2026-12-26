@@ -70,6 +70,21 @@ export function poseChore(root: THREE.Object3D, figure: THREE.Object3D, chore: C
   }
 }
 
+/** A big man in a chair: the arms go round his middle, and the hands rest on top of his knees. */
+export function poseBroadSeat(root: THREE.Object3D, figure: THREE.Object3D): void {
+  root.updateWorldMatrix(true, true); const facing = root.getWorldQuaternion(new THREE.Quaternion());
+  for (const [side, s] of [['L', 1], ['R', -1]] as const) {
+    const bones = ['UpperArm', 'Forearm', 'Hand'].map((b) => figure.getObjectByName(`Bip01_${side}_${b}`)); if (bones.some((b) => !b)) return;
+    aim(bones[0]!, bones[1]!, WANTED.set(s * 0.52, -0.72, 0.46).normalize().applyQuaternion(facing)); aim(bones[1]!, bones[2]!, WANTED.set(s * -0.22, -0.16, 0.96).normalize().applyQuaternion(facing));
+  }
+}
+
+/** The right hand goes up and straightens the cap: his tell before a lie. */
+export function poseKumma(root: THREE.Object3D, figure: THREE.Object3D, time: number): void {
+  root.updateWorldMatrix(true, true); const facing = root.getWorldQuaternion(new THREE.Quaternion()), sway = Math.sin(time * 3.4) * 0.05, bones = ['UpperArm', 'Forearm', 'Hand'].map((b) => figure.getObjectByName(`Bip01_R_${b}`)); if (bones.some((b) => !b)) return;
+  aim(bones[0]!, bones[1]!, WANTED.set(-0.62, 0.43, 0.66).normalize().applyQuaternion(facing)); aim(bones[1]!, bones[2]!, WANTED.set(0.8 + sway, 0.58, -0.14).normalize().applyQuaternion(facing));
+}
+
 /** Asking for forgiveness, in four degrees. */
 export interface Plea { act: 'beg' | 'cry' | 'mercy' | 'salute'; time: number }
 const PLEAS: Record<Plea['act'], { left: Arms['left']; right: Arms['right']; bow: number; bob: number; pace: number }> = {

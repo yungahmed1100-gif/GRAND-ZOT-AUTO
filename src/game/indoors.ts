@@ -13,7 +13,7 @@ import type { Spot } from './activities';
 const DARK = 0.28, BACK = 0.36, DOOR = 1.7, NEAR_HOME = 45, CLASS_SIZE = 16, TEACHING = 7, SEAT_REACH = 1.3;
 export const DOOR_LABEL: Record<RoomId, string> = { hostel: 'ادخل السكن', karak: 'ادخل جلسة كرك ٧٧', lecture: 'ادخل القاعة' };
 const GREETING: Record<RoomId, readonly string[]> = {
-  hostel: ['ريحة كبسة، وعطر عريس الجنة، وشي ثالث ما نعرفه.', 'خمسة رجال ولمبة وحدة تشتغل.', 'البيت بيتك. الغسيل بعد غسيلك.'],
+  hostel: ['ريحة كبسة، وزيت دراجة، وشي ثالث ما نعرفه.', 'خمسة رجال ولمبة وحدة تشتغل.', 'البيت بيتك. الغسيل بعد غسيلك.'],
   karak: ['المباراة شغالة من أمس. بعدها صفر صفر.', 'كل الطاولات محجوزة لناس يقولوا «بنقوم الحين».'], lecture: ['المكيف على ١٧، والدكتور على ١٠٠.', 'آخر صف محجوز من بداية الفصل.'],
 };
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
@@ -61,13 +61,13 @@ export class Indoors {
   refresh(): void { if (!this.room) return; this.g.people.recall(this.g.state.hour); this.fill(this.room); }
   private fill(room: Room): void { if (room.id === 'hostel') this.homies(room); else if (room.id === 'karak') this.customers(room); else this.classmates(room); this.g.stories.gather(room.id); }
   private homies(room: Room): void {
-    const { g } = this, h = g.state.hour, { stands, seats } = room, night = h >= 23.5 || h < 5.5, on = (i: number): Hosted => this.onSeat(seats[i]), lying = (s: Stand, lie: number): Hosted => ({ ...s, lie });
+    const { g } = this, h = g.state.hour, { stands, seats } = room, night = h >= 23.5 || h < 5.5, step = g.runner.step, hidden = step?.type === 'enter' ? step.hidden ?? [] : [], on = (i: number): Hosted => this.onSeat(seats[i]), lying = (s: Stand, lie: number): Hosted => ({ ...s, lie });
     const [bed, floor] = [stands.nap, stands.mat], third: Stand = { ...stands.nap, x: stands.nap.x + 1.6 };
     const places: Record<HomieId, Hosted | null> = {
-      tannah: night ? null : h < 17.5 ? lying(bed, 0.47) : on(4), abboud: night ? lying(floor, 0.2) : h < 11 ? { ...stands.fridge } : on(0),
-      arees: night ? null : { ...stands.mirror }, jaddo: night ? lying(third, 0.47) : h < 16 ? { ...stands.floor } : on(2), abufarah: night ? on(3) : h < 15 ? { ...stands.kitchen } : on(3),
+      tannah: night ? null : h < 17.5 ? on(3) : on(4), abboud: night ? lying(floor, 0.2) : h < 11 ? { ...stands.fridge } : on(0),
+      arees: night ? null : { ...stands.mirror }, jaddo: night ? lying(third, 0.47) : h < 16 ? { ...stands.floor } : on(2), abufarah: night || h >= 15 ? lying(bed, 0.47) : { ...stands.kitchen },
     };
-    for (const id of HOMIES) { const n = g.people.npcs.get(id)!, place = places[id]; if (place && dist(n.x, n.z, ...g.world.home.spawn) < NEAR_HOME) g.people.host(id, place); }
+    for (const id of HOMIES) { const n = g.people.npcs.get(id)!, place = places[id]; if (place && !hidden.includes(id) && dist(n.x, n.z, ...g.world.home.spawn) < NEAR_HOME) g.people.host(id, place); }
   }
   private onSeat(seat: Seat): Hosted { const e = seat.place.elements; return { x: seat.x, z: seat.z, heading: Math.atan2(e[8], e[10]), seat }; }
   private customers(room: Room): void {

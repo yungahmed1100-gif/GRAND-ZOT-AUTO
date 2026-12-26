@@ -1,8 +1,9 @@
 import { dist } from '../core/math';
 import { Brawl } from './brawl';
 import { HOSTEL_ITEMS } from '../world/hostel';
-import { CHATTER, HOMIES, NAMES, NEIGHBOURS, NEIGHBOUR_TALK, type HomieId } from './cast';
+import { HOMIES, NAMES, NEIGHBOURS, NEIGHBOUR_TALK, type HomieId } from './cast';
 import type { Game } from './game';
+import { FIRST_MEETING } from './reactions';
 import { HIS_SEAT } from '../world/rooms';
 import { advice, questionFor, reply } from './classroom';
 import { MISSIONS } from './missions';
@@ -14,6 +15,8 @@ import { addStat, addUnique, applyReward, buyUpgrade, carSpec, lectureStatus, MA
 import { arabicNumber } from '../ui/dom';
 
 export interface Spot { x: number; z: number; r: number; label: string; run: () => void | Promise<void> }
+/** How often a stranger mentions what he saw instead of his own affairs. */
+const NOTICES = 0.65;
 const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
 const CAFES: { id: string; name: string; x: number; z: number }[] = [{ id: 'chapter', name: 'Chapter Tea', x: -253, z: -318 }, { id: 'sabah', name: 'بيت الصباح', x: -221, z: -1331 }, { id: 'kawa', name: 'كاوا كاوا', x: -943, z: -1161 }, { id: 'coffee-time', name: 'Coffee Time', x: -1050, z: -461 }];
 const RIMS = [['فضي لامع', '#e3e6e9'], ['أسود', '#1b1c1f'], ['ذهبي', '#d8a53a'], ['أحمر', '#c4202f']] as const;
@@ -49,9 +52,10 @@ export class Activities {
 
   async chat(id: HomieId) {
     if (await this.g.stories.offer(id)) return;
-    if (id === 'abufarah' && this.g.state.hostel.length < HOSTEL_ITEMS.length && !this.g.runner.mission && await this.g.dialog.choose(NAMES[id], 'هلا حيدوزو! جاي تدفع ولا تسولف؟', [{ label: 'سوالف وكذا' }, { label: 'نحسّن السكن؟', note: 'فلوس' }]) === 1) { await this.furnish(); return; }
+    if (!this.g.state.talkedTo.includes(id)) { for (const [who, text] of FIRST_MEETING[id]) await this.g.dialog.line(NAMES[who], text); this.g.update((s) => addUnique(s, 'talkedTo', id)); return; }
+    if (id === 'abufarah' && this.g.state.hostel.length < HOSTEL_ITEMS.length && !this.g.runner.mission && await this.g.dialog.choose(NAMES[id], '(عيونه مغمضة) هذي مشية حيدوزو. تدفع ولا تسولف؟', [{ label: 'سوالف وكذا' }, { label: 'نحسّن السكن؟', note: 'فلوس' }]) === 1) { await this.furnish(); return; }
     if (Brawl.spars(id) && !this.g.runner.mission && await this.g.dialog.choose(NAMES[id], 'هلا حيدوزو!', [{ label: 'سوالف' }, { label: 'تحدي ملاكمة', note: 'مزح' }]) === 1) { await this.g.brawl.spar(id); return; }
-    await this.g.dialog.line(NAMES[id], pick(CHATTER[id])); this.g.update((s) => addUnique(s, 'talkedTo', id)); }
+    await this.g.dialog.line(NAMES[id], this.g.chatter.friend(id)); this.g.update((s) => addUnique(s, 'talkedTo', id)); }
 
   private async furnish(): Promise<void> {
     const { g } = this;
@@ -126,12 +130,14 @@ export class Activities {
     const { g } = this;
     if (g.runner.mission) { g.hud.toast('ما وقت رقاد', 'خلّص المهمة أول'); return; }
     if (await g.dialog.choose('الفراش يناديك', 'ترقد للصبح؟ اللعبة تنحفظ.', [{ label: 'تصبحوا على خير' }]) !== 0) return;
-    g.update((s) => ({ ...s, day: s.day + (s.hour > 7 ? 1 : 0), hour: 7 })); g.player.sore = 0; g.indoors.refresh(); g.hud.toast('صباح الخير', g.state.hostel.includes('ac') ? 'المكيف كان على ١٦. طناح صار تمثال.' : 'محاضرتك الساعة ٨');
+    g.update((s) => ({ ...s, day: s.day + (s.hour > 7 ? 1 : 0), hour: 7 })); g.player.sore = 0; g.indoors.refresh(); g.hud.toast('صباح الخير', g.state.hostel.includes('ac') ? 'المكيف كان على ١٦. ابو فرح ما لاحظ.' : 'محاضرتك الساعة ٨');
   }
 
   /** A few words with somebody from the crowd. Kindness pays once a day per person. */
   async greet(n: Npc): Promise<void> {
-    const { g } = this, who = calledOf(n), chat = chatOf(n, Number(n.id.replace(/\D/g, '')) + g.state.day), i = await g.dialog.choose(who, chat.says, chat.replies.map(({ text }) => ({ label: text })));
+    const { g } = this, who = calledOf(n), noticed = Math.random() < NOTICES ? g.chatter.stranger() : null;
+    if (noticed) { if (await g.dialog.choose(who, noticed.text, [{ label: noticed.reply }]) === 0) await g.dialog.line(who, noticed.back); return; }
+    const chat = chatOf(n, Number(n.id.replace(/\D/g, '')) + g.state.day), i = await g.dialog.choose(who, chat.says, chat.replies.map(({ text }) => ({ label: text })));
     if (i < 0) return;
     const reply = chat.replies[i], { reward } = reply; if (reward?.money && -reward.money > g.state.money) { await g.dialog.line(who, 'جيبك فاضي؟ خلها علي.'); return; }
     await g.dialog.line(who, reply.back); if (reply.then === 'delivery') this.startDelivery();

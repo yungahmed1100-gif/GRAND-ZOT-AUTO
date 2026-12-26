@@ -20,10 +20,10 @@ export const ROWDIES: readonly Rowdy[] = [
 ];
 const SPARRING: FoeStyle = { health: 80, pace: 1.6, power: 6, skill: 0.25 };
 const SPAR_LINES: Partial<Record<HomieId, { start: string; gaveUp: string; won: string }>> = {
-  tannah: { start: 'يلا! بس الوجه لا، عندي صورة بطاقة بكرة.', gaveUp: 'تعادل! أقول تعادل!', won: 'سجّلوها: طناح واحد، حيدوزو صفر.' },
+  tannah: { start: 'ثلاث جولات. وبعدها تمدد، وبروتين.', gaveUp: 'وقف. هذي ما كانت في الخطة.', won: 'نقص عندك كارديو، وتغذية، ورقاد. والباقي ممتاز.' },
   abboud: { start: 'بلاكمك، بس بعدها تعشيني. اتفقنا؟', gaveUp: 'خلاص، جعت.', won: 'فزت! والعشا عليك كبسة نفرين. حالي.' },
-  arees: { start: 'على مهلك على المصر، ترا ملفوف من الفجر.', gaveUp: 'المصر! المصر مال! وقف!', won: 'وفزت وأنا كشخة. صوروني.' },
-  abufarah: { start: 'لو انكسر شي في السكن، الحساب عليك.', gaveUp: 'وقف وقف! حسبتها، الضربة الجاية بخمسة ريال.', won: 'عليك ريالين أتعاب تدريب.' },
+  arees: { start: 'بضربك بشويش. لا تخبر حد إنه بشويش.', gaveUp: 'خلاص! الكاب طاح! وقف!', won: 'قوم. جبت لك ثلج. ما اشتريته، لقيته.' },
+  abufarah: { start: '(عيونه مغمضة) ابدا. أسمعك.', gaveUp: 'صحيتني. خلاص، فزت.', won: 'عليك ريالين أتعاب تدريب.' },
 };
 const LEASH = 13, STAND = 1.35, WALK = 2, COOL_OFF = 45, LOST_MONEY = 1;
 

@@ -54,6 +54,7 @@ const MASSAR = swept(72, 30, (t, v) => {
 }, [5, 2]);
 const CAP = swept(32, 8, (_t, v) => [1.02 * Math.cos(v * Math.PI * 0.5) ** 0.45, BRIM + 0.004 + Math.sin(v * Math.PI * 0.5) * 0.1], [1, 1]);
 const PEAK = new THREE.CylinderGeometry(0.105, 0.112, 0.006, 24, 1, false, -1.05, 2.1).scale(0.9, 1, 1).translate(0, BRIM + 0.012, 0.09);
+const PEAK_BACK = PEAK.clone().translate(0, -0.012, -CENTRE.z).rotateY(Math.PI).translate(0, 0, CENTRE.z);
 const RING = new THREE.TorusGeometry(0.021, 0.0016, 6, 24).scale(1.12, 0.9, 1), BRIDGE = new THREE.BoxGeometry(0.02, 0.0022, 0.0022), TEMPLE = new THREE.BoxGeometry(0.002, 0.003, 0.105);
 
 // An open-faced motorcycle helmet, roomy enough for whatever is underneath.
@@ -62,13 +63,13 @@ const NAPE = new THREE.SphereGeometry(1, 28, 10, Math.PI * 0.82, Math.PI * 1.36,
 const VISOR = new THREE.SphereGeometry(1, 20, 8, Math.PI * 0.22, Math.PI * 0.56, Math.PI * 0.4, Math.PI * 0.2).scale(0.14, 0.146, 0.157).translate(0, 1.705, 0.014);
 
 /** Hats and glasses in the avatars' rest-pose space, ready to be attached to the head bone. */
-export function headwear(kind: 'kumma' | 'massar' | 'cap' | 'helmet', accent: string, glasses: boolean) {
+export function headwear(kind: 'kumma' | 'massar' | 'cap' | 'capback' | 'helmet', accent: string, glasses: boolean) {
   const group = new THREE.Group(), add = (g: THREE.BufferGeometry, m: THREE.Material) => { const mesh = new THREE.Mesh(g, m); mesh.castShadow = true; group.add(mesh); return mesh; };
   const cloth = (map: THREE.Texture | null, color = '#ffffff') => new THREE.MeshStandardMaterial({ map, color, roughness: 0.95, side: THREE.DoubleSide, bumpMap: map, bumpScale: 0.6 });
   if (kind === 'kumma') { const m = cloth(embroidery(accent)); add(KUMMA_SIDE, m); add(KUMMA_TOP, m); }
   else if (kind === 'massar') add(MASSAR, cloth(paisley(accent)));
   else if (kind === 'helmet') { const shell = new THREE.MeshPhysicalMaterial({ color: accent, roughness: 0.25, clearcoat: 1, side: THREE.DoubleSide }); add(DOME, shell); add(NAPE, shell); add(VISOR, new THREE.MeshPhysicalMaterial({ color: '#11161a', roughness: 0.05, transparent: true, opacity: 0.55, side: THREE.DoubleSide })); }
-  else { const m = cloth(null, accent); add(CAP, m); add(PEAK, m); }
+  else { const m = cloth(null, accent); add(CAP, m); add(kind === 'capback' ? PEAK_BACK : PEAK, m); }
   if (glasses) {
     const frame = new THREE.MeshStandardMaterial({ color: '#1b1a1a', roughness: 0.35, metalness: 0.5 });
     for (const s of [-1, 1]) { add(RING, frame).position.set(s * 0.033, 1.684, 0.121); add(TEMPLE, frame).position.set(s * 0.073, 1.69, 0.07); }

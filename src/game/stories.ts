@@ -41,9 +41,27 @@ export class Stories {
   /** Puts a story aside without losing earlier parts. */
   drop(): void { const { g } = this, m = g.runner.mission; if (!m || !taleOf(m.id)) return; g.stopRace(); g.runner.abort(); this.releaseAll(); g.hud.toast(m.title, 'القصة تنتظرك في الرسايل'); }
 
+  /** The step before this one, and whether everybody left the car for a talk. */
+  private before: Step | null = null;
+  private out = false;
+  /** They get out and stand around him: in front first, the rest in a second row. */
+  private alight(who: readonly SpeakerId[]): void {
+    const { g } = this, car = g.ride.state; g.ride.state = { ...car, vx: 0, vz: 0 }; g.driving.leave(); if (g.inCar) return; // he may still be rolling when he arrives
+    g.partner = who[0] ?? null;
+    this.out = true; const { player } = g, away = Math.atan2(player.x - car.x, player.z - car.z), taken: { x: number; z: number }[] = []; player.heading = away;
+    for (const id of who) {
+      const spot = this.standing({ x: player.x, z: player.z, heading: away }, taken); taken.push(spot); this.away.add(id);
+      g.people.bring(id, spot.x, spot.z, Math.atan2(player.x - spot.x, player.z - spot.z), true);
+    }
+  }
+  /** Whether somebody was moved for a story and must not vanish in front of him. */
+  moved(who: string): boolean { return (this.away as ReadonlySet<string>).has(who); }
   /** Brings the people a step needs to where it happens. */
   prepare(step: Step): void {
-    const { g } = this; if (step.type === 'enter' && g.indoors.room?.id === step.room) this.gather(step.room);
+    const { g } = this, { before } = this; this.before = step;
+    if (before?.type === 'goto' && before.outside && step !== before && g.inCar) this.alight(before.outside);
+    else if (this.out && step.type === 'goto') { this.out = false; if (step.needsCar) g.board(); }
+    if (step.type === 'enter' && g.indoors.room?.id === step.room) this.gather(step.room);
     if (step.type !== 'goto' || !step.meet) return;
     const { fuel, karak } = g.world.landmarks.sites, [x, z] = step.place === 'fuel' ? fuel.toWorld(0, 4) : step.place === 'karak' ? karak.toWorld(-2.4, 7) : g.world.places[step.place];
     step.meet.forEach((who, i) => { if (who === 'haidozo' || !g.people.npcs.has(who)) return; this.away.add(who); const a = i * 2.1 + 0.6; g.people.bring(who, x + Math.sin(a) * BESIDE, z + Math.cos(a) * BESIDE, a + Math.PI, step.place === 'fuel' || step.place === 'karak'); });
@@ -60,7 +78,7 @@ export class Stories {
   /** Free floor in front of the door that he can see from there, apart from the others. */
   private standing(door: Stand, taken: readonly { x: number; z: number }[]): { x: number; z: number } {
     const { collision } = this.g.world;
-    for (const far of [IN_FRONT, IN_FRONT + 0.6, IN_FRONT - 0.5, IN_FRONT + 1.3]) for (const turn of [0, 0.42, -0.42, 0.8, -0.8]) {
+    for (const far of [IN_FRONT, IN_FRONT + 0.6, IN_FRONT - 0.5, IN_FRONT + 1.3, IN_FRONT + 2]) for (const turn of [0, 0.42, -0.42, 0.8, -0.8]) {
       const a = door.heading + turn, at = (d: number) => ({ x: door.x + Math.sin(a) * d, z: door.z + Math.cos(a) * d }), spot = at(far);
       if (taken.some((t) => dist(t.x, t.z, spot.x, spot.z) < APART) || collision.resolve(spot.x, spot.z, 0.32).hit || [0.4, 0.7, 0.9].some((t) => collision.resolve(at(far * t).x, at(far * t).z, 0.1).hit)) continue;
       return spot;
@@ -96,5 +114,5 @@ export class Stories {
     const { g } = this, n = g.people.npcs.get(who); if (!n || (unseen && (n.hosted || dist(n.x, n.z, g.player.x, g.player.z) < UNSEEN))) return;
     this.away.delete(who); if (!n.hosted) g.people.release(who);
   }
-  releaseAll(): void { for (const who of [...this.away]) this.release(who, false); this.calm(); }
+  releaseAll(): void { this.before = null; this.out = false; for (const who of [...this.away]) this.release(who, false); this.calm(); }
 }

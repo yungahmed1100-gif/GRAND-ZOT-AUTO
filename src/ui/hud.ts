@@ -4,7 +4,7 @@ import { MAX_STARS } from '../entities/pursuit';
 import type { Marker, Task } from '../game/guidance';
 import { arabicNumber, el, setText } from './dom';
 
-export interface HudFrame { state: GameState; /** Explains a control the first time it is useful. */ hint: string | null; /** Weather in one word. */ sky: string; stars: number; kmh: number | null; prompt: string | null; /** What to do now, and the floating mark over the place. */ task: Task | null; marker: Marker | null; timeLeft: number | null; meter: { label: string; value: number } | null; drift: number; /** Police have lost sight of him; 1 means they give up. */ hidden: number | null; fight: { name: string; you: number; foe: number } | null }
+export interface HudFrame { state: GameState; /** What somebody says without being asked. */ caption: { who: string; text: string } | null; /** Explains a control the first time it is useful. */ hint: string | null; /** Weather in one word. */ sky: string; stars: number; kmh: number | null; prompt: string | null; /** What to do now, and the floating mark over the place. */ task: Task | null; marker: Marker | null; timeLeft: number | null; meter: { label: string; value: number } | null; drift: number; /** Police have lost sight of him; 1 means they give up. */ hidden: number | null; fight: { name: string; you: number; foe: number } | null }
 const toArabicDigits = (s: string) => s.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
 
 /** Key names are the only Latin letters and arrows in an instruction; touch buttons stand between « and ». */
@@ -23,6 +23,7 @@ export class Hud {
   private readonly foeName = el('span'); private readonly foeBar = el('i'); private readonly youBar = el('i');
   private readonly fight = el('div', 'fight', el('div', 'fighter', el('span', '', 'حيدوزو'), el('div', 'bar', this.youBar)), el('b', '', 'ضد'), el('div', 'fighter', this.foeName, el('div', 'bar', this.foeBar)));
   private readonly hintText = el('p'); private readonly hint = el('aside', 'coach', el('strong', '', 'تلميح'), this.hintText);
+  private readonly sayer = el('strong'); private readonly said = el('p'); private readonly caption = el('div', 'caption', this.sayer, this.said);
   private readonly drift = el('div', 'drift'); private readonly toasts = el('div', 'toasts'); private readonly splash = el('div', 'splash');
 
   constructor(radar: HTMLCanvasElement) {
@@ -30,7 +31,7 @@ export class Hud {
     this.toasts.setAttribute('role', 'status'); this.task.setAttribute('aria-label', 'المهمة'); this.taskGoal.setAttribute('aria-live', 'polite'); this.taskNow.setAttribute('aria-live', 'polite'); this.marker.setAttribute('aria-hidden', 'true'); this.root.append(this.marker);
     const chip = (label: string, value: HTMLElement) => el('div', 'chip', el('span', '', label), value);
     this.hint.setAttribute('role', 'status'); this.root.append(this.hint);
-    this.root.append(el('div', 'status', this.clock, this.money, this.stars, el('div', 'chips', chip('المعدل', this.gpa), chip('الحضور', this.attendance), chip('السمعة', this.rep))), radar, this.speedo, el('div', 'lower', this.drift, this.meter, this.timer, this.prompt), this.fight, el('div', 'side', this.task, this.toasts), this.splash);
+    this.root.append(el('div', 'status', this.clock, this.money, this.stars, el('div', 'chips', chip('المعدل', this.gpa), chip('الحضور', this.attendance), chip('السمعة', this.rep))), radar, this.speedo, el('div', 'lower', this.drift, this.meter, this.timer, this.prompt), this.fight, el('div', 'side', this.task, this.caption, this.toasts), this.splash);
   }
   render(f: HudFrame) {
     const s = f.state;
@@ -38,6 +39,7 @@ export class Hud {
     setText(this.gpa, arabicNumber(s.gpa, 2)); setText(this.attendance, `${arabicNumber(s.attendance)}٪`); setText(this.rep, arabicNumber(s.rep));
     [...this.stars.children].forEach((c, i) => c.classList.toggle('on', i < f.stars)); this.stars.classList.toggle('hot', f.stars > 0 && f.hidden === null); this.stars.classList.toggle('lost', f.hidden !== null); this.stars.style.setProperty('--left', String(1 - (f.hidden ?? 0)));
     this.fight.hidden = !f.fight; if (f.fight) { setText(this.foeName, f.fight.name); this.youBar.style.transform = `scaleX(${Math.max(0, f.fight.you)})`; this.foeBar.style.transform = `scaleX(${Math.max(0, f.fight.foe)})`; }
+    this.caption.hidden = !f.caption; if (f.caption) { setText(this.sayer, f.caption.who); setText(this.said, f.caption.text); }
     this.hint.hidden = !f.hint; if (f.hint) setText(this.hintText, f.hint);
     this.speedo.hidden = f.kmh === null; if (f.kmh !== null) setText(this.speed, arabicNumber(Math.round(f.kmh)));
     this.show(this.prompt, f.prompt); this.guide(f.task, f.marker);

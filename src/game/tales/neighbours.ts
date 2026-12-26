@@ -13,7 +13,7 @@ export const NEIGHBOUR_TALES: readonly Tale[] = [
         { type: 'choose', who: 'racer', text: 'موه تسوي لو كنت مكاني؟', options: [{ id: 'help', label: 'نشتغل ونسدد القسط. أنا وياك.' }, { id: 'sell', label: 'بيعها. وتعلم تصلح سيارات الناس.' }] },
         { type: 'say', when: 'help', lines: [['racer', 'تشتغل عشاني؟ أنا حطيت صورتك وأنت خسران خلفية جوالي!'], ['haidozo', 'أنا ما خسرت منك.'], ['racer', 'عدلتها ببرنامج.', 'shrug']] },
         { type: 'say', when: 'sell', lines: [['racer', 'أنا؟ أصلّح؟ أنا ما أعرف وين يحطوا الماي.', 'think'], ['haidozo', 'الأسطى يحتاج حد يمسك الكشاف.'], ['racer', 'أمسك كشاف؟ ... بكم؟']] }] },
-      { id: 'racer-2', title: 'القسط', from: 'racer', brief: 'اليوم آخر يوم. مازن لابس ساعة أبوه.', sms: 'اليوم آخر يوم. أبوي قال العصر. تعال، ولا تجيب طناح، يراهن علي.', startHour: 14.5, passengers: ['racer'], pickup: 'fuel', reward: { rep: 7 }, steps: [
+      { id: 'racer-2', title: 'القسط', from: 'racer', brief: 'اليوم آخر يوم. مازن لابس ساعة أبوه.', sms: 'اليوم آخر يوم. أبوي قال العصر. تعال، ولا تجيب عريس الجنة، يراهن علي.', startHour: 14.5, passengers: ['racer'], pickup: 'fuel', reward: { rep: 7 }, steps: [
         { type: 'earn', when: 'help', money: 5, text: 'لازم يكون معك ٥ ريال حال القسط (التوصيل من كرك ٧٧)' },
         { type: 'goto', place: 'fuel', text: 'خذ مازن من المحطة', needsCar: true, meet: ['mechanic'] },
         { type: 'say', when: 'help', lines: [['racer', 'أنا اشتغلت بعد! غسلت سبع سيارات. وحدة منهن ما كان راعيها طالب غسيل.', 'laugh'], ['haidozo', 'كم جمعت؟'], ['racer', 'ثلاثة ريال وتهديد.']] },
@@ -53,7 +53,7 @@ export const NEIGHBOUR_TALES: readonly Tale[] = [
     ],
     endings: [
       { when: 'hang', title: 'ما عندكم عذر', text: 'الكشف معلّق على باب القاعة. الحضور زاد، وواحد حط بطيخة على مكتب الدكتور.', reward: { gpa: 0.15, rep: 6 } },
-      { when: 'frame', title: 'أربع دقايق', text: 'الباب يتسكّر ثمان وأربع دقايق. طناح وصل ثمان وخمس، وقال الساعة عنده مقدّمة.', reward: { gpa: 0.1, rep: 10 } },
+      { when: 'frame', title: 'أربع دقايق', text: 'الباب يتسكّر ثمان وأربع دقايق. عبود وصل ثمان وخمس، وقال وقف يشم مخبز.', reward: { gpa: 0.1, rep: 10 } },
     ],
   },
   {
@@ -88,7 +88,7 @@ export const NEIGHBOUR_TALES: readonly Tale[] = [
         { type: 'goto', place: 'pitch', text: 'وضحى واقفة عند ساحة الشباب', needsCar: true, meet: ['wadha'] },
         { type: 'say', lines: [['wadha', 'أنت راعي الإيكو؟ توقعتك أطول.'], ['haidozo', 'وأنتِ اللي سبقتي مازن؟'], ['wadha', 'سبقته؟ كنت رايحة أجيب خبز، وهو كان يتسابق.', 'laugh'], ['wadha', 'أنا ميكانيكية سباقات. جيت أشوف كيف سيارة عمرها أكبر من طلابكم تفوز.', 'think']] },
         { type: 'race', places: ['gate', 'lecture'], pace: 12.8, rival: 'wadha', text: 'سابق وضحى: مرّ على البوابة وبعدها القاعة' },
-        { type: 'say', lines: [['wadha', 'تدخل المنعطف بدري، وتدعس متأخر، وسلندر واحد عندك راقد. وفزت.', 'clap'], ['haidozo', 'السلندر اسمه طناح.'], ['wadha', 'ما ضحكت. طيب ضحكت شوي.', 'laugh']] },
+        { type: 'say', lines: [['wadha', 'تدخل المنعطف بدري، وتدعس متأخر، وسلندر واحد عندك راقد. وفزت.', 'clap'], ['haidozo', 'السلندر اسمه ابو فرح.'], ['wadha', 'ما ضحكت. طيب ضحكت شوي.', 'laugh']] },
         { type: 'choose', who: 'wadha', text: 'كيف سويتها؟ وبدون نفخ.', options: [{ id: 'learn', label: 'حظ. وأبغى أتعلم. علميني.' }, { id: 'brag', label: 'موهبة. تبغي توقيع على السمبوسة؟' }] },
         { type: 'say', when: 'learn', lines: [['wadha', 'أول سواق في البلاد يقول «علميني». بكتب التاريخ.', 'think'], ['wadha', 'عندي رالي في الجبل. لو جيت، بخليك تمسك المفاتيح. الصغيرة.', 'wave']] },
         { type: 'say', when: 'brag', lines: [['wadha', 'التوقيع خله على ورقة خسارتك الجاية.', 'laugh'], ['haidozo', 'متى؟'], ['wadha', 'بخبرك. وقتها بكون شبعانة.', 'wave']] }] },
@@ -102,7 +102,7 @@ export const NEIGHBOUR_TALES: readonly Tale[] = [
         { type: 'say', lines: [['wadha', 'بسيارة عائلية. في طلعة. وأنا مركبة قطعة أغلى منها.', 'think'], ['haidozo', 'تبغي سلف؟ أعرف واحد عنده دفتر.'], ['wadha', 'أبغاك في الفريق.', 'clap']] },
         { type: 'choose', who: 'wadha', text: 'أنا أسوق، وأنت تقرا الطريق. ولا العكس؟', options: [{ id: 'codriver', label: 'سوقي أنتِ. أنا أقول يمين ويسار، وأغلط بينهم.' }, { id: 'driver', label: 'أسوق أنا. وأنتِ تصيحي علي.' }] },
         { type: 'say', when: 'codriver', lines: [['wadha', 'يمين هذي ولا هذي؟ ارفع يدك.'], ['haidozo', '(يرفع اليسار)', 'wave'], ['wadha', 'بنكتبها على يدك.', 'laugh']] },
-        { type: 'say', when: 'driver', lines: [['wadha', 'شرط: أغير التواير، وأشيل الكنبة اللي في الشنطة.'], ['haidozo', 'هذا طناح.'], ['wadha', 'يتم. نحتاج وزن.', 'laugh']] }] },
+        { type: 'say', when: 'driver', lines: [['wadha', 'شرط: أغير التواير، وأشيل الكنبة اللي في الشنطة.'], ['haidozo', 'هذا ابو فرح راقد.'], ['wadha', 'يتم. نحتاج وزن.', 'laugh']] }] },
     ],
     endings: [
       { when: 'codriver', title: 'يمين. لا، يمين الثانية', text: 'فريق وضحى خلّص الرالي ثالث. وقفوا مرتين لأن الملاح أشر على مطعم.', reward: { money: 10, rep: 10 } },

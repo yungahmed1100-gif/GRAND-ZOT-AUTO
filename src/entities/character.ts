@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SOAKED, WETNESS } from '../world/wet';
 import type { FighterPose } from '../game/fight';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { poseChore, type Chore, poseFighter, posePlea, poseCarry, poseRider , type Plea } from './fightPose';
+import { poseChore, type Chore, poseFighter, posePlea, poseCarry, poseBroadSeat, poseKumma, poseRider, type Plea } from './fightPose';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { models } from '../core/assets';
 import { damp } from '../core/math';
@@ -18,7 +18,7 @@ export type WomanFace = typeof WOMEN_FACES[number];
 export const isWomanFace = (face: string | undefined): face is WomanFace => (WOMEN_FACES as readonly string[]).includes(face ?? '');
 /** People in working clothes: one scan from hair to shoes. */
 export type Whole = 'builder' | 'foreman' | 'courier' | 'gardener' | 'tourist' | 'office' | 'sporty';
-export interface Look { headgear: 'kumma' | 'massar' | 'hijab' | 'cap' | 'helmet' | 'none'; robe: string; accent: string; skin: string; face?: Face | WomanFace; outfit?: 'dishdasha' | 'kurta' | 'abaya' | 'tunic' | 'coat' | 'suit' | 'cardigan' | 'site'; width?: number; height?: number; beard?: 'none' | 'short' | 'full' | 'grey'; glasses?: boolean; whole?: Whole }
+export interface Look { headgear: 'kumma' | 'massar' | 'hijab' | 'cap' | 'capback' | 'helmet' | 'none'; robe: string; accent: string; skin: string; face?: Face | WomanFace; outfit?: 'dishdasha' | 'kurta' | 'track' | 'polo' | 'shirt' | 'denim' | 'hoodie' | 'abaya' | 'tunic' | 'coat' | 'suit' | 'cardigan' | 'site'; width?: number; height?: number; beard?: 'none' | 'short' | 'full' | 'grey'; glasses?: boolean; whole?: Whole }
 export const HAIDOZO: Look = { face: 'haidozo', headgear: 'kumma', robe: '#f7f6f2', accent: '#8c1c2f', skin: '#b98260', beard: 'short' };
 
 /** Ground speed in m/s at which each captured clip was walked; playback is scaled so feet do not slide. */
@@ -26,12 +26,14 @@ const WALK_SPEED = 1.4, RUN_SPEED = 3.1, BIG = 1.35, FADE = 9, RISE = 0.9;
 /** The skin colour the scans already have, so `Look.skin` can shift them lighter or darker. */
 const SCAN_SKIN = new THREE.Color('#a8714f'), PALE_SCANS: Partial<Record<Face | WomanFace | Whole, number>> = { mona: 0.66, ruqa: 0.7, broad: 0.62, uncle: 0.6, soft: 0.75, old: 0.5, office: 0.62, sporty: 0.62, courier: 0.62, gardener: 0.62, builder: 0.62, tourist: 0.8 };
 /** The same for the hands that belong to an outfit. */
-const HAND_TONE: Partial<Record<NonNullable<Look['outfit']>, number>> = { suit: 2.5, coat: 0.7, cardigan: 0.75 };
+const HAND_TONE: Partial<Record<NonNullable<Look['outfit']>, number>> = { suit: 2.5, coat: 0.7, cardigan: 0.75, track: 0.62, shirt: 0.62, polo: 0.8, denim: 1.5 };
+/** Scans in colours of their own, where `robe` only shades them. */
+const COLOURFUL: readonly NonNullable<Look['outfit']>[] = ['coat', 'suit', 'cardigan', 'site', 'track', 'polo', 'shirt', 'denim', 'hoodie'];
 /** Room for any pose, so nobody is culled while still in view. */
 const BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.3);
 const OPEN_BACK: Face[] = ['young', 'stern'];
 /** Short acting for a scene, played while standing. */
-export type Gesture = 'laugh' | 'shrug' | 'sad' | 'wave' | 'clap' | 'drink' | 'think' | 'angry';
+export type Gesture = 'laugh' | 'shrug' | 'sad' | 'wave' | 'clap' | 'drink' | 'think' | 'angry' | /** Straightens his cap, as Haidozo does before a lie. */ 'kumma';
 const GESTURES: ReadonlySet<string> = new Set<Gesture>(['laugh', 'shrug', 'sad', 'wave', 'clap', 'drink', 'think', 'angry']);
 type Clip = 'idle' | 'walk' | 'run' | 'talk' | 'sit' | 'phone' | Gesture;
 
@@ -128,8 +130,8 @@ export class Character {
   constructor(look: Look) {
     const woman = look.headgear === 'hijab', source = models[woman ? 'people-f' : 'people-m'];
     if (!source) { this.simple = new SimpleFigure(look); this.root.add(this.simple.root); return; }
-    const face = look.face ?? (woman ? 'layla' : 'calm'), width = look.width ?? 1, outfit = look.outfit ?? (woman ? 'abaya' : 'dishdasha');
-    const wanted = new Set(look.whole ? [`man-${look.whole}`] : woman ? [`woman-${outfit}`, `face-${isWomanFace(face) ? face : 'layla'}`, ...(outfit === 'abaya' ? [] : ['shawl']), ...(outfit === 'site' ? ['helmet'] : [])] : [width > BIG && outfit === 'dishdasha' ? 'body-big' : `body-${outfit}`, `head-${face}`, ...((OPEN_BACK as string[]).includes(face) ? ['scalp'] : [])]);
+    const face = look.face ?? (woman ? 'layla' : 'calm'), width = look.width ?? 1, outfit = look.outfit ?? (woman ? 'abaya' : 'dishdasha'); this.broad = outfit === 'hoodie';
+    const wanted = new Set(look.whole ? [`man-${look.whole}`] : woman ? [`woman-${outfit}`, `face-${isWomanFace(face) ? face : 'layla'}`, ...(outfit === 'abaya' ? [] : ['shawl']), ...(outfit === 'site' ? ['helmet'] : [])] : [width > BIG && outfit === 'dishdasha' ? 'body-big' : `body-${outfit}`, `head-${face}`, ...((OPEN_BACK as string[]).includes(face) ? ['scalp'] : []), ...(look.headgear === 'none' ? [`crown-${face}`] : [])]);
     const figure = clone(source.scene), extra: THREE.Object3D[] = [], skin = new THREE.Color(look.skin);
     skin.setRGB(skin.r / SCAN_SKIN.r, skin.g / SCAN_SKIN.g, skin.b / SCAN_SKIN.b);
     const faceSkin = skin.clone().multiplyScalar(PALE_SCANS[look.whole ?? face] ?? 1), white = new THREE.Color('#ffffff');
@@ -137,9 +139,9 @@ export class Character {
       if (!(o instanceof THREE.SkinnedMesh)) return;
       const part = o.parent?.name && wanted.has(o.parent.name) ? o.parent.name : o.name;
       if (!wanted.has(part)) { extra.push(o); return; }
-      const material = o.material as THREE.MeshStandardMaterial, head = part.startsWith('head') || part.startsWith('face') || part === 'scalp' || (look.whole !== undefined && /head|opacity/.test(material.name)), scarf = part === 'shawl';
+      const material = o.material as THREE.MeshStandardMaterial, head = part.startsWith('head') || part.startsWith('face') || part.startsWith('crown') || part === 'scalp' || (look.whole !== undefined && /head|opacity/.test(material.name)), scarf = part === 'shawl';
       const cloth = look.whole ? white : woman ? (scarf ? new THREE.Color(look.accent).lerp(white, 0.35) : white) : head ? white : new THREE.Color(look.robe);
-      o.material = tinted(material, `${head ? 'h' : scarf ? 's' : 'b'}${look.skin}${woman ? look.accent + look.robe : look.robe}${look.whole ?? face}${woman ? outfit : ''}`, head || look.whole ? faceSkin : skin.clone().multiplyScalar(HAND_TONE[outfit] ?? 1), cloth, { head, woman, robe: !head && !look.whole && (outfit === 'dishdasha' || outfit === 'abaya'), paint: outfit === 'tunic' && !head && !scarf ? new THREE.Color(look.robe) : undefined, band: woman && head ? (outfit === 'abaya' ? new THREE.Color('#0d0c0f') : new THREE.Color(look.accent).lerp(white, 0.2).multiplyScalar(0.55)) : undefined, dyed: !head && (look.whole !== undefined || ['coat', 'suit', 'cardigan', 'site'].includes(outfit)), tone: look.skin });
+      o.material = tinted(material, `${head ? 'h' : scarf ? 's' : 'b'}${look.skin}${woman ? look.accent + look.robe : look.robe}${look.whole ?? face}${woman || COLOURFUL.includes(outfit) ? outfit : ''}`, head || look.whole ? faceSkin : skin.clone().multiplyScalar(HAND_TONE[outfit] ?? 1), cloth, { head, woman, robe: !head && !look.whole && (outfit === 'dishdasha' || outfit === 'abaya'), paint: outfit === 'tunic' && !head && !scarf ? new THREE.Color(look.robe) : undefined, band: woman && head ? (outfit === 'abaya' ? new THREE.Color('#0d0c0f') : new THREE.Color(look.accent).lerp(white, 0.2).multiplyScalar(0.55)) : undefined, dyed: !head && (look.whole !== undefined || COLOURFUL.includes(outfit)), tone: look.skin });
       o.receiveShadow = true; o.castShadow = !(woman && head); o.userData.shadeless = woman && head; // a scarf already throws the head's shadow
       o.boundingSphere = BOUNDS; // three.js would measure this once, in whatever pose came first
     });
@@ -150,7 +152,7 @@ export class Character {
       const hat = headwear(look.headgear, look.accent, look.glasses ?? false), bone = figure.getObjectByName('Bip01_Head');
       figure.add(hat); bone?.attach(hat); this.hat = hat;
     }
-    if (width <= BIG) figure.scale.set(0.35 + width * 0.65, 1, 0.35 + width * 0.65);
+    if (width <= BIG || outfit !== 'dishdasha' && outfit !== 'hoodie') figure.scale.set(0.35 + width * 0.65, 1, 0.35 + width * 0.65);
     this.root.scale.setScalar(look.height ?? 1);
     this.mixer = new THREE.AnimationMixer(figure); this.clips = source.animations;
     for (const clip of source.animations) { if (GESTURES.has(clip.name)) continue; const a = this.mixer.clipAction(clip); a.play(); a.weight = clip.name === 'idle' ? 1 : 0; this.actions[clip.name as Clip] = a; }
@@ -169,6 +171,8 @@ export class Character {
   /** People far away cast no shadow. */
   set shaded(on: boolean) { if (on === this.casts) return; this.casts = on; this.root.traverse((o) => { if (o instanceof THREE.SkinnedMesh) o.castShadow = on && !o.userData.shadeless; }); }
   private casts = true;
+  /** His own hands would disappear inside his clothes when he sits. */
+  private broad = false;
 
   /** Sits on a motorcycle, with a helmet over the kumma, or in a seat. */
   ride(motorcycle: boolean) {
@@ -211,6 +215,8 @@ export class Character {
     if (this.pose === 'ride') poseRider(this.root, this.body);
     if (this.rising > 0) { this.rising -= dt; const k = THREE.MathUtils.smoothstep(this.rising / RISE, 0, 1); for (const { bone, q, p } of this.lay) { bone.quaternion.slerp(q, k); if (bone.name === 'Bip01_Pelvis') bone.position.lerp(p, k); } if (this.rising <= 0) this.lay = []; }
     this.hold(speed < 0.3 ? this.chore ?? (this.pose === 'phone' ? 'phone' : undefined) : undefined); if (this.chore && speed < 0.3) poseChore(this.root, this.body, this.chore, PEOPLE_TIME.value + this.root.id);
+    if (this.broad && this.pose === 'sit') poseBroadSeat(this.root, this.body);
+    if (this.acting === 'kumma') poseKumma(this.root, this.body, PEOPLE_TIME.value);
     if (this.carrying) poseCarry(this.root, this.body);
     if (this.pleading) posePlea(this.root, this.body, this.pleading);
     if (this.fighting) this.body.rotation.x = poseFighter(this.root, this.body, this.fighting);

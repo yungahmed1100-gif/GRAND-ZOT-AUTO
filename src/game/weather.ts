@@ -39,8 +39,8 @@ export const SKY_NAMES: Record<Sky, string> = { clear: 'صحو', cloud: 'غيم'
 /** What the phone shows when the weather turns. */
 export const SKY_NEWS: Record<Sky, readonly [title: string, text: string]> = {
   clear: ['صحا الجو', 'والغسيل اللي على السطح يشكركم.'],
-  cloud: ['غيّمت', 'طناح يقول بتمطر. يقولها من سنتين.'],
+  cloud: ['غيّمت', 'جدو يقول بتمطر. كان يشتغل في الأرصاد. يقول.'],
   dust: ['غبار', 'سكّر الدريشة. والثانية. واللي في المطبخ.'],
   rain: ['مطر!', 'البلاد كلها طلعت تصور. انتبه، الشارع زلق.'],
 };
-export const WADI_NEWS = ['الوادي نازل!', 'لا تقطعه بالسيارة، حتى لو قال لك طناح: عادي.'] as const;
+export const WADI_NEWS = ['الوادي نازل!', 'لا تقطعه بالسيارة، حتى لو قال لك عريس الجنة: عادي.'] as const;

@@ -62,8 +62,8 @@ export class Surprises {
   }
   /** Begins a scene; `id` picks one, for tests. */
   start(id?: string): boolean {
-    const { g } = this, next = id ? { scene: SCENES.find((s) => s.id === id)!, seen: this.seen } : nextScene(this.seen), { scene } = next, spot = this.place(scene.kind === 'push'); if (!spot) return false;
-    this.seen = next.seen; const npc = this.person(scene.id, scene.look), facing = Math.atan2(spot.road[0] - spot.at[0], spot.road[1] - spot.at[1]);
+    const { g } = this, next = id ? { scene: SCENES.find((s) => s.id === id)!, seen: this.seen } : nextScene(this.seen, Math.random, g.state.visited.filter((v) => v.startsWith('street:')).map((v) => v.slice(7))), { scene } = next, spot = this.place(scene.kind === 'push'); if (!spot) return false;
+    this.seen = next.seen; const npc = this.person(scene.after ?? scene.id, scene.look), facing = Math.atan2(spot.road[0] - spot.at[0], spot.road[1] - spot.at[1]);
     Object.assign(npc, { x: spot.at[0], z: spot.at[1], heading: facing, rest: facing, haunt: undefined, chase: undefined, busy: false });
     this.now = { scene, npc, heard: false, busy: false };
     if (scene.kind === 'push') { const car = new Car({ color: scene.color, kind: 'saloon', close: true }, ...spot.road, spot.heading, g.world.field, g.world.collision); this.now.car = car; g.driving.stand(car); }

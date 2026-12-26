@@ -41,3 +41,4 @@ html, body { overscroll-behavior: none; } #view { touch-action: none; }
 .turn-me { position: fixed; inset: 0; display: none; place-content: center; justify-items: center; gap: 14px; padding: 30px; text-align: center; pointer-events: auto; background: linear-gradient(200deg, var(--night), var(--plum)); } .turn-me h2 { font: 400 2.4rem/1.2 var(--display); color: var(--apricot); } .turn-me p { font-weight: 600; line-height: 1.7; }
 .turn-me i { width: 54px; height: 96px; border: 5px solid var(--cream); border-radius: 12px; animation: turn-me 2.4s var(--ease) infinite; } @keyframes turn-me { 0%, 20% { transform: none; } 60%, 100% { transform: rotate(-90deg); } }
 @media (orientation: portrait) { .by-touch .turn-me { display: grid; } }
+.by-touch .caption { padding: 5px 11px 6px; } .by-touch .caption strong { font-size: 0.7rem; } .by-touch .caption p { font-size: 0.84rem; line-height: 1.45; }

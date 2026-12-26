@@ -18,6 +18,8 @@ npm run playthrough -- groom --repeat=8      # one mission repeatedly, to judge 
 npm run playthrough -- job:water job:key    # the deliveries and Mazen's races (also job:karak, campus, old, jebel)
 npm run playthrough -- tales                 # every part of every personal story with both choices (or a part: tale:tannah-1:0)
 npm run monkey -- --sessions=6 --minutes=10  # random keys: crashes, frozen screens, stuck places, lost saves (--seed, --fault=wall proves it notices)
+node tools/cast.mjs                          # photograph the friends and parents side by side into shots/cast.jpg
+node tools/scenes.mjs dinner endHide          # photograph story talks, the motorcycle, the hostel and captions (no name: all)
 npm run phone                                # the game at phone size with real touch events, and what the light graphics cost
 npm run map                                  # regenerate public/map.json from data/
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/assets/build-cars.py   # rebuild a model file (also build-people, build-props)
@@ -31,7 +33,7 @@ node tools/assets/pack-models.mjs            # after any of them: compress the m
 - Comedy first, even as visuals become realistic. "Light GTA": fist fights and borrowed cars are allowed; no guns, blood or killing. Police chase and fine, nothing more.
 - Run the `humanizer` skill on every script (dialogue, missions, phone and feed text).
 - All player-facing text is Omani Arabic, RTL, with Arabic-Indic digits (`arabicNumber`).
-- Haidozo wears a dishdasha and kumma. The homies are طناح، عبود الدب، عريس الجنة، جدو، ابو فرح.
+- Haidozo wears a dishdasha and kumma. The homies are طناح (serious, trains, wants a career)، عبود الدب (big, gamer, feeds everybody)، عريس الجنة (gangster who secretly repairs what he takes)، جدو (عبدالصمد, 35, a new old job in every story)، ابو فرح (asleep and wise). How each one talks is in `docs/characters.md`; read it before writing a line.
 - The Echo starts slow and is upgraded with earned money. It is a lookalike: no real car branding.
 - Flirting (`rizz.ts`) is light comedy between adults; a refusal must be respected.
 - The house is سكنات النازحون, and places should match their real locations and street views.
@@ -64,7 +66,7 @@ node tools/assets/pack-models.mjs            # after any of them: compress the m
 
 **Driving.** `Driving` (`src/game/driving.ts`) owns whatever Haidozo drives: `game.car` is always the Echo, `game.ride` is the car in use, which may be borrowed from `world.parked` or from `Traffic`. `roadSpec` lowers grip on sand (`world.tarmac`) and power with damage; borrowing a parked car opens its yard gate, and `canReachRoad` moves a walled-in one to the road; a wreck must still be able to finish every mission. `Knockables` moves the small objects listed in `world.loose`, `Skids` draws tyre marks, and `People` make bystanders jump clear of moving cars, so nobody is ever hit. Missions with passengers accept only the Echo.
 
-**Vehicles.** `src/entities/vehicleKinds.ts` gives each kind (cars, two muscle cars, two motorcycles, two lorries) its size, mass, turning circle, camera and engine voice; every system reads it from there, and `LAYOUT` in `carModel.ts` must match the Blender script. `crash.ts` shares speed by mass. `src/world/specials.ts` parks the rare ones, `state.garage` holds the one won from مازن, and `src/game/haul.ts` has the two delivery jobs.
+**Vehicles.** `src/entities/vehicleKinds.ts` gives each kind (cars, two muscle cars, two motorcycles, two lorries) its size, mass, turning circle, camera and engine voice; every system reads it from there, and `LAYOUT` in `carModel.ts` must match the Blender script. `crash.ts` shares speed by mass. `src/world/specials.ts` parks the rare ones and عريس الجنة's motorcycle with its `lightStrips` (glowing paint, no light), `state.garage` holds the one won from مازن, and `src/game/haul.ts` has the two delivery jobs.
 
 **Physics.** `src/physics/` is a small Rapier world that exists only around what is moving, loaded after the first screen; without it `Knockables` and falls use simple movement. Things in `world.loose` are instanced until touched, then become bodies (at most 36 at once). `firm` things such as lamp posts fall only above that speed. Cars still drive on `stepCar`, which every mission is tuned to, and only push physics bodies. `Tumbles` handles rag dolls: only the loser of a fight, or Haidozo himself, may fall.
 
@@ -90,7 +92,7 @@ node tools/assets/pack-models.mjs            # after any of them: compress the m
 
 **Women and outings.** `crushes.ts` holds each woman's look, job and own conversation; all are adults with a stated age, job or late study year. A number leads to a message in the phone and one friendly outing (`outing.ts`). Three bad answers or a refusal end it for the day.
 
-**Street surprises.** `streetScenes.ts` holds the small scenes that pop up while he roams, and `Surprises` (`src/game/surprises.ts`) runs one at a time: talk with choices, catch somebody on foot, or push a car. They never start during a mission, job or police chase, and keep 70 m away from places of worship. `game.surprises.start('sandals')` in the console begins one at once.
+**Street surprises.** `streetScenes.ts` holds the small scenes that pop up while he roams, and `Surprises` (`src/game/surprises.ts`) runs one at a time: talk with choices, catch somebody on foot, or push a car. A scene with `after` is the second meeting with the same person. They never start during a mission, job or police chase, and keep 70 m away from places of worship. `game.surprises.start('sandals')` in the console begins one at once.
 
 **Fights.** `Fight` (`src/game/fight.ts`) is a pure state machine; `Brawl` connects it to people, input and sound, and `poseFighter` bends the arms on top of the captured motion. Only the grown men in `ROWDIES` and willing homies can be fought, and nobody gets hurt: the loser gives up with a joke.
 
@@ -112,7 +114,13 @@ node tools/assets/pack-models.mjs            # after any of them: compress the m
 
 **State.** `GameState` is immutable and changes through `Game.update`, which is also where achievements are awarded; bypassing it skips them. It is saved to localStorage, so new fields need a default in `newGame()`; `mend` replaces broken values from it one by one, and lists of anything but strings need a sample in `SHAPES`.
 
-**Missions** are data in `missions.ts`, executed by `MissionRunner`, which knows nothing about rendering or UI. `say` and `quiz` steps wait for the UI to call `advance()`. The order of `MISSIONS` is the story order and the save stores an index into it, so inserting missions needs a new `STORY` number and a list of the old order for `resumeAt`. `fight`, `film`, `race`, `throw` and `topple` steps finish through `Game.happened`. After changing missions, the map, car or police, run `npm run playthrough`.
+**The lie.** Haidozo told his mother that he is first in his class. The main story remembers his decisions in `state.plot` (`oil`: `father` or `car`; `dinner`: `table` or `hide`), steps with `when` follow them, and `graduationOf` picks one of three endings. `settlePlot` fills in decisions that an old save has already passed. The gesture `kumma` (he straightens his cap) comes before every lie and never with the truth; `tests/story.test.ts` checks this.
+
+**Parents.** `GUESTS` in `cast.ts` are people who are not in town until a step brings them (`meet`). A `goto` with `outside` makes everybody leave the car for the talk that follows (`Stories.alight`), because inside the car no faces can be seen.
+
+**Unasked words.** `Chatter` (`src/game/chatter.ts`) connects two pure modules to the game. `reactions.ts` picks what friends and strangers say from what just happened (`Facts`); lines with `when` come first, and nobody repeats himself before he runs out. `carTalk.ts` lets passengers talk while driving: `EXCHANGES` belong to missions or to a pair with an old argument, `JOLTS` answer a crash, speed, a drift or an escape. It is silent in chases, talks and the last 20 seconds of a limit. `HudFrame.caption` shows it under the task panel.
+
+**Missions** are data in `src/game/missions/` (one file per act), executed by `MissionRunner`, which knows nothing about rendering or UI. `say` and `quiz` steps wait for the UI to call `advance()`. The order of `MISSIONS` is the story order and the save stores an index into it, so inserting missions needs a new `STORY` number and a list of the old order for `resumeAt`. `fight`, `film`, `race`, `throw` and `topple` steps finish through `Game.happened`. After changing missions, the map, car or police, run `npm run playthrough`.
 
 ## Performance rules that are easy to break
 

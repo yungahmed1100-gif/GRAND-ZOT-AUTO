@@ -88,7 +88,7 @@ export class Phone {
   }
   private fetchCar() {
     const { g } = this, p = g.world.graph.snap(g.player.x, g.player.z);
-    if (g.inCar && !g.driving.borrowed) { g.hud.toast('طناح مستغرب', 'أنت راكبها يا حيدوزو'); return; }
+    if (g.inCar && !g.driving.borrowed) { g.hud.toast('طناح سكت ثانيتين', 'أنت راكبها يا حيدوزو'); return; }
     if (p.distance > CALL_RANGE) { g.hud.toast('بعيد عن الشارع', 'قرّب من الشارع وطناح بيوصلها'); return; }
     g.car.state = { x: p.x + Math.sin(p.heading) * PARKED_AHEAD, z: p.z + Math.cos(p.heading) * PARKED_AHEAD, heading: p.heading, vx: 0, vz: 0, steer: 0 }; g.hud.toast('وصلت الإيكو', 'والمقعد مرجوع لورا للآخر', 'win');
   }
