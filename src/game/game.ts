@@ -37,6 +37,8 @@ import { RELIEF } from '../world/relief';
 import { THROUGH } from '../world/through';
 import { Guidance } from './guidance';
 import { Chatter } from './chatter';
+import { JunctionDuty } from './junction';
+import { trafficShare } from '../entities/rhythm';
 import { FAIL_TEXT, MissionRunner, type Happening } from './missionRunner';
 import { NAMES } from './cast';
 import { calling, taleOf } from './tales';
@@ -62,6 +64,7 @@ import { Pipeline } from './pipeline';
 import { TouchPad } from '../ui/touchPad';
 import type { Around } from '../core/touch';
 import { VIEW } from '../world/reach';
+import { bake } from '../world/bake';
 import { Jostle } from './jostle';
 import { Player } from './player';
 import { Physics, type Shover } from '../physics/engine';
@@ -75,7 +78,7 @@ const HORN_REPLIES = ['سمعناك، والجيران سمعوك بعد!', 'ا�
 const STOP_LINES = { car: ['وقف! طفّي السيارة ونزّل الجامة!', 'خلاص وصلنا. إيدك على السكان، والثانية بعد.', 'لا تتحرك! توني قافل الباب على ثوبي.'], foot: ['وقف! أنا متغدي مضبي، لا تركضني!', 'ارجع هنا! البوت جديد ويعوّر!', 'على وين؟ السيارة أسرع مني، بس أنا أعند!'] } as const;
 /** Share of the sunlight that dust in the air shows, and the light on steam under a roof. */
 const BEAM = 0.09, INDOOR = new THREE.Color(0.7, 0.64, 0.54), LIT = new THREE.Color(), SPOT = new THREE.Vector3();
-const MAX_STEP = 1 / 60, MAX_FRAME = 0.1, HOURS_PER_SECOND = 1 / 60, SPEED_LIMIT = 105, FINES = [5, 5, 8, 12, 18] as const, AUTOSAVE = 12, HORN_HEARD = 16, HORN_PITCH = 2.3, DETAIL_RANGE = 65, MEET_SIZE = 18, ARRIVED = 14, TAIL_GONE = 130;
+const MAX_STEP = 1 / 60, MAX_FRAME = 0.1, HOURS_PER_SECOND = 1 / 60, SPEED_LIMIT = 105, FINES = [5, 5, 8, 12, 18] as const, AUTOSAVE = 12, HORN_HEARD = 16, HORN_PITCH = 2.3, DETAIL_RANGE = 48, DALLAH_SEEN = 170, MEET_SIZE = 18, ARRIVED = 14, TAIL_GONE = 130;
 
 const BUSTED = ['سوق بهدوء يا حيدوزو.', 'الشرطي طلب سيلفي مع الإيكو.', 'قال لك: أعرف أبوك.', 'والرخصة صورتك فيها راقد.'] as const;
 
@@ -150,6 +153,7 @@ export class Game {
   readonly outing: Outing;
   readonly stories: Stories;
   readonly chatter: Chatter;
+  readonly sergeant: JunctionDuty;
   readonly surprises: Surprises;
   readonly cameras: SpeedCameras;
   readonly hostel: ReturnType<typeof createHostel>;
@@ -168,7 +172,7 @@ export class Game {
     const camera = new THREE.PerspectiveCamera(58, 1, 0.2, 16000);
     this.pipeline = new Pipeline(this.renderer, this.scene, camera);
     this.sky = new SkySystem(this.scene, this.renderer); this.pipeline.sun = this.sky.sun;
-    this.world = createWorld(map, this.scene);
+    this.world = createWorld(map, this.scene, this.renderer);
     const { field, collision, graph, home, free } = this.world;
     this.player = new Player(field, collision, this.world.footing); this.player.teleport(...home.spawn, home.facing);
     this.car = new Car({ color: OWN_PAINT, kind: 'echo', plate: '٧٧ ح ز', rims: this.state.rims }, ...home.carSpot, home.carHeading, field, collision, true);
@@ -189,7 +193,7 @@ export class Game {
     document.getElementById('ui')!.append(this.touchPad.root, this.hud.root, this.dialog.root, this.menu.root); this.phone.mount(document.getElementById('ui')!); this.cameras = new SpeedCameras(this, document.getElementById('ui')!);
     this.police.onStepOut = (inCar) => { this.audio.door(); const lines = STOP_LINES[inCar ? 'car' : 'foot']; this.hud.toast('الشرطي', lines[Math.floor(Math.random() * lines.length)], 'bad'); };
     this.runner = new MissionRunner({ onStep: (s) => void this.onStep(s), onComplete: (m) => this.onComplete(m), onFail: (m, r) => void this.onFail(m, FAIL_TEXT[r]), onVisit: (p) => this.update((s) => addUnique(s, 'visited', p)) });
-    this.activities = new Activities(this); this.jobs = new Jobs(this); this.hands = new Hands(this); this.outing = new Outing(this); this.stories = new Stories(this); this.chatter = new Chatter(this); this.surprises = new Surprises(this); this.hostel = createHostel(this.world.home); this.scene.add(this.hostel.group); this.indoors = new Indoors(this, document.getElementById('ui')!);
+    this.activities = new Activities(this); this.jobs = new Jobs(this); this.hands = new Hands(this); this.outing = new Outing(this); this.stories = new Stories(this); this.chatter = new Chatter(this); this.sergeant = new JunctionDuty(this); this.surprises = new Surprises(this); this.hostel = createHostel(this.world.home); this.scene.add(this.hostel.group); this.indoors = new Indoors(this, document.getElementById('ui')!);
     this.townGroups = [...this.world.town, this.hostel.group, this.traffic.group, this.police.group, this.goats.group, this.effects.group, this.driving.skids.mesh, this.driving.props.group, this.car.model.root];
     const resize = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); const f = this.features; this.renderer.setPixelRatio(Math.min(devicePixelRatio, f.ratio)); this.renderer.setSize(innerWidth, innerHeight, false); this.pipeline.resize(innerWidth, innerHeight, f.scale * this.renderScale.value, f); };
     this.resize = resize; addEventListener('resize', resize); resize();
@@ -331,11 +335,12 @@ export class Game {
     this.driving.place(step, night, this.input.down('KeyS', 'ArrowDown', 'Space'));
     if (paused) this.player.speed = 0; this.player.place(step);
     const cars = [...new Set([this.ride, ...this.driving.standing]), ...this.police.active, ...(this.race ? [this.race.car] : []), ...(this.tail ? [this.tail.car] : [])], solid = cars.flatMap((c) => c.footprint);
-    for (const c of [...cars, ...this.traffic.drivers.map((d) => d.car)]) c.model.simplify?.(dist(c.state.x, c.state.z, at.x, at.z) > DETAIL_RANGE);
-    if (!inside) this.traffic.update(step, night, at, this.inCar ? solid : [...solid, { x: this.player.x, z: this.player.z, r: 0.5 }]);
+    for (const c of [...cars, ...this.traffic.drivers.map((d) => d.car)]) c.model.simplify?.(dist(c.state.x, c.state.z, at.x, at.z) > DETAIL_RANGE * VIEW.reach);
+    if (!inside) this.traffic.update(step, night, at, this.inCar ? solid : [...solid, { x: this.player.x, z: this.player.z, r: 0.5 }], (this.race ? 0.45 : 1) * trafficShare(this.state.day, this.state.hour), this.sergeant.control);
     const riding = new Set<string>(this.runner.mission?.passengers && this.inCar && !this.awaitingPickup ? this.runner.mission.passengers : []); if (this.race) riding.add(this.race.rival);
     const movers = [...cars, ...this.traffic.drivers.map((d) => d.car)].map((c) => ({ ...c.state, long: Math.max(0, c.body.half - 2.4), wide: Math.max(0, c.body.width - 0.98) }));
     this.people.update(step, this.player, riding, inside ? [] : movers); if (this.dialog.open) this.people.talking(dt, this.player, this.inCar ? null : this.player.body, this.partner); else this.partner = null; if (step) { this.shoulders(step); if (!inside) this.townLife(step, movers); }
+    if (step && !inside) this.sergeant.update(step);
     if (step) { this.live(step); this.chatter.update(step); }
     if (!this.playing) { const a = this.time * 0.04; this.chase.yaw = this.world.home.facing + Math.PI + Math.sin(a) * 0.5; }
     this.chase.update(dt, { x: at.x, z: at.z, heading: this.inCar ? this.ride.state.heading : this.player.heading, speed: this.inCar ? this.ride.speed : this.player.speed, inCar: this.inCar || !this.playing, push: this.inCar && step ? this.ride.push : undefined, drop: !step ? 0 : this.inCar ? this.ride.sank : this.player.sank, seat: this.inCar ? this.ride.body.camera : undefined, lookX: paused ? 0 : this.input.lookX, lookY: paused ? 0 : this.input.lookY, zoom: paused ? 0 : this.input.zoom, talk: this.dialog.open && this.playing ? (this.inCar ? this.stakeout() : this.conversation()) : null });
@@ -463,7 +468,7 @@ export class Game {
     if (this.race) { const result = this.race.update(dt, this.sky.night); if (result) { this.stopRace(); if (this.runner.step?.type === 'race') this.happened({ type: 'race', won: result === 'won' }); else this.jobs.raceOver(result === 'won'); } }
     this.tailing(dt); this.activities.updateDelivery(dt); this.jobs.update(dt); this.outing.update(); this.stories.update(dt); this.surprises.update(dt); this.surprises.tidy();
     for (const id of ['falaj', 'castle', 'mud', 'mountain'] as PlaceId[]) if (!this.state.visited.includes(id) && dist(this.player.x, this.player.z, ...this.world.places[id]) < 22) { this.update((s) => addUnique(s, 'visited', id)); this.hud.toast('مكان جديد', PLACE_NAMES[id]); }
-    this.dallahs.forEach((d, i) => { if (!d.mesh.visible) return; d.mesh.rotation.y += dt * 1.6; if (dist(d.x, d.z, this.player.x, this.player.z) < 2.6) { d.mesh.visible = false; this.audio.fanfare(); this.hud.toast('حصّلت دلّة!', `${arabicNumber(this.state.dallahs.length + 1)} من ${arabicNumber(DALLAHS.length)}`, 'win'); this.update((s) => applyReward({ ...s, dallahs: [...s.dallahs, i] }, { money: 2, rep: 1 })); } });
+    this.dallahs.forEach((d, i) => { const away = dist(d.x, d.z, this.player.x, this.player.z); d.mesh.visible = !this.state.dallahs.includes(i) && away < DALLAH_SEEN * VIEW.reach; if (!d.mesh.visible) return; d.mesh.rotation.y += dt * 1.6; if (away < 2.6) { d.mesh.visible = false; this.audio.fanfare(); this.hud.toast('حصّلت دلّة!', `${arabicNumber(this.state.dallahs.length + 1)} من ${arabicNumber(DALLAHS.length)}`, 'win'); this.update((s) => applyReward({ ...s, dallahs: [...s.dallahs, i] }, { money: 2, rep: 1 })); } });
     if ((this.saveClock += dt) > AUTOSAVE) { this.saveClock = 0; save(this.state); }
     if ((this.routeClock -= dt) <= 0) { this.routeClock = this.tail ? 0.4 : 1.5; const t = this.nearestTarget(); this.route = this.tail && !this.tail.done ? this.tail.trail : t ? this.world.graph.route([this.player.x, this.player.z], t) : []; }
   }
@@ -516,10 +521,10 @@ export class Game {
 
   private makeDallahs(free: GameWorld['free']) {
     const brass = standard('#e0a93b', { metalness: 0.9, roughness: 0.22, emissive: '#6b4408' });
+    const pot = new THREE.Group(), part = (g: THREE.BufferGeometry, px: number, py: number, rz = 0) => { const m = new THREE.Mesh(g, brass); m.position.set(px, py, 0); m.rotation.z = rz; m.castShadow = true; pot.add(m); };
+    part(new THREE.LatheGeometry([[0.2, 0], [0.27, 0.12], [0.24, 0.26], [0.1, 0.4], [0.14, 0.56], [0.15, 0.6]].map(([a, b]) => new THREE.Vector2(a, b)), 20), 0, 0); part(new THREE.ConeGeometry(0.15, 0.24, 16), 0, 0.72); part(new THREE.ConeGeometry(0.05, 0.36, 8), 0.26, 0.42, -0.9); part(new THREE.TorusGeometry(0.16, 0.022, 8, 18, Math.PI), -0.13, 0.36, Math.PI / 2); bake(pot);
     for (const [wx, wz] of DALLAHS) {
-      const [x, z] = free(wx, wz, 0.8), mesh = new THREE.Group(), part = (g: THREE.BufferGeometry, px: number, py: number, rz = 0) => { const m = new THREE.Mesh(g, brass); m.position.set(px, py, 0); m.rotation.z = rz; m.castShadow = true; mesh.add(m); };
-      part(new THREE.LatheGeometry([[0.2, 0], [0.27, 0.12], [0.24, 0.26], [0.1, 0.4], [0.14, 0.56], [0.15, 0.6]].map(([a, b]) => new THREE.Vector2(a, b)), 20), 0, 0); part(new THREE.ConeGeometry(0.15, 0.24, 16), 0, 0.72); part(new THREE.ConeGeometry(0.05, 0.36, 8), 0.26, 0.42, -0.9); part(new THREE.TorusGeometry(0.16, 0.022, 8, 18, Math.PI), -0.13, 0.36, Math.PI / 2);
-      mesh.position.set(x, this.world.field.at(x, z) + 0.7, z); this.scene.add(mesh); this.dallahs.push({ mesh, x, z });
+      const [x, z] = free(wx, wz, 0.8), mesh = pot.clone(); mesh.position.set(x, this.world.field.at(x, z) + 0.7, z); this.scene.add(mesh); this.dallahs.push({ mesh, x, z });
     }
   }
 }

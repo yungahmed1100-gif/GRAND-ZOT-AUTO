@@ -48,9 +48,9 @@ export function terrainMaterial() {
     head: 'uniform sampler2D gC, gN, gR, dC, dN, rC, rN, oC; varying vec2 vBlend; vec3 tN;',
     color: /* glsl */`
       vec2 p = vW.xz; float big = sCloud( p * 0.018 ), mid = sCloud( p * 0.11 + 4.0 ), far = smoothstep( 25.0, 160.0, length( vFogRay ) );
-      vec3 gravel = mix( texture2D( gC, p * 0.24 ).rgb, texture2D( gC, p.yx * 0.061 + 0.3 ).rgb, 0.35 + far * 0.4 ) * vec3( 0.98, 0.93, 0.87 ); gravel = mix( vec3( dot( gravel, vec3( 0.3, 0.6, 0.1 ) ) ), gravel, 0.55 ) * vec3( 1.12, 1.07, 1.0 );
+      vec3 gravel = mix( texture2D( gC, p * 0.24 ).rgb, texture2D( gC, p.yx * 0.061 + 0.3 ).rgb, 0.35 + far * 0.4 ) * vec3( 0.98, 0.93, 0.87 ); gravel = mix( vec3( dot( gravel, vec3( 0.3, 0.6, 0.1 ) ) ), gravel, 0.3 ) * vec3( 1.13, 1.1, 1.05 );
       vec3 dirt = mix( texture2D( dC, p * 0.31 ).rgb, texture2D( dC, p.yx * 0.075 + 0.6 ).rgb, 0.3 + far * 0.4 ) * vec3( 0.97, 0.94, 0.94 );
-      float dirtiness = smoothstep( 0.42, 0.72, mid * 0.5 + big * 0.5 ) * 0.8;
+      float dirtiness = smoothstep( 0.5, 0.78, mid * 0.5 + big * 0.5 ) * 0.55;
       vec3 c = mix( gravel, dirt, dirtiness );
       // Soil and rock are read only where they show: most of the screen is flat ground, and texture reads are the main cost at 1080p.
       float soiled = clamp( vBlend.x * 1.3 - ( 1.0 - mid ) * 0.5, 0.0, 1.0 ), rocky = smoothstep( 0.28, 0.62, vBlend.y + ( mid - 0.5 ) * 0.35 );

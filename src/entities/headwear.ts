@@ -53,6 +53,18 @@ const MASSAR = swept(72, 30, (t, v) => {
   return [bulge * Math.sqrt(Math.max(0, 1 - crown * crown)), BRIM - 0.012 + tilt(t) * 1.6 + Math.min(v, 0.72) * 0.15 + Math.sin(crown * Math.PI * 0.5) * 0.022];
 }, [5, 2]);
 const CAP = swept(32, 8, (_t, v) => [1.02 * Math.cos(v * Math.PI * 0.5) ** 0.45, BRIM + 0.004 + Math.sin(v * Math.PI * 0.5) * 0.1], [1, 1]);
+// A beret: a stiff band, and soft cloth pulled down over the right ear.
+const BERET_BAND = swept(36, 2, (t, v) => [1.02, BRIM - 0.006 + tilt(t) + v * 0.022], [1, 1]);
+const BERET = swept(44, 12, (t, v) => {
+  const right = Math.max(0, -Math.sin(t)), left = Math.max(0, Math.sin(t)), puff = Math.sin(Math.min(1, v / 0.4) * Math.PI * 0.5) * (0.1 + right * 0.2 - left * 0.03), shut = Math.max(0, (v - 0.34) / 0.66);
+  return [(1.02 + puff) * Math.sqrt(Math.max(0, 1 - shut * shut)), BRIM + 0.014 + tilt(t) + Math.sin(v * Math.PI * 0.5) * 0.062 + (left * 0.03 - right * 0.026) * Math.sin(Math.min(1, v / 0.4) * Math.PI * 0.5) * (1 - shut)];
+}, [1, 1]);
+const BERET_PIN = new THREE.CylinderGeometry(0.017, 0.017, 0.004, 8).rotateX(Math.PI / 2).rotateY(0.42).translate(0.043, BRIM + 0.034, 0.128);
+// A peaked cap: band, a wide flat crown that stands up in front, and a shining peak.
+const PEAKED_BAND = swept(40, 2, (t, v) => [1.035, BRIM - 0.004 + tilt(t) + v * 0.042], [1, 1]);
+const PEAKED_CROWN = swept(48, 10, (t, v) => { const front = 0.5 + 0.5 * Math.cos(t), side = Math.min(1, v / 0.45), shut = Math.max(0, (v - 0.45) / 0.55); return [(1.035 + side * 0.24) * (1 - shut), BRIM + 0.038 + tilt(t) + side * (0.03 + front * 0.034) + shut * (0.006 - front * 0.012)]; }, [1, 1]);
+const PEAKED_PEAK = new THREE.CylinderGeometry(0.108, 0.13, 0.03, 28, 1, true, -1.02, 2.04).scale(0.92, 1, 1).translate(0, BRIM - 0.004, 0.068), PEAKED_BRIM = new THREE.CylinderGeometry(0.106, 0.128, 0.03, 28, 1, false, -1.02, 2.04).scale(0.92, 0.98, 1).translate(0, BRIM - 0.003, 0.068);
+const PEAKED_PIN = new THREE.CylinderGeometry(0.019, 0.019, 0.005, 8).rotateX(Math.PI / 2).translate(0, BRIM + 0.046, 0.141);
 const PEAK = new THREE.CylinderGeometry(0.105, 0.112, 0.006, 24, 1, false, -1.05, 2.1).scale(0.9, 1, 1).translate(0, BRIM + 0.012, 0.09);
 const PEAK_BACK = PEAK.clone().translate(0, -0.012, -CENTRE.z).rotateY(Math.PI).translate(0, 0, CENTRE.z);
 const RING = new THREE.TorusGeometry(0.021, 0.0016, 6, 24).scale(1.12, 0.9, 1), BRIDGE = new THREE.BoxGeometry(0.02, 0.0022, 0.0022), TEMPLE = new THREE.BoxGeometry(0.002, 0.003, 0.105);
@@ -62,13 +74,16 @@ const DOME = new THREE.SphereGeometry(1, 36, 14, 0, Math.PI * 2, 0, Math.PI * 0.
 const NAPE = new THREE.SphereGeometry(1, 28, 10, Math.PI * 0.82, Math.PI * 1.36, Math.PI * 0.44, Math.PI * 0.3).scale(0.134, 0.14, 0.15).translate(0, 1.705, 0.012);
 const VISOR = new THREE.SphereGeometry(1, 20, 8, Math.PI * 0.22, Math.PI * 0.56, Math.PI * 0.4, Math.PI * 0.2).scale(0.14, 0.146, 0.157).translate(0, 1.705, 0.014);
 
+const PIN = new THREE.MeshStandardMaterial({ color: '#d7dade', roughness: 0.3, metalness: 0.7 });
 /** Hats and glasses in the avatars' rest-pose space, ready to be attached to the head bone. */
-export function headwear(kind: 'kumma' | 'massar' | 'cap' | 'capback' | 'helmet', accent: string, glasses: boolean) {
+export function headwear(kind: 'kumma' | 'massar' | 'cap' | 'capback' | 'helmet' | 'beret' | 'peaked', accent: string, glasses: boolean) {
   const group = new THREE.Group(), add = (g: THREE.BufferGeometry, m: THREE.Material) => { const mesh = new THREE.Mesh(g, m); mesh.castShadow = true; group.add(mesh); return mesh; };
   const cloth = (map: THREE.Texture | null, color = '#ffffff') => new THREE.MeshStandardMaterial({ map, color, roughness: 0.95, side: THREE.DoubleSide, bumpMap: map, bumpScale: 0.6 });
   if (kind === 'kumma') { const m = cloth(embroidery(accent)); add(KUMMA_SIDE, m); add(KUMMA_TOP, m); }
   else if (kind === 'massar') add(MASSAR, cloth(paisley(accent)));
   else if (kind === 'helmet') { const shell = new THREE.MeshPhysicalMaterial({ color: accent, roughness: 0.25, clearcoat: 1, side: THREE.DoubleSide }); add(DOME, shell); add(NAPE, shell); add(VISOR, new THREE.MeshPhysicalMaterial({ color: '#11161a', roughness: 0.05, transparent: true, opacity: 0.55, side: THREE.DoubleSide })); }
+  else if (kind === 'beret') { const m = cloth(null, accent); add(BERET, m); add(BERET_BAND, cloth(null, '#0c0d10')); add(BERET_PIN, PIN); }
+  else if (kind === 'peaked') { add(PEAKED_CROWN, cloth(null, accent)); add(PEAKED_BAND, cloth(null, '#7a1622')); for (const g of [PEAKED_PEAK, PEAKED_BRIM]) add(g, new THREE.MeshPhysicalMaterial({ color: '#0a0a0c', roughness: 0.25, clearcoat: 1, side: THREE.DoubleSide })); add(PEAKED_PIN, PIN); }
   else { const m = cloth(null, accent); add(CAP, m); add(kind === 'capback' ? PEAK_BACK : PEAK, m); }
   if (glasses) {
     const frame = new THREE.MeshStandardMaterial({ color: '#1b1a1a', roughness: 0.35, metalness: 0.5 });

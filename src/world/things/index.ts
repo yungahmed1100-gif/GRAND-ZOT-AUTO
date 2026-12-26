@@ -45,7 +45,7 @@ export function createThings(map: MapData, field: HeightField, world: CollisionW
       pieces.push({ geometry: shapeOf(o.id), range: thingOf(o.id).range, tint: ['chair', 'table', 'bicycle'].includes(o.id) ? tint : undefined, place: new THREE.Matrix4().compose(new THREE.Vector3(o.x, (floor ?? field.at(o.x, o.z) + 0.06) + o.y, o.z), new THREE.Quaternion().setFromAxisAngle(up, yaw + o.turn + (rnd() - 0.5) * 0.12), one) }); ids.push(o.id);
     }
   };
-  for (const p of map.plots) if (p.t === 'shop') shopFront(p); else if (rnd() < YARDS) frontYard(p);
+  for (const p of map.plots) if (p.t === 'shop') shopFront(p); else if (p.t === 'villa' && rnd() < YARDS) frontYard(p);
   function shopFront(p: Plot) { const units = Math.round(p.w / SHOP_UNIT), floor = field.at(p.x, p.z) + STEP_UP; for (let i = 0; i < units; i++) if (rnd() < 0.62) { const [x, z] = toWorld(p, (i + 0.5) * SHOP_UNIT - p.w / 2 + (rnd() - 0.5), p.d / 2 + 1.15); put(pick(SHOP), x, z, p.a, floor); } }
   function frontYard(p: Plot) { const deep = frontDepth(p), { side } = gateSpots(p); if (deep < 3.4) return; const [x, z] = toWorld(p, -side * p.w * (0.05 + rnd() * 0.2), p.d / 2 - deep + 1.3 + rnd() * 0.6); put(pick(YARD), x, z, p.a); }
   for (const [x, z] of map.palms) if (rnd() < GROVES) put(pick(FARM), x + 1.3, z + 0.9, rnd() * 6.3);

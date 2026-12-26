@@ -194,7 +194,7 @@ export class People {
       root.position.set(n.x, this.world.field.at(n.x, n.z) + 0.02 + perch + n.raised, n.z); root.rotation.y = n.heading; if (n.hosted?.lie) { root.rotation.order = 'YXZ'; root.rotation.x = -Math.PI / 2; root.position.y += n.hosted.lie; }
       const idle = speed === 0 && !n.busy && !((n.startled ?? 0) > 0), greets = near < TALKING && !n.still;
       n.body.pose = n.seat ? 'sit' : speed === 0 && !n.hosted?.lie && (greets || (n.startled ?? 0) > 0 || (n.still && n.habit === 'talk')) ? 'talk' : idle && n.habit === 'phone' ? 'phone' : 'stand';
-      n.body.chore = idle && near > 2.6 && (n.habit === 'sweep' || n.habit === 'photo') ? n.habit : undefined;
+      n.body.chore = idle && near > 2.6 && (n.habit === 'sweep' || n.habit === 'photo' || n.habit === 'traffic') ? n.habit : undefined;
       n.body.shaded = near < SHADE; n.owed = (n.owed ?? 0) + dt; if (near > FAR && !n.busy && n.owed < FAR_STEP) continue;
       n.body.animate(speed, n.owed); n.owed = 0;
     }

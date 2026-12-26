@@ -11,7 +11,7 @@ import { canvasTexture } from '../textures';
 import { lampGeometry } from '../town/streets';
 
 /** Ground in front of hand-made places that must stay open: x, z, radius. */
-const OPEN = [[-399, -53, 24], [-1015, -1115, 18], [-717, -512, 28], [-937, -1330, 16], /* the doors of the rooms: */ [-24.7, -2.5, 3.4], [-1012.6, -1115, 3.2], [-341.6, 88.4, 4]] as const;
+const OPEN = [[-399, -53, 24], /* where the drive behind the gate forks: */ [-390, -31, 14], [-1015, -1115, 18], [-717, -512, 28], [-937, -1330, 16], /* the doors of the rooms: */ [-24.7, -2.5, 3.4], [-1012.6, -1115, 3.2], [-341.6, 88.4, 4]] as const;
 export const keptOpen = (x: number, z: number): boolean => OPEN.some(([a, b, r]) => Math.hypot(a - x, b - z) < r);
 
 /** Is this spot on the tarmac of any road, including ones that merely cross here? */
@@ -52,7 +52,7 @@ export function streetLamps(map: MapData, field: HeightField, world: CollisionWo
     for (let i = 0; i + 1 < r.p.length; i++) {
       const [ax, az] = r.p[i], [bx, bz] = r.p[i + 1], len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len;
       for (; left < len; left += 42) {
-        const off = r.w / 2 + 1.6, spot = poleSpot(map, ax + dx * left + dz * off, az + dz * left - dx * off, dx, dz, (x, z) => !world.resolve(x, z, 0.5).hit && !onRoad(map, x, z, 1));
+        const off = r.w / 2 + 1.6, spot = poleSpot(map, ax + dx * left + dz * off, az + dz * left - dx * off, dx, dz, (x, z) => !keptOpen(x, z) && !world.resolve(x, z, 0.5).hit && !onRoad(map, x, z, 1));
         if (!spot) continue;
         const [x, z] = spot;
         q.setFromAxisAngle(up, Math.atan2(-dz, dx));
@@ -69,7 +69,7 @@ export function streetLamps(map: MapData, field: HeightField, world: CollisionWo
     for (let i = 0; i + 1 < k.p.length; i++) {
       const [ax, az] = k.p[i], [bx, bz] = k.p[i + 1], len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len;
       for (; left < len; left += 46) {
-        const spot = poleSpot(map, ax + dx * left - dz * 1.9, az + dz * left + dx * 1.9, dx, dz, (x, z) => !world.resolve(x, z, 0.4).hit);
+        const spot = poleSpot(map, ax + dx * left - dz * 1.9, az + dz * left + dx * 1.9, dx, dz, (x, z) => !keptOpen(x, z) && !world.resolve(x, z, 0.4).hit);
         if (!spot) continue;
         const [x, z] = spot;
         lights.push(new THREE.Matrix4().compose(new THREE.Vector3(x, field.at(x, z), z), q.setFromAxisAngle(up, Math.atan2(dz, -dx)), one)); solids.push(world.addCircle(x, z, 0.2));

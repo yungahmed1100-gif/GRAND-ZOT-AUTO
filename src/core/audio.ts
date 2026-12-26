@@ -77,6 +77,8 @@ export class GameAudio {
   blip() { this.tone(740, 0.07, 0.1, 'triangle'); }
   fanfare() { [0, 4, 7, 12].forEach((n, i) => setTimeout(() => this.pluck(293.7 * 2 ** (n / 12), 0.55), i * 110)); }
   /** Somebody crying, badly. */
+  /** A policeman's whistle: one short, one long. */
+  whistle() { for (const [at, long] of [[0, 0.12], [190, 0.42]] as const) setTimeout(() => { this.tone(2350, long, 0.07, 'square', 2280); this.tone(2410, long, 0.05, 'sine', 2330); }, at); }
   sob() { for (const [i, f] of [520, 470, 500, 430].entries()) setTimeout(() => this.tone(f, 0.26, 0.09, 'triangle', f * 0.62), i * 330); }
   fail() { this.tone(220, 0.7, 0.25, 'sawtooth', 70); }
 }

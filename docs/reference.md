@@ -33,3 +33,21 @@ Checked in December 2026. OpenStreetMap has 151 outlines in the town, and the ma
 - **Near the station.** Tippers and orange diggers parked on open ground.
 - **Campus streets.** Palms (`tools/build-map.mjs`) and bougainvillea hedges (`landmarks/planting.ts`). Old quarter houses have painted doors in white frames and palm-trunk beams.
 - **Still to do.** Tall mud walls between the old quarter's houses, the arcade on the main road.
+
+## Third survey (Google Earth, image of 20 February 2026, and Street View, September 2024)
+
+Looked at for character only; densities and sizes are estimates by eye, never outlines.
+
+| District | What it looks like |
+|---|---|
+| Lanes south of the palm groves, x -720 to -150, z -790 to -520 | The densest part of town. Narrow north to south lanes, houses wall to wall, plots about 14 to 20 m wide, most of the plot built on. Many **old houses standing right on the street without a yard**: one floor, clay or sand colour, small square battlements, spouts for rain below the roof, narrow arched windows with a white frame and a white grille, arched doorway, green or brown iron door. New white two-floor houses between them. Cars parked along both sides, black skips, dry bushes at the foot of the walls |
+| North of the shops, x -1480 to -900, z -1330 to -1100 | Regular blocks, full: plots about 18 to 22 m, no empty ones |
+| South of the shops, x -1330 to -950, z -1110 to -880 | Full blocks, slightly irregular; the hill of bare rock starts behind them |
+| South-west quarter, x -1900 to -1100, z -900 to 0 | Newer and looser: two-floor white villas, about one plot in three still empty grey gravel with dry straw-coloured tufts |
+| Farm road (house street) | Villas and farms alternate. Palm rows with alfalfa between them, thorny trees, low rubble banks, pink block wall opposite |
+| Along the main road through the groves | Houses one deep on both sides, palms directly behind |
+| Mountain road | Pale wadi gravel on the left, steel guard rail on both sides, big single lamps, brown layered rock right beside the road, leafless grey bushes |
+
+- **Cars seen:** mostly white and silver saloons from 2004 to 2018, one white executive saloon, pickups with side stripes, box-shaped 4x4s, small blue lorry, white buses with a blue line. Orange-yellow rear and front plates.
+- **Trees seen:** date palms with a skirt of dry leaves, fan palms in front gardens, thin feathery ghaf and acacia with several leaning stems, dense dark neem along walls, bougainvillea hedges in white and pink, cypress pairs by front doors.
+- **Walls:** blank arches in relief on white plaster walls, dirt rising from the ground, small roofed gatehouse with a rusty ornamental door.

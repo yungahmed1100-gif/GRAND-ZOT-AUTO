@@ -4,9 +4,16 @@ import type { CollisionWorld } from '../world/collision';
 import type { HeightField } from '../world/heightField';
 import type { Car } from './car';
 import { Character, type Look } from './character';
+import { DUTY } from './uniform';
 import type { Suspect } from './pursuit';
 
-export const OFFICER_LOOK: Look = { face: 'stern', headgear: 'cap', robe: '#566274', accent: '#1d2733', skin: '#8f6044', outfit: 'kurta', beard: 'short' };
+export const OFFICER_LOOK: Look = { face: 'stern', headgear: 'beret', robe: DUTY.shirt, accent: '#141b2b', skin: '#8f6044', outfit: 'police', beard: 'short' };
+/** The second man on foot. */
+export const PARTNER_LOOK: Look = { ...OFFICER_LOOK, face: 'calm', headgear: 'peaked', skin: '#a9714f', width: 1.12 };
+/** Police motorcyclists wear the bright vest under their helmet. */
+export const MOTORCYCLIST_LOOK: Look = { ...OFFICER_LOOK, face: 'sharp', headgear: 'cap', outfit: 'vest', skin: '#b27a57' };
+/** The same man on foot: the helmet stays on the seat. */
+export const DISMOUNTED_LOOK: Look = { ...MOTORCYCLIST_LOOK, headgear: 'beret' };
 /** Slower than Haidozo's 6.2 m/s, so running away on foot stays possible. */
 export const OFFICER_RUN = 5.3;
 const OFFICER_WALK = 2.1, PARKED = 0.8, GET_OUT_CAR = 13, GET_OUT_FOOT = 17, DRIVING_OFF = 4.5, LEASH = 34, DOOR_GAP = 0.75, BODY = 0.32, ARM = 0.95, AT_DOOR = 0.7, WALK_BACK = 7, PATIENCE = 2.5;
@@ -18,7 +25,7 @@ export const turnsBack = (fromCar: number, s: Suspect): boolean => fromCar > LEA
 
 /** A policeman on foot: out of the car, after Haidozo, and back again. */
 export class Officer {
-  readonly body = new Character(OFFICER_LOOK);
+  readonly body: Character;
   x = 0;
   z = 0;
   car: Car | null = null;
@@ -28,7 +35,7 @@ export class Officer {
   /** Seconds beside the car without reaching the window, for instance because of a wall. */
   private beside = 0;
 
-  constructor(private readonly field: HeightField, private readonly world: CollisionWorld) { this.body.root.visible = false; }
+  constructor(private readonly field: HeightField, private readonly world: CollisionWorld, look: Look = OFFICER_LOOK) { this.body = new Character(look); this.body.root.visible = false; }
 
   private door(car: Car): [number, number] { const { x, z, heading } = car.state, side = car.body.width + DOOR_GAP; return [x + Math.cos(heading) * side, z - Math.sin(heading) * side]; }
   getOut(car: Car, at: readonly [number, number] = this.door(car)): void {

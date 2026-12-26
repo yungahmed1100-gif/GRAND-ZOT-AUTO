@@ -4,7 +4,10 @@ import type { CollisionWorld } from '../world/collision';
 import type { HeightField } from '../world/heightField';
 import type { RoadGraph } from '../world/roadGraph';
 import { Car } from './car';
-import { Officer, stepsOut } from './officer';
+import { Character } from './character';
+import { START as RAILS_START } from '../world/landmarks/rails';
+import { DISMOUNTED_LOOK, MOTORCYCLIST_LOOK, Officer, OFFICER_LOOK, PARTNER_LOOK, stepsOut } from './officer';
+import { isBike, type VehicleKind } from './vehicleKinds';
 import { hasLineOfSight, MAX_STARS, Pursuit, type PursuitEvent, type Suspect } from './pursuit';
 
 /** Two stars must stay slower than the un-upgraded Echo (33 m/s), or the drift mission cannot be won. */
@@ -13,7 +16,12 @@ const DIRECT_RANGE = 45, TOO_FAR = 420, LOOK_EVERY = 0.2, EYE = 1.4, STUCK_TIME 
 const BLOCK_STARS = 4, BLOCK_CARS = 2, BLOCK_NEAR = 110, BLOCK_FAR = 210, BLOCK_PAUSE = 18, BLOCK_GAP = 2.7;
 /** At most this many policemen on foot, and how long a car may wait beside him when nobody can reach him. */
 const ON_FOOT = 2, NO_WAY_THROUGH = 9, TOO_NEAR = 14;
-interface Unit { car: Car; route: Vec2[]; think: number; stuck: number; goal: Vec2 | null }
+/** What comes with each star: the third and the fifth bring motorcycles. */
+export const FLEET: readonly VehicleKind[] = ['saloon', 'suv', 'sportbike', 'saloon', 'sportbike'];
+/** Which officer rides the motorcycles. */
+const MOTORCYCLIST = 2;
+const BARRIER: readonly VehicleKind[] = ['suv', 'saloon'];
+interface Unit { rider?: Character; car: Car; route: Vec2[]; think: number; stuck: number; goal: Vec2 | null }
 
 /** How much room a patrol leaves an innocent driver, in metres. */
 const POLITE = 16, IN_LANE = 3.2;
@@ -33,13 +41,14 @@ export class Police {
   private suspect: Suspect = { x: 0, z: 0, speed: 0, vehicle: null };
 
   constructor(private readonly graph: RoadGraph, private readonly field: HeightField, private readonly world: CollisionWorld) {
-    for (let i = 0; i < MAX_STARS; i++) this.units.push({ car: this.patrolCar(), route: [], think: 0, stuck: 0, goal: null });
-    for (let i = 0; i < BLOCK_CARS; i++) this.blockade.push(this.patrolCar());
-    for (let i = 0; i < ON_FOOT; i++) { const o = new Officer(field, world); this.officers.push(o); this.group.add(o.root); }
+    for (let i = 0; i < MAX_STARS; i++) this.units.push({ ...this.patrol(FLEET[i % FLEET.length]), route: [], think: 0, stuck: 0, goal: null });
+    for (let i = 0; i < BLOCK_CARS; i++) this.blockade.push(this.patrol(BARRIER[i % BARRIER.length]).car);
+    for (const look of [OFFICER_LOOK, PARTNER_LOOK, DISMOUNTED_LOOK]) { const o = new Officer(field, world, look); this.officers.push(o); this.group.add(o.root); }
   }
-  private patrolCar(): Car {
-    const car = new Car({ color: '#f5f6f7', police: true, plate: 'شرطة' }, 1e4, 1e4, 0, this.field, this.world);
-    car.model.root.visible = false; this.group.add(car.model.root); return car;
+  private patrol(kind: VehicleKind): { car: Car; rider?: Character } {
+    const car = new Car({ color: '#f5f6f7', kind, police: true, plate: 'شرطة' }, 1e4, 1e4, 0, this.field, this.world);
+    car.model.root.visible = false; this.group.add(car.model.root); if (!isBike(kind)) return { car };
+    const rider = new Character(MOTORCYCLIST_LOOK); rider.ride(true); car.model.seat().add(rider.root); return { car, rider };
   }
   get stars() { return this.pursuit.stars; }
   /** Every police car on the road, chasing or not. */
@@ -51,7 +60,7 @@ export class Police {
   /** For the scene beside the road, which has an officer of its own. */
   hideOfficers() { for (const o of this.officers) o.getIn(); }
   /** After it he walks back to his car. */
-  walkBack(x: number, z: number) { const car = this.active.sort((a, b) => dist(a.state.x, a.state.z, x, z) - dist(b.state.x, b.state.z, x, z))[0]; if (car && dist(car.state.x, car.state.z, x, z) < 25) { this.officers[0].getOut(car, [x, z]); this.officers[0].goBack(); } }
+  walkBack(x: number, z: number) { const car = this.active.sort((a, b) => dist(a.state.x, a.state.z, x, z) - dist(b.state.x, b.state.z, x, z))[0]; if (car && dist(car.state.x, car.state.z, x, z) < 25) { const o = this.officers[isBike(car.kind) ? MOTORCYCLIST : 0]; o.getOut(car, [x, z]); o.goBack(); } }
 
   private deploy(u: Unit, x: number, z: number) {
     for (let i = 0; i < 60; i++) {
@@ -87,10 +96,11 @@ export class Police {
     const cruise = arriving ? 0 : pace * clamp(1.05 - Math.abs(turn) * 0.75, 0.25, 1), v = u.car.speed + (cruise - u.car.speed) * damp(arriving ? 5 : 1.3, dt);
     u.car.drive({ throttle: arriving ? (u.car.speed > 0.5 ? -1 : 0) : u.car.speed < v ? 1 : -0.5, steer: clamp(turn * 1.8, -1, 1), handbrake: false }, { power: 8.5, topSpeed: Math.max(5, cruise), grip: 9, brake: 14 }, dt);
     u.car.place(dt, night, { siren: this.stars > 0, time });
+    if (u.rider) { u.rider.root.visible = !waiting; if (!waiting) u.rider.animate(0, dt); } // he is the one who got off
     u.stuck = !arriving && u.car.speed < 0.8 ? u.stuck + dt : 0;
     if (u.stuck > STUCK_TIME && dist(at.x, at.z, s.x, s.z) > 60) this.deploy(u, s.x, s.z);
   }
-  /** With four stars two cars park across the road ahead of him. There is always room to squeeze past on the shoulder. */
+  /** With four stars two cars park across the road ahead of him. There is always room to squeeze past on the shoulder, so never between guard rails. */
   private roadblock(dt: number, s: Suspect, night: number, time: number, moving: { vx: number; vz: number }) {
     const up = this.blockade[0].model.root.visible, at = this.blockade[0].state;
     if (up && (!this.stars || dist(at.x, at.z, s.x, s.z) > BLOCK_FAR + 60)) for (const c of this.blockade) c.model.root.visible = false;
@@ -98,7 +108,7 @@ export class Police {
     const v = Math.hypot(moving.vx, moving.vz);
     if (this.stars < BLOCK_STARS || this.pursuit.searching || v < 8 || (this.blockClock -= dt) > 0) return;
     this.blockClock = 1;
-    const ahead = this.graph.nodes.find((n) => { const dx = n.x - s.x, dz = n.z - s.z, d = Math.hypot(dx, dz); return n.major && n.links.length === 2 && d > BLOCK_NEAR && d < BLOCK_FAR && (dx * moving.vx + dz * moving.vz) / (d * v) > 0.85; });
+    const ahead = this.graph.nodes.find((n) => { const dx = n.x - s.x, dz = n.z - s.z, d = Math.hypot(dx, dz); return n.major && n.z > RAILS_START && n.links.length === 2 && d > BLOCK_NEAR && d < BLOCK_FAR && (dx * moving.vx + dz * moving.vz) / (d * v) > 0.85; });
     if (!ahead) return;
     this.blockClock = BLOCK_PAUSE;
     const next = this.graph.nodes[ahead.links[0]], along = Math.atan2(next.x - ahead.x, next.z - ahead.z);
@@ -108,9 +118,9 @@ export class Police {
   /** Policemen get out, run and walk back. Returns how far the nearest hand is from his shoulder. */
   private onFoot(dt: number, s: Suspect, nearestCar: number): number {
     const wanted = this.stars > 0 && !this.pursuit.searching, target = s.vehicle instanceof Car ? s.vehicle : null;
-    if (wanted) for (const { car } of this.units) {
+    if (wanted) for (const { car, rider } of this.units) {
       if (!car.model.root.visible || this.officers.some((o) => o.car === car) || !stepsOut(Math.abs(car.speed), dist(car.state.x, car.state.z, s.x, s.z), s)) continue;
-      const spare = this.officers.find((o) => !o.car); if (!spare) break;
+      if (this.officers.filter((o) => o.car).length >= ON_FOOT) break; const spare = this.officers.find((o, i) => !o.car && Boolean(rider) === (i === MOTORCYCLIST)); if (!spare) continue;
       if (this.officers.every((o) => !o.car)) this.onStepOut?.(target !== null);
       spare.getOut(car);
     }

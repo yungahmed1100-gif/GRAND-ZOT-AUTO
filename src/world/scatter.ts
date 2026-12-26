@@ -10,9 +10,9 @@ import type { RoadGraph } from './roadGraph';
 /** What lies on open ground: how many, how big, how close to a road, and whether it stops a car. */
 const KINDS: readonly { name: PropName; count: number; size: readonly [number, number]; verge: number; range: number; solid?: number; /** How many more lie in the bed of the wadi. */ wadi?: number; shadow?: boolean }[] = [
   { name: 'boulder', count: 1300, size: [0.35, 1.15], verge: 13, wadi: 420, range: 260, solid: 0.75, shadow: true },
-  { name: 'rocks', count: 14000, size: [0.8, 2.6], verge: 5.5, wadi: 5200, range: 75 },
-  { name: 'stones', count: 14000, size: [0.8, 2], verge: 4.6, wadi: 5200, range: 50 },
-  { name: 'shrub', count: 4200, size: [0.55, 1.35], verge: 7, range: 170, shadow: true },
+  { name: 'rocks', count: 0, size: [0.8, 2.6], verge: 5.5, wadi: 5200, range: 75 },
+  { name: 'stones', count: 0, size: [0.8, 2], verge: 4.6, wadi: 5200, range: 50 },
+  { name: 'shrub', count: 900, size: [0.55, 1.35], verge: 7, range: 170, shadow: true },
 ];
 const BED = 17, CHUNK = 50, SPREAD = 95, KEEP_CLEAR = 26, SUNK = 0.04;
 

@@ -6,3 +6,4 @@ assets-src
 .claude/settings.local.json
 .vercel
 .env*
+__pycache__/

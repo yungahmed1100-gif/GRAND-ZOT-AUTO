@@ -6,7 +6,7 @@ export type Haunt = 'campus' | 'karak' | 'pitch' | 'castle' | 'site' | 'shops' |
 export interface Shift { from: number; to: number; at: Haunt }
 export type Role = 'student' | 'player' | 'regular' | 'elder' | 'worker' | 'courier' | 'gardener' | 'tourist' | 'shopper' | 'racer' | 'neighbour' | 'staff';
 /** What somebody does with their hands while standing or sitting around. */
-export type Habit = 'talk' | 'phone' | 'sweep' | 'photo' | 'sit';
+export type Habit = 'talk' | 'phone' | 'sweep' | 'photo' | 'sit' | /** Waves cars through. */ 'traffic';
 /** Centre and radius of each place people hang around. */
 export const HAUNTS: Record<Haunt, { at: Vec2; radius: number }> = {
   campus: { at: [-370, 120], radius: 95 }, karak: { at: [-960, -1132], radius: 45 }, pitch: { at: [-190, -365], radius: 24 }, castle: { at: [-1000, -1338], radius: 26 },

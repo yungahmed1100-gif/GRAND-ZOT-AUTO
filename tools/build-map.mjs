@@ -173,6 +173,25 @@ buildings.length = 0; buildings.push(...mapped);
 const plots = [], WALL_BACK = 3.4, SHOP_BACK = 9.5, TOWN = [-1050, -1130], SHOP_REACH = 620;
 const local = (x, z, a, lx, lz) => [x + lx * Math.cos(a) + lz * Math.sin(a), z - lx * Math.sin(a) + lz * Math.cos(a)];
 const cornersOf = (x, z, a, w, d) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => local(x, z, a, (i * w) / 2, (j * d) / 2));
+/** Room for standing about, driving and meeting people, which no house may take: src/world/ramps.ts (run-up and landing), src/game/{brawl,crushes,townswomen,dallahs,surprises}.ts, src/world/{things,specials}. */
+const RAMP_LINES = [[0, -225, 0], [-600, -225, 2.36], [-525, -450, 0.79], [-900, -625, 5.5], [-1300, -75, 5.5]], RUN = 62;
+const MEETINGS = [[-1075, -1330, 14], [-655, -545, 12], [-985, -1157, 8], [-687, -517, 10], [-300, 40, 10], [-262, 210, 8], [-303, -190, 12], [-1003, -1362, 8], [-1002, -1112, 6], [-925, -1165, 6], [-222, -1366, 8], [-1062, -1318, 8], [-662, -526, 8], [-948, -1152, 6], [-592, -1150, 7], [-738, -556, 8], [-575, -1160, 7], [-312, -214, 8], [-628, -552, 8],
+  [-243, -326, 30], [-215, -345, 14], [-120, -30, 5], [-402, 250, 5], [-555, -965, 5], [-940, -1350, 5], [-890, -1200, 5], [-250, -1360, 5], [40, -1440, 5], [-1351, -1090, 5], [-1060, -480, 5], [-640, -1290, 5], [-755, -530, 9], [-1190, -1040, 7], [-640, -540, 9], [-130, -620, 9], [-1050, -470, 6], [-1340, -1060, 6], [-1000, -1100, 5]];
+const openGround = (ring) => { const [x, z] = centre(ring), r = Math.hypot(ring[0][0] - x, ring[0][1] - z) * 0.8; return MEETINGS.every(([a, b, m]) => !inside([a, b], ring) && ring.every(([i, j]) => Math.hypot(i - a, j - b) > m)) && RAMP_LINES.every(([a, b, h]) => { const dx = x - a, dz = z - b, on = dx * Math.sin(h) + dz * Math.cos(h); return Math.abs(on) > RUN + r || Math.abs(dx * Math.cos(h) - dz * Math.sin(h)) > 9 + r; }); };
+/**
+ * How each part of town is built up, from the survey in docs/reference.md: boxes on the map with the share of plots that are taken, their size, and the share of old houses that stand right on the street.
+ * `lanes` opens the narrow lanes for houses, `groves` lets houses stand at the edge of the palm gardens.
+ */
+const DISTRICTS = [
+  { x0: -730, x1: -130, z0: -800, z1: -515, fill: 0.97, w: [14.5, 19], d: [17, 21], old: 0.5, lanes: true, groves: true },
+  { x0: -1500, x1: -880, z0: -1340, z1: -1165, fill: 0.96, w: [17, 22], d: [18, 22], old: 0.08, lanes: true },
+  { x0: -1370, x1: -930, z0: -1165, z1: -870, fill: 0.95, w: [16.5, 21], d: [17, 21], old: 0.22, lanes: true },
+  { x0: -880, x1: -60, z0: -1420, z1: -1040, fill: 0.62, w: [15, 20], d: [16, 21], old: 0.5, groves: true },
+  { x0: -330, x1: 60, z0: -1040, z1: -720, fill: 0.85, w: [16, 21], d: [17, 22], old: 0.35, lanes: true, groves: true },
+  { x0: -2100, x1: -900, z0: -900, z1: 150, fill: 0.72, w: [20, 27], d: [22, 29], old: 0 },
+];
+const districtAt = (x, z) => DISTRICTS.find((d) => x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1);
+const between = ([a, b]) => a + rnd() * (b - a);
 /** Slow noise: neighbourhoods are either well built up or still mostly empty plots. */
 const density = (x, z) => 0.5 + 0.28 * Math.sin(x * 0.009 + 1.3) * Math.cos(z * 0.011) + 0.22 * Math.sin((x + z) * 0.021);
 const addPlot = (t, x, z, a, w, d, b) => {
@@ -205,24 +224,29 @@ const onTarmac = (x, z, own, margin) => boxes.some(({ r, x0, x1, z0, z1 }) => x 
 /** The free-space grid is coarse, so a plot's outline is also measured against the exact edge of every road. Corners stay open enough to turn a car wide. */
 const CORNER = 3.3, clearOfRoads = (ring) => [...along([...ring, ring[0]], 1)].every(([x, z]) => !onTarmac(x, z, null, CORNER));
 const wrapped = plots.length;
-for (const r of roads.filter((r) => ['residential', 'living_street', 'unclassified'].includes(r.k) || (r.n ?? '') === 'طريق بركة الموز')) {
+const STREETS = ['residential', 'living_street', 'unclassified'], mainStreet = (r) => (r.n ?? '') === 'طريق بركة الموز';
+// The main street first, so its shops get the corners; then the lanes, whose houses fill what is left.
+for (const r of [...roads.filter(mainStreet), ...roads.filter((r) => STREETS.includes(r.k) && !mainStreet(r)), ...roads.filter((r) => r.k === 'service')]) {
   for (const side of [-1, 1]) {
     let wait = 0;
     for (const [x, z, dx, dz] of along(r.p, 2)) {
       if ((wait -= 2) > 0) continue;
       const campus = x > -650 && x < -140 && z > -60 && z < 430, shops = r.k === 'primary' && Math.hypot(x - TOWN[0], z - TOWN[1]) < SHOP_REACH;
       if (campus || Math.hypot(x, z) < 200 || (r.k === 'primary' && !shops)) continue;
-      const w = shops ? 5 * (3 + Math.floor(rnd() * 4)) : 20 + rnd() * 8, d = shops ? 10 : 23 + rnd() * 7, off = r.w / 2 + (shops ? SHOP_BACK : WALL_BACK) + d / 2;
+      const area = districtAt(x, z); if (r.k === 'service' && !area?.lanes) continue;
+      const old = !shops && !!area && rnd() < area.old, w = shops ? 5 * (3 + Math.floor(rnd() * 4)) : old ? 10 + rnd() * 6 : area ? between(area.w) : 20 + rnd() * 8, d = shops ? 10 : old ? 10 + rnd() * 5 : area ? between(area.d) : 23 + rnd() * 7, off = r.w / 2 + (shops ? SHOP_BACK : WALL_BACK) + d / 2;
       const nx = -dz * side, nz = dx * side, a = Math.atan2(-nx, -nz), half = w / 2, cx = x + dx * half + nx * off, cz = z + dz * half + nz * off;
       if (!inNear([cx, cz], 60) || slope(cx, cz) > 2.6) continue;
-      if (!isFree(cornersOf(cx, cz, a, w - 1.5, d - 1.5), SOLID | GREEN) || !isFree(cornersOf(cx, cz, a, w + 1.5, d + 1.5), ROAD) || !clearOfRoads(cornersOf(cx, cz, a, w, d))) continue;
-      if (rnd() > (shops ? 0.8 : density(cx, cz) + 0.12)) { wait = w * (0.6 + rnd()); continue; }
+      if (!isFree(cornersOf(cx, cz, a, w - 1.5, d - 1.5), SOLID | (area?.groves ? 0 : GREEN)) || !isFree(cornersOf(cx, cz, a, w + 1.5, d + 1.5), ROAD) || !clearOfRoads(cornersOf(cx, cz, a, w, d)) || !openGround(cornersOf(cx, cz, a, w + 3, d + 3))) continue;
+      if (rnd() > (shops ? 0.92 : area ? area.fill : density(cx, cz) + 0.12)) { wait = w * (0.6 + rnd()); continue; }
       if (shops) addPlot('shop', cx, cz, a, w, d, { x: 0, z: 0, w, d, h: rnd() < 0.3 ? 8.2 : 4.8 });
+      else if (old) addPlot('old', cx, cz, a, w, d, { x: 0, z: 0, w: w - 0.3, d: d - 0.3, h: 3.9 });
       else {
-        const two = rnd() < 0.68, bw = Math.min(w - 5.5, 11 + rnd() * 6), bd = Math.min(d - 11, 10 + rnd() * 5), room = (w - bw) / 2 - 2;
-        addPlot('villa', cx, cz, a, w, d, { x: (rnd() - 0.5) * 2 * Math.max(0, room), z: -(d - bd) / 2 + 2.6 + rnd() * 1.2, w: bw, d: bd, h: two ? 7.9 : 4.4 });
+        // On narrow plots the house nearly touches its side walls and only the front is left open.
+        const tight = !!area && w < 22.5, two = rnd() < 0.68, bw = tight ? w - 2.6 - rnd() * 1.4 : Math.min(w - 5.5, 11 + rnd() * 6), bd = tight ? d - 7.4 - rnd() * 1.6 : Math.min(d - 11, 10 + rnd() * 5), room = (w - bw) / 2 - (tight ? 0.8 : 2);
+        addPlot('villa', cx, cz, a, w, d, { x: (rnd() - 0.5) * 2 * Math.max(0, room), z: -(d - bd) / 2 + (tight ? 0.9 : 2.6 + rnd() * 1.2), w: bw, d: bd, h: two ? 7.9 : 4.4 });
       }
-      wait = w + (shops ? 3 : rnd() < 0.25 ? 6 : 0.4);
+      wait = w + (shops ? 3 : area ? (rnd() < 0.12 ? 4 : 0.3) : rnd() < 0.25 ? 6 : 0.4);
     }
   }
 }
@@ -276,4 +300,4 @@ const out = {
   palms, falaj: falaj.map(roundPoly), wadi: wadi.map(roundPoly), pitches: pitches.map(roundPoly), ruins: ruins.map(roundPoly), places,
 };
 writeFileSync(new URL('../public/map.json', import.meta.url), JSON.stringify(out));
-console.log({ roads: roads.length, buildings: buildings.length, plots: plots.length, wrapped, shops: plots.filter((p) => p.t === 'shop').length, kerbs: kerbs.length, palms: palms.length, minH: Math.min(...near).toFixed(0), maxH: Math.max(...near).toFixed(0), farMax: Math.max(...far).toFixed(0), house: heightAt(near, 0, 0).toFixed(1) });
+console.log({ roads: roads.length, buildings: buildings.length, plots: plots.length, wrapped, shops: plots.filter((p) => p.t === 'shop').length, old: plots.filter((p) => p.t === 'old').length, kerbs: kerbs.length, palms: palms.length, minH: Math.min(...near).toFixed(0), maxH: Math.max(...near).toFixed(0), farMax: Math.max(...far).toFixed(0), house: heightAt(near, 0, 0).toFixed(1) });

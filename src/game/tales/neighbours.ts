@@ -87,7 +87,7 @@ export const NEIGHBOUR_TALES: readonly Tale[] = [
       { id: 'wadha-1', title: 'سبقته وهي تاكل', from: 'racer', brief: 'سواقة جديدة في البلاد. مازن ما خرج من البيت من أمس.', sms: 'الحقني. وحدة سبقتني مرتين. الثانية وهي تاكل سمبوسة. اسمها وضحى وتسأل عنك.', startHour: 17.2, reward: { money: 6, rep: 6 }, steps: [
         { type: 'goto', place: 'pitch', text: 'وضحى واقفة عند ساحة الشباب', needsCar: true, meet: ['wadha'] },
         { type: 'say', lines: [['wadha', 'أنت راعي الإيكو؟ توقعتك أطول.'], ['haidozo', 'وأنتِ اللي سبقتي مازن؟'], ['wadha', 'سبقته؟ كنت رايحة أجيب خبز، وهو كان يتسابق.', 'laugh'], ['wadha', 'أنا ميكانيكية سباقات. جيت أشوف كيف سيارة عمرها أكبر من طلابكم تفوز.', 'think']] },
-        { type: 'race', places: ['gate', 'lecture'], pace: 12.8, rival: 'wadha', text: 'سابق وضحى: مرّ على البوابة وبعدها القاعة' },
+        { type: 'race', places: ['gate', 'lecture'], pace: 12.2, rival: 'wadha', text: 'سابق وضحى: مرّ على البوابة وبعدها القاعة' },
         { type: 'say', lines: [['wadha', 'تدخل المنعطف بدري، وتدعس متأخر، وسلندر واحد عندك راقد. وفزت.', 'clap'], ['haidozo', 'السلندر اسمه ابو فرح.'], ['wadha', 'ما ضحكت. طيب ضحكت شوي.', 'laugh']] },
         { type: 'choose', who: 'wadha', text: 'كيف سويتها؟ وبدون نفخ.', options: [{ id: 'learn', label: 'حظ. وأبغى أتعلم. علميني.' }, { id: 'brag', label: 'موهبة. تبغي توقيع على السمبوسة؟' }] },
         { type: 'say', when: 'learn', lines: [['wadha', 'أول سواق في البلاد يقول «علميني». بكتب التاريخ.', 'think'], ['wadha', 'عندي رالي في الجبل. لو جيت، بخليك تمسك المفاتيح. الصغيرة.', 'wave']] },

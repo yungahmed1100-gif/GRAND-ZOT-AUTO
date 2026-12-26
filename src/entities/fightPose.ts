@@ -60,10 +60,11 @@ export function poseCarry(root: THREE.Object3D, figure: THREE.Object3D): void {
 }
 
 /** Work for the hands while the legs stand still. */
-export type Chore = 'sweep' | 'photo';
+export type Chore = 'sweep' | 'photo' | 'traffic';
 export function poseChore(root: THREE.Object3D, figure: THREE.Object3D, chore: Chore, time: number): void {
   root.updateWorldMatrix(true, true); const facing = root.getWorldQuaternion(new THREE.Quaternion()), sway = chore === 'sweep' ? Math.sin(time * 2.6) * 0.45 : Math.sin(time * 0.8) * 0.03;
-  const arms: readonly (readonly [side: string, upper: Dir, fore: Dir])[] = chore === 'photo' ? [['L', [0.3, -0.25, 0.75], [-0.3, 0.6, 0.62]], ['R', [-0.3, -0.25, 0.75], [0.3, 0.6, 0.62]]] : [['L', [0.1 + sway, -0.75, 0.5], [-0.35 + sway, -0.3, 0.8]], ['R', [-0.25 + sway, -0.7, 0.45], [0.3 + sway, 0.15, 0.8]]];
+  const beckon = 0.5 + 0.5 * Math.sin(time * 4.2); // one arm keeps the other road waiting, the other hurries this one along
+  const arms: readonly (readonly [side: string, upper: Dir, fore: Dir])[] = chore === 'traffic' ? [['L', [1, 0.02 + sway, 0.1], [0.95, 0.12 + sway, 0.2]], ['R', [-0.35, -0.3, 0.85], [0.15 - beckon * 0.5, 0.95 - beckon * 0.45, 0.35 + beckon * 0.5]]] : chore === 'photo' ? [['L', [0.3, -0.25, 0.75], [-0.3, 0.6, 0.62]], ['R', [-0.3, -0.25, 0.75], [0.3, 0.6, 0.62]]] : [['L', [0.1 + sway, -0.75, 0.5], [-0.35 + sway, -0.3, 0.8]], ['R', [-0.25 + sway, -0.7, 0.45], [0.3 + sway, 0.15, 0.8]]];
   for (const [side, upper, fore] of arms) {
     const bones = ['UpperArm', 'Forearm', 'Hand'].map((b) => figure.getObjectByName(`Bip01_${side}_${b}`)); if (bones.some((b) => !b)) return;
     aim(bones[0]!, bones[1]!, WANTED.set(...upper).normalize().applyQuaternion(facing)); aim(bones[1]!, bones[2]!, WANTED.set(...fore).normalize().applyQuaternion(facing));

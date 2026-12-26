@@ -1,5 +1,6 @@
 // Shrinks public/assets/*.glb without changing how they look, and writes the people with smaller textures for weaker devices.
 // Run it after any build-*.py script: node tools/assets/pack-models.mjs   Running it twice changes nothing.
+// After build-cars.py alone, `node tools/assets/pack-models.mjs cars` leaves the other files as they are.
 // Positions stay 32-bit on purpose: the people and car shaders and merges read them in metres, so they must not be quantized.
 import { statSync } from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
@@ -29,6 +30,8 @@ async function pack(name, ending = '', widest = Infinity) {
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
   await io.write(to, doc); console.log(`${to}  ${(before / 1e6).toFixed(1)} -> ${(statSync(to).size / 1e6).toFixed(1)} MB`);
 }
+const ALL = ['people-m', 'people-f', 'cars', 'props'], wanted = process.argv.slice(2), names = wanted.length ? wanted : ALL, unknown = names.filter((n) => !ALL.includes(n));
+if (unknown.length) throw new Error(`no such model file: ${unknown.join(', ')} (there are ${ALL.join(', ')})`);
 // The smaller people come first: they are made from the full file, which is rewritten last.
-await Promise.all(['people-m', 'people-f'].flatMap((n) => PEOPLE_SIZES.slice(1).map(([ending, widest]) => pack(n, ending, widest))));
-await Promise.all(['people-m', 'people-f', 'cars', 'props'].map((n) => pack(n)));
+await Promise.all(names.filter((n) => n.startsWith('people')).flatMap((n) => PEOPLE_SIZES.slice(1).map(([ending, widest]) => pack(n, ending, widest))));
+await Promise.all(names.map((n) => pack(n)));

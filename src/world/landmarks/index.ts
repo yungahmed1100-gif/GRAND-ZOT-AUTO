@@ -17,6 +17,7 @@ import { campusHedges } from './planting';
 import { powerLines } from './powerLines';
 import { speedCameras } from './radars';
 import { placeSigns } from './signs';
+import { guardRails } from './rails';
 
 const SIGN_RANGE = 240;
 
@@ -31,10 +32,10 @@ function fortSigns(field: HeightField): THREE.Group {
 export function createLandmarks(map: MapData, field: HeightField, world: CollisionWorld, graph: RoadGraph) {
   const group = new THREE.Group(), sites = { gate: campusGate(field, world, graph), karak: karakShop(field, world, graph), fuel: fuelStation(field, world, graph) };
   group.add(...Object.values(sites).map((s) => s.group), fort(field, world), fortSigns(field), hillTower(-827, -1218, field, world), hillTower(-560, -960, field, world), hillTower(-120, -1490, field, world), dateBasket(-903, -1172, field, world), machineYard(-702, -560, field, world, graph));
-  const lamps = streetLamps(map, field, world), power = powerLines(map, field, world), clutter = streetClutter(map, field, world), names = placeSigns(map, field, world, graph), water = falaj(map, field), hedges = campusHedges(map, field, world), cameras = speedCameras(map, field, world);
+  const lamps = streetLamps(map, field, world), power = powerLines(map, field, world), clutter = streetClutter(map, field, world), names = placeSigns(map, field, world, graph), water = falaj(map, field), hedges = campusHedges(map, field, world), rails = guardRails(map, field, world), cameras = speedCameras(map, field, world);
   const readable = ranged(names.children.map((object) => ({ object, x: object.position.x, z: object.position.z, range: SIGN_RANGE })));
-  group.add(lamps.group, power.group, clutter.group, names, water.group, hedges.group, cameras.group);
+  group.add(lamps.group, power.group, clutter.group, names, water.group, hedges.group, cameras.group, rails.group);
   return { group, sites, falaj: water, radars: cameras.radars, loose: [...clutter.loose, ...lamps.loose, ...cameras.loose], parked: clutter.parked,
-    update(x: number, z: number) { lamps.update(x, z); power.update(x, z); clutter.update(x, z); cameras.update(x, z); hedges.update(x, z); readable(x, z); water.flow(performance.now() / 1000); },
+    update(x: number, z: number) { lamps.update(x, z); power.update(x, z); clutter.update(x, z); cameras.update(x, z); hedges.update(x, z); rails.update(x, z); readable(x, z); water.flow(performance.now() / 1000); },
     setNight(n: number) { lamps.setNight(n); sites.karak.setNight(n); sites.fuel.setNight(n); } };
 }

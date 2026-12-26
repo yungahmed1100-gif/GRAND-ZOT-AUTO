@@ -34,12 +34,14 @@ export type Panel = 'front' | 'rear' | 'bonnet';
 const DENTS = 6, HEAD_CONE = coneShape(0.09, 1.5, 9).rotateX(-Math.PI / 2 + 0.06);
 
 /** Wheel positions and plate mounts, matching tools/assets/build-cars.py. */
-const LAYOUT: Record<VehicleKind, { axles: readonly number[]; radius: number; track: number; front?: readonly [y: number, z: number]; rear: readonly [y: number, z: number]; length: number; /** Driver's hips: across, up, along. */ seat?: readonly [number, number, number] }> = {
-  saloon: { axles: [1.36, -1.34], radius: 0.33, track: 0.79, front: [0.47, 2.3], rear: [0.67, -2.296], length: 5.2 },
-  echo: { axles: [1.22, -1.15], radius: 0.29, track: 0.71, front: [0.47, 2.1], rear: [0.79, -2.098], length: 4.76, seat: [0.34, 0, 0.06] },
-  suv: { axles: [1.45, -1.4], radius: 0.39, track: 0.81, front: [0.63, 2.42], rear: [0.78, -2.47], length: 5.6 },
-  pickup: { axles: [1.55, -1.5], radius: 0.39, track: 0.81, front: [0.65, 2.47], rear: [0.78, -2.62], length: 5.8 },
-  van: { axles: [1.5, -1.45], radius: 0.34, track: 0.82, front: [0.59, 2.52], rear: [0.78, -2.62], length: 5.8 },
+const LAYOUT: Record<VehicleKind, { axles: readonly number[]; radius: number; track: number; front?: readonly [y: number, z: number]; rear: readonly [y: number, z: number]; length: number; /** Height of the roof, and of the lower edge of the band on police doors. */ roof?: number; band?: number; /** Driver's hips: across, up, along. */ seat?: readonly [number, number, number] }> = {
+  saloon: { axles: [1.36, -1.34], radius: 0.33, track: 0.79, front: [0.44, 2.388], rear: [0.78, -2.433], length: 5.36, roof: 1.482, band: 0.6 },
+  echo: { axles: [1.22, -1.15], radius: 0.29, track: 0.71, front: [0.45, 2.11], rear: [0.8, -2.093], length: 4.76, seat: [0.34, 0, 0.06] },
+  suv: { axles: [1.45, -1.4], radius: 0.39, track: 0.81, front: [0.6, 2.436], rear: [0.86, -2.463], length: 5.5, roof: 1.887, band: 0.76, seat: [0.4, 0.26, 0.1] },
+  pickup: { axles: [1.55, -1.5], radius: 0.39, track: 0.81, front: [0.6, 2.484], rear: [0.82, -2.613], length: 5.8, seat: [0.38, 0.22, 0.22] },
+  van: { axles: [1.5, -1.45], radius: 0.34, track: 0.82, front: [0.46, 2.532], rear: [0.8, -2.613], length: 5.8, seat: [0.42, 0.3, 0.92] },
+  patrol: { axles: [1.45, -1.4], radius: 0.39, track: 0.81, front: [0.6, 2.436], rear: [0.56, -2.46], length: 5.5, roof: 1.89, seat: [0.4, 0.26, 0.1] },
+  royal: { axles: [1.42, -1.44], radius: 0.345, track: 0.8, front: [0.42, 2.468], rear: [0.8, -2.533], length: 5.5 },
   muscle: { axles: [1.55, -1.42], radius: 0.36, track: 0.82, front: [0.36, 2.52], rear: [0.6, -2.52], length: 5.6, seat: [0.38, -0.07, -0.02] },
   fastback: { axles: [1.46, -1.3], radius: 0.35, track: 0.82, front: [0.38, 2.42], rear: [0.6, -2.4], length: 5.4, seat: [0.38, -0.1, -0.02] },
   bike: { axles: [0.68, -0.62], radius: 0.3, track: 0, rear: [0.62, -0.998], length: 2, seat: [0, 0.34, -0.2] },
@@ -47,13 +49,17 @@ const LAYOUT: Record<VehicleKind, { axles: readonly number[]; radius: number; tr
   tanker: { axles: [3.15, -2, -3.15], radius: 0.5, track: 1.04, front: [0.5, 4.3], rear: [0.88, -4.36], length: 9.4, seat: [0.6, 1.08, 2.85] },
   tipper: { axles: [3.15, -2, -3.15], radius: 0.5, track: 1.04, front: [0.5, 4.3], rear: [0.88, -4.36], length: 9.4, seat: [0.6, 1.08, 2.85] },
 };
-type Layer = 'paint' | 'glass' | 'head' | 'tail' | 'rim' | 'matte' | 'shiny';
-const LAYER_OF: Record<string, Layer> = { paint: 'paint', glass: 'glass', drl: 'head', tailbar: 'tail', rim: 'rim', chrome: 'shiny', disc: 'shiny', lamp: 'shiny', tail: 'shiny' };
+type Layer = 'paint' | 'glass' | 'lens' | 'head' | 'tail' | 'rim' | 'matte' | 'shiny';
+const LAYER_OF: Record<string, Layer> = { paint: 'paint', glass: 'glass', lens: 'lens', drl: 'head', tailbar: 'tail', rim: 'rim', chrome: 'shiny', disc: 'shiny', lamp: 'shiny', tail: 'shiny' };
 type Parts = Partial<Record<Layer, THREE.BufferGeometry>>;
 
 const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), shiny = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.16, metalness: 0.75, clearcoat: 1, clearcoatRoughness: 0.03 });
 const glassFor = (opacity: number) => new THREE.MeshPhysicalMaterial({ color: '#0b1013', roughness: 0.03, metalness: 0, transparent: true, opacity, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.3, side: THREE.DoubleSide, depthWrite: false });
 const clearGlass = glassFor(0.34), tintedGlass = glassFor(0.78);
+/** The clear cover over a headlight: nearly all shine. */
+const cover = new THREE.MeshPhysicalMaterial({ color: '#dfe8ee', roughness: 0.04, transparent: true, opacity: 0.16, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.2, depthWrite: false });
+/** Everything but paint and lamps, on cars too far away to tell chrome from plastic. */
+const plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.2 });
 
 const shared = new Map<string, Parts>();
 /** Folds a model's many materials into a few layers, so each vehicle costs a handful of draw calls. */
@@ -70,6 +76,7 @@ function partsOf(names: readonly string[]): Parts | null {
     g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [r, green, b]).flat(), 3));
     groups.set(layer, [...(groups.get(layer) ?? []), g]);
   });
+  if (!groups.size) return null;
   const parts = Object.fromEntries([...groups].map(([layer, list]) => [layer, mergeGeometries(list)])) as Parts;
   shared.set(key, parts);
   return parts;
@@ -108,6 +115,9 @@ class CarModel implements Vehicle {
   private nextDent = 0;
   private readonly fine: THREE.Object3D[] = [];
   private far = false;
+  /** The full model with its turning wheels, and the simple one that stands in for it far away. */
+  private readonly near: THREE.Object3D[] = [];
+  private readonly whole = new THREE.Group();
   private readonly radius: number;
   readonly showsDriver: boolean;
 
@@ -115,20 +125,21 @@ class CarModel implements Vehicle {
     const kind = style.kind ?? 'saloon', layout = LAYOUT[kind];
     this.radius = layout.radius; this.showsDriver = own || style.close || isBike(kind);
     this.paint = new THREE.MeshPhysicalMaterial({ color: style.color, metalness: 0.25, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05 });
-    const half = layout.length / 2 - 0.3; this.lost.uCut.value.set(half - 0.42, 0.53, layout.axles[0] - 0.28); this.shapeBody(style.police ?? false);
+    const half = layout.length / 2 - 0.3; this.lost.uCut.value.set(half - 0.42, 0.53, layout.axles[0] - 0.28); this.shapeBody(style.police && layout.track ? layout.band ?? 0.6 : null);
     this.rim = new THREE.MeshStandardMaterial({ color: style.rims ?? '#c3c6ca', metalness: 0.9, roughness: 0.27 });
-    const materials: Record<Layer, THREE.Material> = { paint: this.paint, glass: own || style.close ? clearGlass : tintedGlass, head: this.head, tail: this.tail, rim: this.rim, matte, shiny };
+    const materials: Record<Layer, THREE.Material> = { paint: this.paint, glass: own || style.close ? clearGlass : tintedGlass, head: this.head, tail: this.tail, rim: this.rim, lens: cover, matte, shiny };
     const dress = (parts: Parts, to: THREE.Object3D) => { for (const [layer, g] of Object.entries(parts) as [Layer, THREE.BufferGeometry][]) { const m = new THREE.Mesh(g, materials[layer]); m.castShadow = layer === 'paint' || layer === 'matte' || layer === 'glass'; m.receiveShadow = layer !== 'glass'; to.add(m); } };
-    dress(body, this.shell); this.root.add(this.shell);
+    dress(body, this.shell); this.root.add(this.shell); this.near.push(...this.shell.children);
+    const distant = distantCar(kind); if (distant) { for (const [part, m] of [['paint', this.paint], ['rest', plain], ['head', this.head], ['tail', this.tail]] as const) { const g = distant[part]; if (!g) continue; const o = new THREE.Mesh(g, m); o.castShadow = part === 'paint' || part === 'rest'; o.receiveShadow = true; this.whole.add(o); } this.whole.visible = false; this.shell.add(this.whole); }
     const plate = new THREE.MeshStandardMaterial({ map: plateTexture(style.plate), roughness: 0.5 }), sheet = isBike(kind) ? new THREE.PlaneGeometry(0.2, 0.13) : new THREE.PlaneGeometry(0.5, 0.115), sides = layout.track ? [1, -1] : [1];
     for (const [at, turn] of [[layout.front, 0], [layout.rear, Math.PI]] as const) { if (!at) continue; const [y, z] = at, m = new THREE.Mesh(sheet, plate); m.position.set(0, y, z); m.rotation.y = turn; this.shell.add(m); }
     layout.axles.forEach((z, i) => { for (const side of sides) {
       const steer = new THREE.Group(), spin = new THREE.Group(), mount = new THREE.Group();
       steer.position.set(side * layout.track, layout.radius, z); mount.rotation.y = side > 0 ? 0 : Math.PI;
       dress(wheel, mount); spin.add(mount); steer.add(spin); (layout.track ? this.root : this.shell).add(steer); // a motorcycle leans with its wheels
-      this.wheels.push({ steer, spin, front: i === 0 });
+      this.wheels.push({ steer, spin, front: i === 0 }); this.near.push(steer);
     } });
-    if (style.police) this.addPoliceKit();
+    if (style.police) { if (layout.track) this.addPoliceKit(layout); else this.addBikeKit(); }
     this.root.traverse((o) => { if (o instanceof THREE.Mesh && (o.material === plate || o.material === this.rim || o.geometry instanceof THREE.PlaneGeometry)) this.fine.push(o); });
     if (own) for (const s of [-1, 1]) {
       const beam = new THREE.SpotLight('#fff0cf', 0, 75, 0.5, 0.6, 1.2);
@@ -144,7 +155,8 @@ class CarModel implements Vehicle {
   }
 
   /** Dents, dust and, on police cars, a blue band along the doors: all done in the shader so they follow the bodywork. */
-  private shapeBody(police: boolean) {
+  private shapeBody(police: number | null) {
+    this.lost.uCut.value.y = police && police > 0.7 ? 0.66 : 0.55;
     this.paint.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.wear, this.lost);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vBody; varying float vFlat; uniform vec4 uDents[${DENTS}]; uniform vec3 uCut;`)
@@ -155,21 +167,40 @@ class CarModel implements Vehicle {
           vBody = position; vFlat = normal.y; for (int i = 0; i < ${DENTS}; i++) { vec3 d = position - uDents[i].xyz; float k = uDents[i].w * exp(-dot(d, d) * 4.0); transformed.xz -= normalize(uDents[i].xz * vec2(1.0, 0.45)) * k * mix(0.28, 1.0, smoothstep(uCut.x - 0.95, uCut.x - 0.2, abs(position.z))) * (1.0 + 0.3 * sin(position.x * 19.0 + position.y * 23.0)); }`);
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBody; varying float vFlat; uniform float uDirt; uniform vec3 uLost, uCut;')
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif ( ( uLost.x > 0.5 && vBody.z > uCut.x && vBody.y < uCut.y ) || ( uLost.y > 0.5 && vBody.z < - uCut.x && vBody.y < uCut.y ) || ( uLost.z > 0.5 && vBody.z > uCut.z && vBody.z < uCut.x + 0.1 && vFlat > 0.55 && abs( vBody.x ) < 0.74 && vBody.y > 0.55 ) ) discard;')
-        .replace('#include <color_fragment>', '#include <color_fragment>'+(police?'\nfloat edge = 0.004; float band = smoothstep( 0.5 - edge, 0.5 + edge, vBody.y ) * ( 1.0 - smoothstep( 0.72 - edge, 0.72 + edge, vBody.y ) ) * step( 0.7, abs( vBody.x ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.012, 0.07, 0.3 ), band );':'')+'\nfloat grime = uDirt * (0.25 + 0.75 * smoothstep(1.25, 0.25, vBody.y)) * (0.75 + 0.25 * sin(vBody.z * 9.0 + sin(vBody.y * 14.0) * 2.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.31, 0.2), grime);')
+        .replace('#include <color_fragment>', '#include <color_fragment>'+(police !== null ? `
+          float bh = vBody.y - ${police.toFixed(3)}, doors = step( 0.7, abs( vBody.x ) ), slant = vBody.z + bh * 0.9, edge = 0.004;
+          float blue = smoothstep( -edge, edge, bh ) * ( 1.0 - smoothstep( 0.2 - edge, 0.2 + edge, bh ) ) * doors * step( slant, 1.02 ), chips = smoothstep( -edge, edge, bh ) * ( 1.0 - smoothstep( 0.2 - edge, 0.2 + edge, bh ) ) * doors * step( 1.06, slant ) * step( slant, 1.34 ) * step( 0.5, fract( ( slant - 1.06 ) * 7.2 + 0.5 ) );
+          float red = smoothstep( -0.05 - edge, -0.05 + edge, bh ) * ( 1.0 - smoothstep( -0.022 - edge, -0.022 + edge, bh ) ) * doors;
+          diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.012, 0.07, 0.3 ), max( blue, chips ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.55, 0.02, 0.02 ), red );` :'')+'\nfloat grime = uDirt * (0.25 + 0.75 * smoothstep(1.25, 0.25, vBody.y)) * (0.75 + 0.25 * sin(vBody.z * 9.0 + sin(vBody.y * 14.0) * 2.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.31, 0.2), grime);')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, grime);')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= 1.0 - grime;');
       addDrops(shader);
     };
-    this.paint.customProgramCacheKey = () => (police ? 'body-police' : 'body');
+    this.paint.customProgramCacheKey = () => (police !== null ? `body-police-${police}` : 'body');
   }
-  private addPoliceKit() {
-    const sign = new THREE.MeshStandardMaterial({ map: doorSign(), transparent: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 });
-    for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.19), sign); m.position.set(s * 0.915, 0.61, 0.2); m.rotation.y = (s * Math.PI) / 2; this.shell.add(m); }
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.04, 0.24), new THREE.MeshStandardMaterial({ color: '#15171a', roughness: 0.5 })); bar.position.set(0, 1.475, -0.3); this.shell.add(bar);
-    for (const [s, c] of [[-1, '#ff2020'], [1, '#2a62ff']] as const) { const m = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0, roughness: 0.15 }); this.beacons.push(m); const lens = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.38, 4, 12).rotateZ(Math.PI / 2), m); lens.position.set(s * 0.27, 1.525, -0.3); this.shell.add(lens); }
+  private addPoliceKit(layout: (typeof LAYOUT)[VehicleKind]) {
+    const roof = layout.roof ?? 1.48, band = layout.band ?? 0.6, tall = roof > 1.7, back = layout.rear[1] - 0.004, sign = (tint: string) => new THREE.MeshStandardMaterial({ map: doorSign(), color: tint, transparent: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 }), white = sign('#ffffff'), navy = sign('#0f2f7a');
+    for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.195), white); m.position.set(s * (tall ? 0.972 : 0.914), band + 0.1, 0.22); m.rotation.y = (s * Math.PI) / 2; this.shell.add(m); }
+    const boot = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.172), navy); boot.position.set(0.02 - (tall ? 0.34 : 0.32), tall ? 1.1 : 0.63, back); boot.rotation.y = Math.PI; this.shell.add(boot);
+    const lid = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.3).rotateX(-Math.PI / 2), navy); lid.position.set(0, tall ? 1.225 : 0.965, tall ? 1.55 : 1.5); lid.rotation.x = tall ? 0.05 : 0.14; this.shell.add(lid);
+    // Light bar: a dark foot, lamps at both ends and a white middle.
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.045, 0.26), new THREE.MeshStandardMaterial({ color: '#15171a', roughness: 0.5 })); bar.position.set(0, roof + 0.035, -0.3); this.shell.add(bar);
+    const middle = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.09, 0.2), new THREE.MeshStandardMaterial({ color: '#dfe3e6', roughness: 0.2 })); middle.position.set(0, roof + 0.09, -0.3); this.shell.add(middle);
+    for (const [s, c] of [[-1, '#ff2020'], [1, '#2a62ff']] as const) { const m = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0, roughness: 0.15 }); this.beacons.push(m); const lens = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.34, 4, 12).rotateZ(Math.PI / 2), m); lens.scale.z = 1.5; lens.position.set(s * 0.33, roof + 0.095, -0.3); this.shell.add(lens); }
   }
 
-  simplify(far: boolean) { if (far === this.far) return; this.far = far; for (const o of this.fine) o.visible = !far; }
+  /** Boxes behind the seat, and a lamp on either side of the rider. */
+  private addBikeKit(): void {
+    const put = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; this.shell.add(o); return o; };
+    const white = new THREE.MeshPhysicalMaterial({ color: '#f1f2f3', roughness: 0.35, clearcoat: 1 }), navy = new THREE.MeshStandardMaterial({ color: '#0f2f7a', roughness: 0.4 }), dark = new THREE.MeshStandardMaterial({ color: '#15171a', roughness: 0.5 }), word = new THREE.MeshStandardMaterial({ map: doorSign(), transparent: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 });
+    put(new THREE.BoxGeometry(0.34, 0.2, 0.26), white, 0, 0.98, -0.88); const back = put(new THREE.PlaneGeometry(0.3, 0.112), new THREE.MeshStandardMaterial({ map: doorSign(), color: '#0f2f7a', transparent: true }), 0, 0.98, -1.012); back.rotation.y = Math.PI; back.castShadow = false;
+    for (const [s, c] of [[-1, '#ff2020'], [1, '#2a62ff']] as const) {
+      put(new THREE.BoxGeometry(0.13, 0.27, 0.4), white, s * 0.25, 0.62, -0.72); put(new THREE.BoxGeometry(0.134, 0.09, 0.404), navy, s * 0.25, 0.62, -0.72); const sign = put(new THREE.PlaneGeometry(0.24, 0.088), word, s * 0.319, 0.62, -0.72); sign.rotation.y = (s * Math.PI) / 2; sign.castShadow = false;
+      const m = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0, roughness: 0.15 }); this.beacons.push(m); put(new THREE.CylinderGeometry(0.008, 0.008, 0.26, 6), dark, s * 0.13, 1.2, -0.95); put(new THREE.CapsuleGeometry(0.032, 0.03, 4, 10), m, s * 0.13, 1.35, -0.95);
+    }
+  }
+
+  simplify(far: boolean) { if (far === this.far) return; this.far = far; for (const o of this.fine) o.visible = !far; if (this.whole.children.length) { for (const o of this.near) o.visible = !far; this.whole.visible = far; } }
   dent(x: number, y: number, z: number, depth: number) { this.wear.uDents.value[this.nextDent++ % DENTS].set(x, y, z, depth); }
   shed(panel: Panel): THREE.Mesh | null {
     const lost = this.lost.uLost.value, axis = panel === 'front' ? 'x' : panel === 'rear' ? 'y' : 'z', paint = this.shell.children.find((o): o is THREE.Mesh => o instanceof THREE.Mesh && o.material === this.paint); if (lost[axis] || !paint) return null;
@@ -205,11 +236,24 @@ class CarModel implements Vehicle {
 
 /** Colours a parked car's lights, glass and rims get, because it is drawn with a single material. */
 const STILL: Partial<Record<Layer, string>> = { glass: '#10161a', head: '#c9d0d4', tail: '#6d0d11', rim: '#8d9194' };
-const flat = (parts: Parts): THREE.BufferGeometry[] => (Object.entries(parts) as [Layer, THREE.BufferGeometry][]).filter(([layer]) => layer !== 'paint').map(([layer, source]) => {
-  const g = source.index ? source.toNonIndexed() : source.clone(), tone = STILL[layer];
+const flat = (parts: Parts, apart: readonly Layer[] = ['paint']): THREE.BufferGeometry[] => (Object.entries(parts) as [Layer, THREE.BufferGeometry][]).filter(([layer]) => layer !== 'lens' && !apart.includes(layer)).map(([layer, source]) => {
+  const g = source.clone(), tone = STILL[layer];
   if (tone) { const c = new THREE.Color(tone), colors = g.getAttribute('color'); for (let i = 0; i < colors.count; i++) colors.setXYZ(i, c.r, c.g, c.b); }
   return g;
 });
+const bodyOf = (kind: VehicleKind, lite: boolean) => (lite ? partsOf([`${kind}-body-lite`, `${kind}-fittings-lite`]) : null) ?? partsOf([`${kind}-body`, `${kind}-fittings`]);
+/** The wheels of a car as they stand, already in their places. */
+const standingWheels = (kind: VehicleKind): THREE.BufferGeometry[] => {
+  const wheel = partsOf([`${kind}-wheel-lite`]), layout = LAYOUT[kind]; if (!wheel) return [];
+  return layout.axles.flatMap((z) => (layout.track ? [1, -1] : [1]).flatMap((side) => flat(wheel).map((g) => g.applyMatrix4(new THREE.Matrix4().makeRotationY(side > 0 ? 0 : Math.PI).setPosition(side * layout.track, layout.radius, z)))));
+};
+interface Distant { paint: THREE.BufferGeometry; rest: THREE.BufferGeometry; head?: THREE.BufferGeometry; tail?: THREE.BufferGeometry }
+const distantCars = new Map<VehicleKind, Distant>();
+/** A car as it looks from far away: four shapes instead of thirty. */
+function distantCar(kind: VehicleKind): Distant | null {
+  const known = distantCars.get(kind), body = known ? null : bodyOf(kind, true); if (known || !body?.paint) return known ?? null;
+  const made: Distant = { paint: body.paint, rest: mergeGeometries([...flat(body, ['paint', 'head', 'tail']), ...standingWheels(kind)]), head: body.head, tail: body.tail }; distantCars.set(kind, made); return made;
+}
 const farWheels = new Map<VehicleKind, Parts>();
 /** The light wheel as one shape: sixteen cars in traffic have a lot of wheels. */
 function farWheel(kind: VehicleKind): Parts | null {
@@ -217,12 +261,10 @@ function farWheel(kind: VehicleKind): Parts | null {
   const one: Parts = { matte: mergeGeometries(flat(parts)) }; farWheels.set(kind, one); return one;
 }
 /** A driverless car as two shapes, its paint and everything else, so whole streets of them can be drawn as copies. */
-export function parkedCar(kind: VehicleKind): { paint: THREE.BufferGeometry; rest: THREE.BufferGeometry } | null {
-  const body = partsOf([`${kind}-body`, `${kind}-fittings`]), wheel = partsOf([`${kind}-wheel-lite`]), layout = LAYOUT[kind];
-  if (!body?.paint || !wheel) return null;
-  const wheels = layout.axles.flatMap((z) => (layout.track ? [1, -1] : [1]).flatMap((side) => flat(wheel).map((g) => g.applyMatrix4(new THREE.Matrix4().makeRotationY(side > 0 ? 0 : Math.PI).setPosition(side * layout.track, layout.radius, z)))));
+export function parkedCar(kind: VehicleKind, lite = false): { paint: THREE.BufferGeometry; rest: THREE.BufferGeometry } | null {
+  const body = bodyOf(kind, lite); if (!body?.paint) return null;
   const paint = body.paint.clone(); paint.deleteAttribute('color');
-  return { paint, rest: mergeGeometries([...flat(body), ...wheels]) };
+  return { paint, rest: mergeGeometries([...flat(body), ...standingWheels(kind)]) };
 }
 
 /** `own` marks the player's car: real headlight beams, and clear glass that shows the driver. */

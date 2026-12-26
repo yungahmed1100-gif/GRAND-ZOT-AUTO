@@ -10,7 +10,7 @@ import { domeGeometry, drumGeometry, finialGeometry, minaretGeometry, mosqueTrim
 import { createTown } from './town';
 
 const CHUNK = 320, FLOOR = 3.5, PARAPET = 0.8, BAY = 4.2, AC_SHARE = 0.6;
-const FACADE: Record<BuildingKind, Facade> = { villa: 'villa', mosque: 'villa', civic: 'campus', campus: 'campus', roof: 'warehouse', shed: 'warehouse', warehouse: 'warehouse', mud: 'mud', shop: 'villa' };
+const FACADE: Record<BuildingKind, Facade> = { villa: 'villa', mosque: 'villa', civic: 'campus', campus: 'campus', roof: 'warehouse', shed: 'warehouse', warehouse: 'warehouse', mud: 'mud', shop: 'villa', old: 'villa' };
 const TINTS: Record<Facade, string[]> = {
   villa: ['#f3ecdf', '#efe2c8', '#e6d5b4', '#f7f3ea', '#e9d3bd', '#dcc7a2', '#f0dfd2'],
   campus: ['#ece3d2', '#e4d8c2', '#f0eadf'], warehouse: ['#dcd8cf', '#cfcac0', '#e6e1d6'], mud: ['#bdb09b', '#ab9d87', '#c9bda8', '#a29480'],
@@ -47,7 +47,7 @@ function longestWall(p: readonly Vec2[]) {
 
 export interface NightLights { setNight(amount: number): void }
 
-export function createBuildings(buildings: readonly Building[], plots: readonly Plot[], field: HeightField, world: CollisionWorld): Pick<Swarm, 'group' | 'update'> & NightLights & Pick<ReturnType<typeof createTown>, 'parked' | 'loose'> {
+export function createBuildings(buildings: readonly Building[], plots: readonly Plot[], field: HeightField, world: CollisionWorld): Pick<Swarm, 'group' | 'update'> & NightLights & Pick<ReturnType<typeof createTown>, 'parked' | 'loose' | 'trees'> {
   const group = new THREE.Group(), rnd = createRng(12), chunks = new Map<string, THREE.BufferGeometry[]>(), materials = {} as Record<Facade, THREE.MeshStandardMaterial>;
   const night = { value: 0 };
   for (const f of ['villa', 'campus', 'warehouse', 'mud'] as const) materials[f] = facadeMaterial(f, night);
@@ -110,5 +110,5 @@ export function createBuildings(buildings: readonly Building[], plots: readonly 
   instanced(domeGeometry(), new THREE.MeshStandardMaterial({ color: '#2f7d74', roughness: 0.3, metalness: 0.15 }), domes); instanced(drumGeometry(), white, domes); instanced(minaretGeometry(), white, minarets); instanced(finialGeometry(), brass, finials);
   if (trims.length) { const trim = new THREE.Mesh(mergeGeometries(trims), white); trim.castShadow = trim.receiveShadow = true; group.add(trim); }
   const town = createTown(plots, field, world, materials.villa); group.add(town.group);
-  return { group, parked: town.parked, loose: town.loose, setNight: (n) => { night.value = n; town.setNight(n); }, update: (x, z) => { town.update(x, z); for (const s of swarms) s.update(x, z); } };
+  return { group, parked: town.parked, loose: town.loose, trees: town.trees, setNight: (n) => { night.value = n; town.setNight(n); }, update: (x, z) => { town.update(x, z); for (const s of swarms) s.update(x, z); } };
 }

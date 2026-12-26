@@ -9,6 +9,7 @@ import { advice, questionFor, reply } from './classroom';
 import { MISSIONS } from './missions';
 import { choicesFor, CRUSHES, ROUNDS, SUCCESS_SCORE, type Crush } from './rizz';
 import type { Npc } from './people';
+import { SERGEANT } from './junction';
 import { DOCTOR, TOWNSWOMEN, TREATMENT, type Townswoman } from './townswomen';
 import { calledOf, chatOf } from './smalltalk';
 import { addStat, addUnique, applyReward, buyUpgrade, carSpec, lectureStatus, MAX_LEVEL, OWN_PAINT, UPGRADE_COST, type UpgradeId } from './state';
@@ -44,6 +45,7 @@ export class Activities {
     for (const c of CAFES) { const p = w.graph.snap(c.x, c.z); add(p.x, p.z, 11, `اشرب شي في ${c.name}`, () => this.drink(c.id, c.name)); }
     for (const t of TOWNSWOMEN) { const n = g.people.npcs.get(t.id)!; if (n.body.root.visible) add(n.x, n.z, 2.4, t.id === DOCTOR && g.player.sore ? TREATMENT.offer : t.offer, () => this.visit(t)); }
     for (const id of NEIGHBOURS) { const n = g.people.npcs.get(id)!; if (n.body.root.visible && !g.runner.mission) add(n.x, n.z, 2.4, `سولف مع ${NAMES[id]}`, async () => { if (!await g.stories.offer(id)) await g.dialog.line(NAMES[id], pick(NEIGHBOUR_TALK[id])); }); }
+    const { sergeant } = g; if (sergeant.active) add(sergeant.npc.x, sergeant.npc.z, 2.4, `كلّم ${SERGEANT}`, () => sergeant.talk());
     const surprise = g.surprises.spot; if (surprise) out.push(surprise);
     const outing = g.outing.spot; if (outing) add(outing.x, outing.z, outing.r, outing.label, () => g.outing.meet());
     if (!out.length && !g.runner.mission && !g.jobs.busy) for (const n of g.people.npcs.values()) if (n.role && n.haunt && !n.busy && n.body.root.visible) add(n.x, n.z, 1.9, `سولف مع ${calledOf(n)}`, () => this.greet(n));

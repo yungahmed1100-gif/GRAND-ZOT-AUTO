@@ -21,14 +21,14 @@ import { addStat, bestStat, carSpec, type GameState } from './state';
 const WET_ROAD = 0.3, SPARKS = 4.5;
 /** How each kind of borrowed car drives. The Echo has its own numbers, which the workshop improves. */
 export const BORROWED: Record<VehicleKind, CarSpec> = {
-  saloon: { power: 6.4, topSpeed: 40, grip: 6, brake: 11.5 }, echo: { power: 5.4, topSpeed: 36, grip: 5.8, brake: 11 }, suv: { power: 6.1, topSpeed: 39, grip: 5.3, brake: 11 },
+  saloon: { power: 6.4, topSpeed: 40, grip: 6, brake: 11.5 }, echo: { power: 5.4, topSpeed: 36, grip: 5.8, brake: 11 }, suv: { power: 6.1, topSpeed: 39, grip: 5.3, brake: 11 }, patrol: { power: 6, topSpeed: 36, grip: 5.1, brake: 10.5 }, royal: { power: 7.2, topSpeed: 45, grip: 6, brake: 12 },
   pickup: { power: 5.9, topSpeed: 37, grip: 4.7, brake: 10 }, van: { power: 4.5, topSpeed: 31, grip: 4.3, brake: 9 },
   muscle: { power: 10.5, topSpeed: 56, grip: 5.7, brake: 12, wild: 0.9 }, fastback: { power: 9.8, topSpeed: 58, grip: 6.1, brake: 12.5, wild: 0.7 },
   bike: { power: 6.6, topSpeed: 27, grip: 6.6, brake: 10 }, sportbike: { power: 11.5, topSpeed: 60, grip: 6.8, brake: 12.5 },
   tanker: { power: 2.7, topSpeed: 22, grip: 3.7, brake: 5 }, tipper: { power: 2.6, topSpeed: 23, grip: 3.6, brake: 4.8 },
 };
 /** Grip and pull left on sand. The tall cars cope better. */
-export const OFF_ROAD: Record<VehicleKind, number> = { saloon: 0.72, echo: 0.72, suv: 0.95, pickup: 0.92, van: 0.66, muscle: 0.55, fastback: 0.58, bike: 0.8, sportbike: 0.5, tanker: 0.7, tipper: 0.78 };
+export const OFF_ROAD: Record<VehicleKind, number> = { saloon: 0.72, echo: 0.72, suv: 0.95, patrol: 0.98, royal: 0.68, pickup: 0.92, van: 0.66, muscle: 0.55, fastback: 0.58, bike: 0.8, sportbike: 0.5, tanker: 0.7, tipper: 0.78 };
 /** Up to TOUGH a knock only looks bad. A complete wreck keeps WRECK_POWER, enough to finish any mission. */
 const TOUGH = 40, WRECK_POWER = 0.94;
 /** The most damage the car starts a mission with: the homies patch it up first. */
