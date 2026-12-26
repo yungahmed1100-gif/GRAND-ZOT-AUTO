@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { clamp } from '../core/math';
 
+const SKY = new THREE.Color();
+
 type Tone = readonly [shade: readonly [number, number, number], lit: readonly [number, number, number]];
 /** Colours that shade and light lean towards. Differences are small on purpose: the light itself already changes. */
 const NOON: Tone = [[0.97, 0.99, 1.035], [1.02, 1, 0.97]], SUNSET: Tone = [[0.955, 0.965, 1.06], [1.05, 0.995, 0.93]], NIGHT: Tone = [[0.94, 0.985, 1.07], [1.03, 1, 0.96]], DUST: Tone = [[1.01, 0.99, 0.95], [1.03, 1, 0.94]];
@@ -16,4 +18,4 @@ export const beamsOf = (o: { sunHeight: number; dust: number; cloud: number; rai
 /** Light in the air around lamps after dark; dust and rain show more of it. */
 export const conesOf = (night: number, dust: number, rain: number): number => night * (0.55 + dust * 0.9 + rain * 0.5);
 /** Light that falls on flying dust: sun and sky together. */
-export const dustLight = (sun: THREE.DirectionalLight, sky: THREE.HemisphereLight, into: THREE.Color): THREE.Color => into.copy(sun.color).multiplyScalar(sun.intensity * 0.2).add(new THREE.Color(sky.color).multiplyScalar(sky.intensity * 0.42 + 0.05));
+export const dustLight = (sun: THREE.DirectionalLight, sky: THREE.HemisphereLight, into: THREE.Color): THREE.Color => into.copy(sun.color).multiplyScalar(sun.intensity * 0.2).add(SKY.copy(sky.color).multiplyScalar(sky.intensity * 0.42 + 0.05));

@@ -66,13 +66,13 @@ export class RoomBuilder {
     this.add([[b(w, tall, 0.03, 0, 0, -d / 2 + 0.015), skirt], [b(w, tall, 0.03, 0, 0, d / 2 - 0.015), skirt], [b(0.03, tall, d, -w / 2 + 0.015), skirt], [b(0.03, tall, d, w / 2 - 0.015), skirt]]);
     return this;
   }
-  /** Adds coloured parts; with `block`, a box of that size keeps people out. */
+  /** Adds coloured parts; with `block`, a box of that size keeps people out. Only with its real `top` can he stand on it. */
   add(parts: readonly Part[], x = 0, z = 0, turn = 0, o: { y?: number; block?: readonly [width: number, depth: number]; top?: number; glow?: boolean } = {}): this {
     const g = painted(parts.map(([geometry, colour]) => [geometry.clone(), colour] as const)); g.rotateY(turn).translate(x, o.y ?? 0, z); (o.glow ? this.glowing : this.parts).push(g);
-    if (o.block) { const [px, pz] = this.site.toWorld(x, z); this.block(px, pz, ...o.block, turn, o.top ?? SOLID_TOP); }
+    if (o.block) { const [px, pz] = this.site.toWorld(x, z); this.block(px, pz, ...o.block, turn, o.top); }
     return this;
   }
-  private block(x: number, z: number, w: number, d: number, turn: number, top: number): void { const c = Math.abs(Math.cos(turn)) > 0.7; const [lx, lz] = [x - this.site.x, z - this.site.z]; this.site.solid(lx, lz, c ? w : d, c ? d : w, this.y + top); }
+  private block(x: number, z: number, w: number, d: number, turn: number, top?: number): void { const c = Math.abs(Math.cos(turn)) > 0.7; const [lx, lz] = [x - this.site.x, z - this.site.z]; this.site.solid(lx, lz, c ? w : d, c ? d : w, this.y + (top ?? SOLID_TOP), top !== undefined); }
   mesh(g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, turn = 0): THREE.Mesh { const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); mesh.rotation.y = turn; mesh.castShadow = mesh.receiveShadow = true; this.site.group.add(mesh); return mesh; }
   /** A flat picture on a wall, facing `turn`. */
   picture(texture: THREE.Texture, w: number, h: number, x: number, y: number, z: number, turn = 0, glow = false): THREE.Mesh {

@@ -16,13 +16,15 @@ export class Jostle {
   /** How many people he has run into. */
   knocks = 0;
   private readonly known = new Map<string, Memory>();
+  /** Whoever looked at him in the last step. */
+  private readonly watching: Npc[] = [];
   constructor(private readonly people: People, private readonly world: CollisionWorld, private readonly audio: GameAudio, private readonly said: (id: string) => void) {}
 
   private static solid(n: Npc): boolean { return n.body.root.visible && !n.busy && !n.seat && !n.hosted?.lie; }
   /** `him` is null while he drives, fights or lies on the ground. */
-  update(dt: number, at: { x: number; z: number }, him: Player | null): void {
+  update(dt: number, at: { x: number; z: number; body?: Player['body'] }, him: Player | null): void {
     const near = [...this.people.npcs.values()].filter((n) => Jostle.solid(n) && dist(n.x, n.z, at.x, at.z) < NEAR);
-    this.part(near); if (him) this.look(him, near);
+    this.part(near); this.look(him, at, near);
     for (const n of near) {
       const m = this.known.get(n.id) ?? {}; this.known.set(n.id, m); m.rest = Math.max(0, (m.rest ?? 0) - dt);
       if (him) this.meet(dt, n, m, him); this.goBack(dt, n, m, at);
@@ -36,9 +38,11 @@ export class Jostle {
     }
   }
   /** Standing or strolling, he looks at whoever is close in front of him, and they look at him. */
-  private look(him: Player, near: readonly Npc[]): void {
+  private look(him: Player | null, at: { body?: Player['body'] }, near: readonly Npc[]): void {
+    for (const n of this.watching) n.body.gaze = undefined;
+    this.watching.length = 0; if (at.body) at.body.gaze = undefined; if (!him) return;
     let best: Npc | undefined, least = NOTICED;
-    for (const n of near) { const d = dist(n.x, n.z, him.x, him.z); n.body.gaze = d < NOTICED && n.habit !== 'phone' ? { x: him.x, y: him.body.root.position.y + FACE, z: him.z } : undefined; if (d < least) { least = d; best = n; } }
+    for (const n of near) { const d = dist(n.x, n.z, him.x, him.z); if (d < NOTICED && n.habit !== 'phone') { n.body.gaze = { x: him.x, y: him.body.root.position.y + FACE, z: him.z }; this.watching.push(n); } if (d < least) { least = d; best = n; } }
     him.body.gaze = best && him.speed < 3 ? { x: best.x, y: best.body.root.position.y + FACE, z: best.z } : undefined;
   }
   private meet(dt: number, n: Npc, m: Memory, him: Player): void {

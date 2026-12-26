@@ -47,7 +47,7 @@ export function terrainMaterial() {
     relief: true, vertexHead: 'attribute vec2 blend; varying vec2 vBlend;', vertex: 'vBlend = blend;',
     head: 'uniform sampler2D gC, gN, gR, dC, dN, rC, rN, oC; varying vec2 vBlend; vec3 tN;',
     color: /* glsl */`
-      vec3 toEye = normalize( cameraPosition - vW ); float close = reliefNear() * step( 0.8, wn.y ); vec2 p = sinkInto( gR, vW.xz * 0.24, toEye.xzy, 0.007, close ) / 0.24; float big = sCloud( p * 0.018 ), mid = sCloud( p * 0.11 + 4.0 ), far = smoothstep( 25.0, 160.0, length( vFogRay ) );
+      vec2 p = vW.xz; float big = sCloud( p * 0.018 ), mid = sCloud( p * 0.11 + 4.0 ), far = smoothstep( 25.0, 160.0, length( vFogRay ) );
       vec3 gravel = mix( texture2D( gC, p * 0.24 ).rgb, texture2D( gC, p.yx * 0.061 + 0.3 ).rgb, 0.35 + far * 0.4 ) * vec3( 0.98, 0.93, 0.87 ); gravel = mix( vec3( dot( gravel, vec3( 0.3, 0.6, 0.1 ) ) ), gravel, 0.55 ) * vec3( 1.12, 1.07, 1.0 );
       vec3 dirt = mix( texture2D( dC, p * 0.31 ).rgb, texture2D( dC, p.yx * 0.075 + 0.6 ).rgb, 0.3 + far * 0.4 ) * vec3( 0.97, 0.94, 0.94 );
       float dirtiness = smoothstep( 0.42, 0.72, mid * 0.5 + big * 0.5 ) * 0.8;
@@ -55,7 +55,7 @@ export function terrainMaterial() {
       // Soil and rock are read only where they show: most of the screen is flat ground, and texture reads are the main cost at 1080p.
       float soiled = clamp( vBlend.x * 1.3 - ( 1.0 - mid ) * 0.5, 0.0, 1.0 ), rocky = smoothstep( 0.28, 0.62, vBlend.y + ( mid - 0.5 ) * 0.35 );
       if ( soiled > 0.0 ) c = mix( c, texture2D( oC, p * 0.28 ).rgb * vec3( 0.72, 0.74, 0.7 ), soiled );
-      vec3 stony = texture2D( gR, p * 0.24 ).rgb; c *= mix( 1.0, mix( 0.62, 1.06, stony.r ) * sunk( gR, p * 0.24, uSunAt.xzy, 0.007, close ), 1.0 - far ); sRough = clamp( 0.55 + stony.g * 0.5, 0.6, 1.0 );
+      if ( far < 1.0 ) { vec2 stony = texture2D( gR, p * 0.24 ).rg; c *= mix( 1.0, mix( 0.62, 1.06, stony.x ), 1.0 - far ); sRough = clamp( 0.55 + stony.y * 0.5, 0.6, 1.0 ); } else sRough = 0.92;
       tN = mix( sGrain( gN, p * 0.24, sBump( gN, p * 0.24, 0.9 ) ), sBump( dN, p * 0.31, 1.0 ), dirtiness );
       if ( rocky > 0.0 ) {
         vec3 w = pow( abs( wn ), vec3( 5.0 ) ); w /= w.x + w.y + w.z;

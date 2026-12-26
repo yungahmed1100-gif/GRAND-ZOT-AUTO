@@ -9,7 +9,7 @@ const made = new Map<string, THREE.ShaderMaterial>();
 export function coneMaterial(colour: string, strength: number): THREE.ShaderMaterial {
   const key = `${colour}${strength}`, known = made.get(key); if (known) return known;
   const m = new THREE.ShaderMaterial({
-    uniforms: { ...CONES, uTint: { value: new THREE.Color(colour).multiplyScalar(strength) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { ...CONES, uTint: { value: new THREE.Color(colour).multiplyScalar(strength) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true,
     vertexShader: `varying vec3 vN, vV; varying float vAlong; void main() {
       vec4 p = vec4( position, 1.0 ); vec3 n = normal;
       #ifdef USE_INSTANCING
