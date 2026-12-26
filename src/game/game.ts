@@ -194,7 +194,7 @@ export class Game {
     this.mapView = new MapView(map); this.hud = new Hud(this.mapView.radar); this.hud.root.hidden = true;
     this.touchPad = new TouchPad(this.input); this.mapView.radar.addEventListener('click', () => { if (this.input.usingTouch) { this.input.press('KeyM'); this.input.release('KeyM'); } });
     this.dialog = new Dialog(() => this.audio.blip());
-    this.menu = new PauseMenu(this.mapView.full, { read: () => this.settings.read(), change: (s) => this.settings.change(s) }, () => this.menu.hide(), () => { this.menu.hide(); this.giveUp(); }, () => { this.state = newGame(); save(this.state); location.reload(); });
+    this.menu = new PauseMenu(this.mapView.full, { read: () => this.settings.read(), change: (s) => this.settings.change(s) }, () => this.closeMenu(), () => { this.menu.hide(); this.giveUp(); }, () => { this.state = newGame(); save(this.state); location.reload(); });
     document.getElementById('ui')!.append(this.touchPad.root, this.hud.root, fullScreenButton(), this.dialog.root, this.menu.root); this.phone.mount(document.getElementById('ui')!); this.cameras = new SpeedCameras(this, document.getElementById('ui')!);
     this.police.onStepOut = (inCar) => { this.audio.door(); const lines = STOP_LINES[inCar ? 'car' : 'foot']; this.hud.toast('الشرطي', lines[Math.floor(Math.random() * lines.length)], 'bad'); };
     this.runner = new MissionRunner({ onStep: (s) => void this.onStep(s), onComplete: (m) => this.onComplete(m), onFail: (m, r) => void this.onFail(m, FAIL_TEXT[r]), onVisit: (p) => this.update((s) => addUnique(s, 'visited', p)) });
@@ -432,8 +432,8 @@ export class Game {
   private keys() {
     const i = this.input;
     if (this.dialog.open || this.indoors.moving) return;
-    if (i.hit('Escape')) { if (this.menu.open) this.menu.hide(); else this.menu.show(this.state, 1); }
-    if (i.hit('KeyM')) { if (this.menu.open) this.menu.hide(); else this.menu.show(this.state, 0); }
+    if (i.hit('Escape')) { if (this.menu.open) this.closeMenu(); else this.menu.show(this.state, 1); }
+    if (i.hit('KeyM')) { if (this.menu.open) this.closeMenu(); else this.menu.show(this.state, 0); }
     if (this.menu.open) return;
     if (this.phone.shooting) { if (i.hit('KeyP')) this.phone.aim(false); else if (i.hit('KeyE') || i.hit('Mouse0')) this.phone.shoot(); return; }
     if (i.hit('KeyP') && !this.brawl.active) { this.phone.view.show(); return; }
@@ -545,6 +545,8 @@ export class Game {
     return MISSIONS[this.state.mission] ? [{ x: this.missionSpot[0], z: this.missionSpot[1], name: 'ابدا المهمة' }] : [];
   }
   /** Something else has the screen. */
+  /** Back from a break he may have forgotten what he was doing. */
+  private closeMenu(): void { this.menu.hide(); this.hud.recall(); }
   get quiet(): boolean { return this.dialog.open || this.menu.open || this.phone.open || this.pleading.active; }
   private nearestTarget(): Vec2 | null { const t = this.guidance.aims()[0]; return t && !this.indoors.room && dist(t.x, t.z, this.player.x, this.player.z) > 30 ? [t.x, t.z] : null; }
 
@@ -561,7 +563,7 @@ export class Game {
     this.touchPad.update(this.around(Boolean(spot), Boolean(nearCar)));
     const { task, marker } = this.guidance.update(dt, this.time, quiet), { bout } = this.brawl, { pursuit } = this.police;
     this.hud.render({
-      dt, folds: input.usingTouch, state: this.state, sky: SKY_NAMES[this.skyNow], stars: this.police.stars, kmh: this.inCar ? this.ride.kmh : null, task, marker, drift: this.drift.current, meter: this.meter(),
+      dt, state: this.state, sky: SKY_NAMES[this.skyNow], stars: this.police.stars, kmh: this.inCar ? this.ride.kmh : null, task, marker, drift: this.drift.current, meter: this.meter(),
       caption: quiet ? null : this.chatter.caption, hint: quiet ? null : this.hint(dt, spot ? 1 : 0, Boolean(nearCar && 'car' in nearCar && nearCar.car === this.car)),
       timeLeft: this.activities.delivery?.left ?? this.jobs.left ?? this.surprises.left ?? this.runner.timeLeft, hidden: pursuit.searching ? pursuit.cooled : null,
       fight: bout ? { name: bout.name, you: bout.fight.playerHealth, foe: bout.fight.foeHealth } : null,

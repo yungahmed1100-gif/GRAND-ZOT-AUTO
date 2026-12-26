@@ -74,14 +74,5 @@ export function countSteps(steps: readonly Step[], index: number, choices: reado
 /** Metres up close, kilometres far away. */
 export const distanceText = (m: number): string => (m >= 1000 ? `${arabicNumber(m / 1000, 1)} كم` : `${arabicNumber(m > 100 ? Math.round(m / 10) * 10 : Math.round(m))} م`);
 
-const PATIENCE = 25, SHOWS = 5, PROGRESS = 4;
-/** Notices when he gets no closer for a while, so the instructions can call for attention. */
-export class Nudge {
-  private what = ''; private best = Infinity; private idle = 0;
-  update(dt: number, what: string, metres: number | null): boolean {
-    if (what !== this.what || metres === null || metres < this.best - PROGRESS) { this.what = what; this.best = metres ?? Infinity; this.idle = 0; return false; }
-    this.idle += dt; return this.idle > PATIENCE && this.idle % PATIENCE < SHOWS;
-  }
-}
 /** The three fight controls. Touch buttons already say what they do. */
 export const fightKeys = (key: (k: string) => string): string => (['J', 'K', 'Q'] as const).map((k, i) => (key(k).startsWith('«') ? key(k) : `${key(k)} ${['لكمة', 'صدّة', 'تفادي'][i]}`)).join('، ');

@@ -7,11 +7,10 @@ const LONG = 'تبع الخط الوردي لين الدائرة وبعدها و
 const run = (g: Glance, seconds: number, text: string) => { let open = false; for (let t = 0; t < seconds; t += 0.1) open = g.update(0.1, text); return open; };
 describe('instructions', () => {
   test('longer ones stay longer, within limits', () => { expect(readingTime(LONG)).toBeGreaterThan(readingTime('اركب السيارة')); expect(readingTime('')).toBe(3); expect(readingTime(LONG.repeat(20))).toBe(11); });
-  test('close by themselves once read, and open again for something new', () => { const g = new Glance(); expect(g.update(0, LONG)).toBe(true); expect(run(g, readingTime(LONG) - 0.5, LONG)).toBe(true); expect(run(g, 1, LONG)).toBe(false); expect(g.update(0.1, 'اضغط «السيارة» وانزل')).toBe(true); });
-  test('wait while the game stands still', () => { const g = new Glance(); g.update(0, LONG); for (let i = 0; i < 999; i++) g.update(0, LONG); expect(g.update(0, LONG)).toBe(true); });
-  test('do not come back for a changed number or a moment later', () => { const g = new Glance(); run(g, 12, 'باقي ٣ من ٥'); expect(g.update(0.1, 'باقي ٢ من ٥')).toBe(false); run(g, 12, LONG); expect(g.update(0.1, 'باقي ٢ من ٥')).toBe(false); });
-  test('a warning comes back every time he does it wrong', () => { const g = new Glance(); g.update(0.1, 'خفف!', true); run(g, 12, LONG); expect(g.update(0.1, 'خفف!', true)).toBe(true); });
-  test('a tap opens and closes them', () => { const g = new Glance(); run(g, 12, LONG); g.toggle(LONG); expect(g.update(0.1, LONG)).toBe(true); g.toggle(LONG); expect(g.update(0.1, LONG)).toBe(false); });
+  test('a goal leaves after three seconds, and the next one is shown', () => { const g = new Glance(); expect(run(g, 2.8, LONG)).toBe(true); expect(run(g, 0.5, LONG)).toBe(false); expect(run(g, 60, LONG)).toBe(false); expect(g.update(0.1, 'روح الجامعة')).toBe(true); });
+  test('a goal waits while the game stands still', () => { const g = new Glance(); for (let i = 0; i < 999; i++) g.update(0, LONG); expect(g.update(0, LONG)).toBe(true); });
+  test('a changed number or a short detour does not bring it back', () => { const g = new Glance(); run(g, 5, 'باقي ٣ من ٥'); expect(g.update(0.1, 'باقي ٢ من ٥')).toBe(false); run(g, 12, LONG); expect(g.update(0.1, 'باقي ٢ من ٥')).toBe(false); });
+  test('he can ask to see it again', () => { const g = new Glance(); run(g, 9, LONG); g.again(); expect(g.update(0.1, LONG)).toBe(true); expect(run(g, 3.2, LONG)).toBe(false); });
 });
 describe('iPhones', () => {
   const iphone = { coarse: true, shortSide: 390, iphone: true }, other = { coarse: true, shortSide: 390 };

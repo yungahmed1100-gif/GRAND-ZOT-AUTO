@@ -8,11 +8,11 @@ import type { Game } from './game';
 import { ARRIVE_CAR, ARRIVE_FOOT } from './missionRunner';
 import { MISSIONS, type Step } from './missions';
 import { TOO_CLOSE } from './tail';
-import { countSteps, distanceText, nextStep, Nudge, reach, walkUp, type Now, type Scene } from './nextStep';
+import { countSteps, distanceText, nextStep, reach, walkUp, type Now, type Scene } from './nextStep';
 import { calling } from './tales';
 
 /** The task as the screen shows it. */
-export interface Task { title: string; count: string; goal: string; now: string; warn: boolean; distance: string; nudge: boolean }
+export interface Task { title: string; count: string; goal: string; now: string; warn: boolean; distance: string }
 /** Where the floating marker is; `side` says that the place is out of view. */
 export interface Marker { x: number; y: number; side: 'left' | 'right' | null; name: string; distance: string }
 
@@ -25,7 +25,6 @@ const UNDER_BUTTON = { width: 130, y: 232 }, UNDER_NUMBERS = { width: 370, y: 18
 
 export class Guidance {
   readonly beacons: Beacons;
-  private readonly nudge = new Nudge();
   private readonly point = new THREE.Vector3();
   constructor(private readonly g: Game) { this.beacons = new Beacons((x, z) => g.world.field.at(x, z)); }
 
@@ -75,7 +74,7 @@ export class Guidance {
       holding: g.hands.held?.thing.name ?? null, searching: g.police.pursuit.searching, fighting: g.brawl.active,
     };
   }
-  private words(aim: Aim | undefined): Omit<Task, 'distance' | 'nudge' | 'now' | 'warn'> & { now: Now | null } | null {
+  private words(aim: Aim | undefined): Omit<Task, 'distance' | 'now' | 'warn'> & { now: Now | null } | null {
     const { g, step } = this, { jobs, runner, activities } = g, s = this.scene(aim), leave = s.mustLeave ? nextStep({ type: 'tour', places: [], text: '' }, s) : null;
     if (activities.delivery) return { title: 'شغل: توصيل كرك', count: '', goal: `وصّل الكرك: ${activities.delivery.name}`, now: leave ?? (s.inCar || s.away < 60 ? { text: s.away > 60 ? 'تبع الخط الوردي لين الدائرة' : 'ادخل الدائرة الوردية' } : reach(s)) };
     if (jobs.objective) {
@@ -94,10 +93,10 @@ export class Guidance {
   }
   /** Updates the marks in the world and returns the panel and the floating marker. */
   update(dt: number, time: number, quiet: boolean): { task: Task | null; marker: Marker | null } {
-    const aims = this.aims(), aim = aims[0]; this.beacons.update(time, aims, this.g.player, PINK); if (quiet) return { task: null, marker: null };
+    const aims = this.aims(), aim = aims[0]; this.beacons.update(time, aims, this.g.player, this.g.chase.camera.position, PINK); if (quiet) return { task: null, marker: null };
     const words = this.words(aim); if (!words) return { task: null, marker: null };
     const metres = aim ? this.away(aim) : null, distance = metres === null || metres < aim.r ? '' : distanceText(metres), now = words.now?.text ?? '';
-    return { task: { title: words.title, count: words.count, goal: words.goal, now, warn: words.now?.warn ?? false, distance, nudge: this.nudge.update(dt, words.goal + now, this.busy ? metres : null) }, marker: aim ? this.mark(aim, distance) : null };
+    return { task: { title: words.title, count: words.count, goal: words.goal, now, warn: words.now?.warn ?? false, distance }, marker: aim ? this.mark(aim, distance) : null };
   }
   /** The highest a marker may stand at this place: on a phone the map, the numbers and the full-screen button fill the left corner. */
   private ceiling(x: number): number {

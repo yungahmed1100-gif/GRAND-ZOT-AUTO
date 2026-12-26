@@ -75,8 +75,8 @@ async function phone() {
   });
   await shot('caption'); expect(`a passenger's words leave the buttons free ${covered.join(' | ')}`, !covered.length);
   await page.evaluate(() => { const g = window.game; g.runner.abort(); g.guideTo({ x: g.player.x + 400, z: g.player.z, name: 'مكان بعيد' }); }); await wait(500);
-  const folded = () => page.locator('.task').evaluate((n) => n.classList.contains('folded'));
-  expect('a new instruction opens', !await folded()); await shot('open'); await wait(9000); expect('and closes by itself', await folded()); await shot('folded'); await page.tap('.task'); await wait(300); expect('a tap opens it again', !await folded());
+  const shown = () => page.locator('.task').isVisible();
+  expect('a new goal is shown', await shown()); await shot('open'); await wait(3600); expect('and leaves after three seconds', !await shown()); await shot('gone'); await tap('Escape'); await page.tap('.pause .primary'); await wait(300); expect('closing the menu shows it again', await shown());
   const under = await page.evaluate(async () => { const g = window.game, bad = [], tag = document.querySelector('.marker .tag'); // the marker, all around him
     for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.guideTo({ x: g.player.x + Math.sin(a) * 300, z: g.player.z + Math.cos(a) * 300, name: 'مكان بعيد' }); await new Promise((r) => setTimeout(r, 120)); const b = tag.getBoundingClientRect();
       for (const n of document.querySelectorAll('.radar, .fill-button, .money, .chips')) { const r = n.getBoundingClientRect(); if (b.width && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) bad.push(n.className); } }

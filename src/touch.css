@@ -43,9 +43,6 @@ html, body { overscroll-behavior: none; } #view { touch-action: none; }
 @media (orientation: portrait) { .by-touch .turn-me { display: grid; } }
 .by-touch .caption { padding: 5px 11px 6px; } .by-touch .caption strong { font-size: 0.7rem; } .by-touch .caption p { font-size: 0.84rem; line-height: 1.45; }
 
-/* Instructions fold to one line once they have been read. */
-/* Only the title line takes a tap: the rest may reach over the buttons. */
-.by-touch .task header, .by-touch .task.folded { pointer-events: auto; } .by-touch .task.folded { justify-self: start; max-width: 100%; min-height: 44px; padding: 9px 14px; opacity: 0.85; } .by-touch .task.folded .goal, .by-touch .task.folded .next-step, .by-touch .task.folded .count { display: none; } .by-touch .task.folded header::after { content: '▾'; }
 /* The whole screen. */
 .fill { display: none; } .by-touch .fill:not([hidden]) { display: block; }
 #ui .fill-button { position: absolute; left: calc(12px + var(--safe-l)); top: 116px; width: 46px; height: 46px; border: 2px solid rgb(255 242 220 / 0.55); border-radius: 4px 14px 4px 14px; background: rgb(29 15 26 / 0.58) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff2dc' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'/%3E%3C/svg%3E") center / 24px no-repeat; }

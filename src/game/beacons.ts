@@ -3,7 +3,7 @@ import { dist } from '../core/math';
 import { canvasTexture } from '../world/textures';
 
 export interface Aim { x: number; z: number; name: string; /** How close counts as there. */ r: number }
-const COUNT = 3, SEGMENTS = 72, BAND = 0.5, LIFT = 0.12, BEAM_HEIGHT = 70, BEAM_GONE = 1.5, SMALL = 4;
+const COUNT = 3, SEGMENTS = 72, BAND = 0.5, LIFT = 0.12, BEAM_HEIGHT = 70, BEAM_GONE = 1.5, /** From inside, the beam would paint the whole screen. */ CAMERA_ROOM = 3, SMALL = 4;
 
 /** Marks where to go: a circle on the ground, as large as the area that counts, and a beam seen from far away. */
 export class Beacons {
@@ -14,9 +14,9 @@ export class Beacons {
     const paint = (opacity: number) => new THREE.MeshBasicMaterial({ map: fade, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, fog: false }), shaft = new THREE.CylinderGeometry(0.55, 0.55, BEAM_HEIGHT, 16, 1, true).translate(0, BEAM_HEIGHT / 2, 0);
     for (let i = 0; i < COUNT; i++) { const ring = new THREE.Mesh(circle(), paint(0.85)), beam = new THREE.Mesh(shaft, paint(0.5)); ring.visible = beam.visible = false; this.marks.push({ ring, beam, at: '' }); this.group.add(ring, beam); }
   }
-  update(time: number, aims: readonly Aim[], from: { x: number; z: number }, color: string): void {
+  update(time: number, aims: readonly Aim[], from: { x: number; z: number }, eye: { x: number; z: number }, color: string): void {
     this.marks.forEach((m, i) => {
-      const t = aims[i]; m.ring.visible = Boolean(t); m.beam.visible = Boolean(t) && dist(t.x, t.z, from.x, from.z) > t.r * BEAM_GONE; if (!t) return;
+      const t = aims[i]; m.ring.visible = Boolean(t); m.beam.visible = Boolean(t) && dist(t.x, t.z, from.x, from.z) > t.r * BEAM_GONE && dist(t.x, t.z, eye.x, eye.z) > CAMERA_ROOM; if (!t) return;
       const at = `${t.x.toFixed(1)},${t.z.toFixed(1)},${t.r}`; if (at !== m.at) { m.at = at; this.lay(m.ring.geometry, t); m.ring.position.set(t.x, 0, t.z); m.beam.position.set(t.x, this.ground(t.x, t.z), t.z); }
       m.ring.material.color.set(color); m.beam.material.color.set(color); m.ring.material.opacity = 0.75 + Math.sin(time * 3) * 0.2;
     });

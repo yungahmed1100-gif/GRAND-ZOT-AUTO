@@ -5,7 +5,7 @@ import type { Marker, Task } from '../game/guidance';
 import { Glance, readingTime } from '../core/reading';
 import { arabicNumber, el, setText } from './dom';
 
-export interface HudFrame { /** Seconds since the last frame, 0 while the game stands still. */ dt: number; /** Instructions close once they have been read, because the screen is small. */ folds: boolean; state: GameState; /** What somebody says without being asked. */ caption: { who: string; text: string } | null; /** Explains a control the first time it is useful. */ hint: string | null; /** Weather in one word. */ sky: string; stars: number; kmh: number | null; prompt: string | null; /** What to do now, and the floating mark over the place. */ task: Task | null; marker: Marker | null; timeLeft: number | null; meter: { label: string; value: number } | null; drift: number; /** Police have lost sight of him; 1 means they give up. */ hidden: number | null; fight: { name: string; you: number; foe: number } | null }
+export interface HudFrame { /** Seconds since the last frame, 0 while the game stands still. */ dt: number; state: GameState; /** What somebody says without being asked. */ caption: { who: string; text: string } | null; /** Explains a control the first time it is useful. */ hint: string | null; /** Weather in one word. */ sky: string; stars: number; kmh: number | null; prompt: string | null; /** What to do now, and the floating mark over the place. */ task: Task | null; marker: Marker | null; timeLeft: number | null; meter: { label: string; value: number } | null; drift: number; /** Police have lost sight of him; 1 means they give up. */ hidden: number | null; fight: { name: string; you: number; foe: number } | null }
 const toArabicDigits = (s: string) => s.replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
 
 /** Key names are the only Latin letters and arrows in an instruction; touch buttons stand between « and ». */
@@ -34,7 +34,7 @@ export class Hud {
 
   constructor(radar: HTMLCanvasElement) {
     for (let i = 0; i < MAX_STARS; i++) this.stars.append(el('span', '', '★'));
-    this.toasts.setAttribute('role', 'status'); this.task.setAttribute('aria-label', 'المهمة'); this.task.addEventListener('click', () => this.glance.toggle(`${this.taskGoal.textContent} ${this.taskNow.textContent}`)); this.taskGoal.setAttribute('aria-live', 'polite'); this.taskNow.setAttribute('aria-live', 'polite'); this.marker.setAttribute('aria-hidden', 'true'); this.root.append(this.marker);
+    this.toasts.setAttribute('role', 'status'); this.task.setAttribute('aria-label', 'المهمة'); this.taskGoal.setAttribute('aria-live', 'polite'); this.taskNow.setAttribute('aria-live', 'polite'); this.marker.setAttribute('aria-hidden', 'true'); this.root.append(this.marker);
     const chip = (label: string, value: HTMLElement) => el('div', 'chip', el('span', '', label), value);
     this.hint.setAttribute('role', 'status'); this.root.append(this.hint);
     this.root.append(el('div', 'status', this.clock, this.money, this.stars, el('div', 'chips', chip('المعدل', this.gpa), chip('الحضور', this.attendance), chip('السمعة', this.rep))), radar, this.speedo, el('div', 'lower', this.drift, this.meter, this.timer, this.prompt), this.fight, el('div', 'side', this.task, this.caption, this.toasts), this.splash);
@@ -57,17 +57,16 @@ export class Hud {
     this.task.hidden = !t; this.marker.hidden = !m;
     if (t) {
       const fresh = this.taskGoal.textContent !== t.goal; setText(this.taskTitle, t.title); setText(this.taskCount, t.count); setText(this.taskGoal, t.goal); this.write(t.now); setText(this.taskFar, t.distance);
-      this.taskCount.hidden = !t.count; this.taskNow.parentElement!.hidden = !t.now; this.taskFar.hidden = !t.distance; this.task.classList.toggle('warn', t.warn); this.task.classList.toggle('nudge', t.nudge);
+      this.taskCount.hidden = !t.count; this.taskNow.parentElement!.hidden = !t.now; this.taskFar.hidden = !t.distance; this.task.classList.toggle('warn', t.warn);
       if (fresh) { this.task.classList.remove('fresh'); void this.task.offsetWidth; this.task.classList.add('fresh'); }
     }
     if (m) { this.marker.style.transform = `translate(${Math.round(m.x)}px, ${Math.round(m.y)}px)`; this.marker.dataset.side = m.side ?? ''; setText(this.markName, m.name); setText(this.markFar, m.distance); this.markFar.hidden = !m.distance; }
   }
   private readonly glance = new Glance();
-  /** On a small screen the instructions open when they are new and close by themselves. A tap brings them back. */
-  private fold({ dt, folds, task }: HudFrame) {
-    const open = !task || this.glance.update(dt, `${task.goal} ${task.now}`, task.warn) || !folds;
-    this.task.classList.toggle('folded', !open); this.task.setAttribute('aria-expanded', String(open));
-  }
+  /** The task panel shows a new goal for a moment and leaves; the marker and the map keep showing the way. */
+  private fold({ dt, task }: HudFrame) { if (task) this.task.classList.toggle('gone', !this.glance.update(dt, `${task.title} ${task.goal}`)); }
+  /** Shows the present task once more. */
+  recall(): void { this.glance.again(); }
   private written = '';
   /** Shows the keys inside an instruction as key caps. */
   private write(text: string) {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { MISSIONS, type Step } from '../src/game/missions';
-import { countSteps, distanceText, nextStep, Nudge, reach, type Scene } from '../src/game/nextStep';
+import { countSteps, distanceText, nextStep, reach, type Scene } from '../src/game/nextStep';
 import { TALES } from '../src/game/tales';
 
 const scene = (o: Partial<Scene> = {}): Scene => ({ key: (k) => k, inCar: true, rightCar: true, speed: 10, away: 300, radius: 9, car: null, mustLeave: false, ready: false, holding: null, searching: false, fighting: false, ...o });
@@ -34,7 +34,3 @@ describe('step count', () => {
   });
 });
 test('distances are short to read', () => { expect(distanceText(47.4)).toBe('٤٧ م'); expect(distanceText(456)).toBe('٤٦٠ م'); expect(distanceText(1240)).toBe('١٫٢ كم'); });
-test('the nudge comes only after a while without getting closer', () => {
-  const n = new Nudge(); expect(n.update(1, 'a', 100)).toBe(false); let shown = false; for (let i = 0; i < 30; i++) shown = n.update(1, 'a', 100) || shown; expect(shown).toBe(true);
-  expect(n.update(1, 'a', 90)).toBe(false); let moving = false; for (let i = 0; i < 40; i++) moving = n.update(1, 'a', 85 - i * 5) || moving; expect(moving).toBe(false);
-});
