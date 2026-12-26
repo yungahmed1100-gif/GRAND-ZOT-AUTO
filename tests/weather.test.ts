@@ -13,6 +13,10 @@ describe('weather', () => {
   });
   it('brings clouds before rain and the wadi after both', () => { const early = run('rain', 8); expect(early.cloud).toBeGreaterThan(0); expect(early.rain).toBe(0); const late = run('rain', 90); expect(late).toMatchObject({ cloud: 1, rain: 1, wet: 1, flow: 1 }); });
   it('dries up again, the wadi last', () => { const wet = run('rain', 90), later = run('clear', 115, wet); expect(later.wet).toBeLessThan(0.1); expect(later.flow).toBeGreaterThan(0.1); expect(run('clear', 300, wet)).toEqual(CALM); });
+  it('fills the puddles after the streets are wet, and leaves them when the streets are dry', () => {
+    const soon = run('rain', 45); expect(soon.wet).toBe(1); expect(soon.pools).toBeGreaterThan(0); expect(soon.pools).toBeLessThan(0.9);
+    const after = run('clear', 130, run('rain', 90)); expect(after.wet).toBe(0); expect(after.pools).toBeGreaterThan(0.2);
+  });
   it('never rains on a mission', () => { expect(holdRain('rain', true)).toBe('cloud'); expect(holdRain('rain', false)).toBe('rain'); expect(holdRain('dust', true)).toBe('dust'); });
   it('makes wet streets slippery, never undrivable', () => { expect(wetGrip(CALM)).toBe(1); expect(wetGrip(run('rain', 90))).toBeGreaterThan(0.8); });
 });

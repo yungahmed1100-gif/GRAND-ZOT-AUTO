@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { surfaces, type SurfaceName } from '../core/assets';
+import { mirrored, SOAKED, WATER, WATER_UNIFORMS, WETNESS } from './wet';
 
 type Uniforms = Record<string, THREE.IUniform>;
 const NOISE = /* glsl */`
@@ -8,13 +9,14 @@ const NOISE = /* glsl */`
   float sCloud( vec2 p ) { return sNoise( p ) * 0.55 + sNoise( p * 2.7 + 9.0 ) * 0.3 + sNoise( p * 7.1 ) * 0.15; }
   vec3 sBump( sampler2D t, vec2 p, float k ) { vec3 n = texture2D( t, p ).xyz * 2.0 - 1.0; return vec3( n.xy * k, n.z ); }`;
 
-/** Water on the streets, 0 to 1, shared by the ground and every road. */
-export const WETNESS = { value: 0 };
+/** Rain on walls and paving: level parts get wet all over, walls in long streaks from the top. */
+const soaking = (dark: number, rough: number): string => /* glsl */`
+  float rainy = soaked(); if ( rainy > 0.0 ) { rainy *= wn.y > 0.7 ? 1.0 : 0.35 + 0.65 * smoothstep( 0.3, 0.6, sCloud( vec2( ( vW.x + vW.z ) * 0.9, vW.y * 0.09 ) ) ); diffuseColor.rgb *= 1.0 - rainy * ${dark.toFixed(2)}; sRough = mix( sRough, min( sRough, ${rough.toFixed(2)} ), rainy ); }`;
 
 /** Hooks a standard material: `vertex` runs after the world position is known, `color` sets diffuseColor and `normal` sets the world-space normal `wn`. */
-export function patch(material: THREE.MeshStandardMaterial, key: string, uniforms: Uniforms, glsl: { head?: string; vertexHead?: string; vertex?: string; color: string; normal?: string; ownTint?: boolean }) {
+export function patch(material: THREE.MeshStandardMaterial, key: string, uniforms: Uniforms, glsl: { head?: string; vertexHead?: string; vertex?: string; color: string; normal?: string; ownTint?: boolean; /** How much rain darkens it, and how smooth it gets. */ soak?: readonly [dark: number, rough: number]; /** Mirrors the street when wet. */ water?: boolean }) {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, { uWet: WETNESS }, glsl.water ? WATER_UNIFORMS : {});
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vWN;\n${glsl.vertexHead ?? ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -24,8 +26,9 @@ export function patch(material: THREE.MeshStandardMaterial, key: string, uniform
         #endif
         vW = ( modelMatrix * sWorld ).xyz; vWN = mat3( modelMatrix ) * sNormal;\n${glsl.vertex ?? ''}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vWN;\n${NOISE}\n${glsl.head ?? ''}`)
-      .replace('#include <map_fragment>', `vec3 wn = normalize( vWN ) * ( gl_FrontFacing ? 1.0 : -1.0 ); float sRough = roughness; vec3 sGlow = vec3( 0.0 );\n${glsl.color}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying vec3 vWN;\n${NOISE}\n${SOAKED}\n${glsl.water ? WATER : ''}\n${glsl.head ?? ''}`)
+      .replace('#include <lights_fragment_maps>', glsl.water ? mirrored() : '#include <lights_fragment_maps>')
+      .replace('#include <map_fragment>', `vec3 wn = normalize( vWN ) * ( gl_FrontFacing ? 1.0 : -1.0 ); float sRough = roughness; vec3 sGlow = vec3( 0.0 );\n${glsl.color}\n${glsl.soak ? soaking(...glsl.soak) : ''}`)
       .replace('#include <color_fragment>', glsl.ownTint ? '' : '#include <color_fragment>')
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = sRough;`)
       .replace('#include <normal_fragment_maps>', `${glsl.normal ?? ''}\nnormal = normalize( ( viewMatrix * vec4( wn, 0.0 ) ).xyz );`)
@@ -39,9 +42,9 @@ const texture = (t: THREE.Texture) => ({ value: t });
 /** Gravel plain, dry soil under palms and layered rock on slopes. The `blend` attribute holds (soil, rockiness). */
 export function terrainMaterial() {
   const s = surfaces;
-  return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }), 'terrain', { gC: texture(s.gravel.color), gN: texture(s.gravel.normal), dC: texture(s.ground.color), dN: texture(s.ground.normal), rC: texture(s.rock.color), rN: texture(s.rock.normal), uWet: WETNESS, oC: texture(s.soil.color) }, {
+  return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }), 'terrain', { gC: texture(s.gravel.color), gN: texture(s.gravel.normal), dC: texture(s.ground.color), dN: texture(s.ground.normal), rC: texture(s.rock.color), rN: texture(s.rock.normal), oC: texture(s.soil.color) }, {
     vertexHead: 'attribute vec2 blend; varying vec2 vBlend;', vertex: 'vBlend = blend;',
-    head: 'uniform float uWet; uniform sampler2D gC, gN, dC, dN, rC, rN, oC; varying vec2 vBlend; vec3 tN;',
+    head: 'uniform sampler2D gC, gN, dC, dN, rC, rN, oC; varying vec2 vBlend; vec3 tN;',
     color: /* glsl */`
       vec2 p = vW.xz; float big = sCloud( p * 0.018 ), mid = sCloud( p * 0.11 + 4.0 ), far = smoothstep( 25.0, 160.0, length( vFogRay ) );
       vec3 gravel = mix( texture2D( gC, p * 0.24 ).rgb, texture2D( gC, p.yx * 0.061 + 0.3 ).rgb, 0.35 + far * 0.4 ) * vec3( 0.98, 0.93, 0.87 ); gravel = mix( vec3( dot( gravel, vec3( 0.3, 0.6, 0.1 ) ) ), gravel, 0.55 ) * vec3( 1.12, 1.07, 1.0 );
@@ -72,8 +75,9 @@ export type RoadStyle = 'main' | 'plain' | 'gravel' | 'paved';
 /** Weathered road with worn paint, wheel tracks and ragged sandy edges. The `lane` attribute holds (metres from the middle, half width, metres along). */
 export function roadMaterial(style: RoadStyle) {
   const dirt = style === 'gravel', source = surfaces[dirt ? 'gravel' : style === 'paved' ? 'block' : 'asphalt'];
-  const material = patch(new THREE.MeshStandardMaterial({ roughness: 0.9, transparent: true, depthWrite: false }), `road-${style}`, { tC: texture(source.color), tN: texture(source.normal), tR: texture(source.arm), sand: texture(surfaces.gravel.color), uWet: WETNESS }, {
-    vertexHead: 'attribute vec3 lane; varying vec3 vLane;', vertex: 'vLane = lane;', head: 'uniform float uWet; uniform sampler2D tC, tN, tR, sand; varying vec3 vLane; vec3 tN3;',
+  const material = patch(new THREE.MeshStandardMaterial({ roughness: 0.9, transparent: true, depthWrite: false }), `road-${style}`, { tC: texture(source.color), tN: texture(source.normal), tR: texture(source.arm), sand: texture(surfaces.gravel.color) }, {
+    water: true,
+    vertexHead: 'attribute vec3 lane; varying vec3 vLane;', vertex: 'vLane = lane;', head: 'uniform sampler2D tC, tN, tR, sand; varying vec3 vLane; vec3 tN3;',
     color: /* glsl */`
       vec2 p = vW.xz * ${dirt ? '0.26' : style === 'paved' ? '0.45' : '0.2'}; float mid = sCloud( vW.xz * 0.23 ), big = sCloud( vW.xz * 0.035 + 3.0 ), fine = sNoise( vW.xz * 5.0 ), edge = vLane.y - abs( vLane.x );
       vec3 c = mix( texture2D( tC, p ).rgb, texture2D( tC, p.yx * 0.31 + 0.2 ).rgb, 0.35 ); vec3 dust = texture2D( sand, vW.xz * 0.24 ).rgb; dust = mix( vec3( dot( dust, vec3( 0.3, 0.6, 0.1 ) ) ), dust, 0.5 ) * vec3( 1.16, 1.1, 1.03 );
@@ -92,8 +96,11 @@ export function roadMaterial(style: RoadStyle) {
       diffuseColor.a = smoothstep( 0.0, ${dirt ? '0.7' : '0.16'}, edge - ( 1.0 - mid ) * ${dirt ? '0.7' : '0.32'} * ( 0.6 + fine * 0.4 ) );
       sRough = clamp( texture2D( tR, p ).g * 1.05 + sandy * 0.3, 0.45, 1.0 ); tN3 = sBump( tN, p, ${dirt ? '0.9' : '0.75'} );
       if ( uWet > 0.0 ) {
-        float pool = smoothstep( 0.5, 0.64, sCloud( vW.xz * 0.16 + 7.0 ) ) * uWet;
-        diffuseColor.rgb *= 1.0 - uWet * 0.38 - pool * 0.2; sRough = mix( sRough, mix( 0.42, 0.05, pool ), uWet ); tN3.xy *= 1.0 - pool * 0.96;
+        // Water gathers in hollows, in the wheel tracks and along the kerb, and spreads from there as it fills.
+        float low = sCloud( vW.xz * 0.16 + 7.0 ) + exp( - pow( ( abs( abs( vLane.x ) - vLane.y * 0.5 ) - 0.75 ) * 2.4, 2.0 ) ) * 0.05 + smoothstep( 1.0, 0.1, edge ) * 0.08, brim = mix( 0.95, 0.6, uPools );
+        sPool = smoothstep( brim, brim + 0.09, low ) * ${dirt ? '0.8' : '1.0'};
+        diffuseColor.rgb *= 1.0 - uWet * 0.4 - sPool * 0.25; sRough = mix( sRough, mix( ${dirt ? '0.6' : '0.36 + fine * 0.08'}, 0.05, sPool ), max( uWet, sPool ) ); tN3.xy *= ( 1.0 - sPool * 0.97 ) * ( 1.0 - uWet * 0.45 );
+        if ( uRain > 0.0 && sPool > 0.1 ) { float close = 1.0 - smoothstep( 10.0, 28.0, length( vFogRay ) ); if ( close > 0.0 ) tN3.xy += sRings( vW.xz ) * vec2( 1.0, -1.0 ) * 0.22 * sPool * uRain * close; }
       }`,
     normal: 'wn = normalize( wn + vec3( tN3.x, 0.0, - tN3.y ) );',
   });
@@ -107,6 +114,7 @@ const GAIN: Record<SurfaceName, readonly [number, number, number]> = { asphalt: 
 export function surface(name: SurfaceName, tint: string, metres = 2.4, extra: THREE.MeshStandardMaterialParameters = {}) {
   const s = surfaces[name], color = new THREE.Color(tint).multiply(new THREE.Color(...GAIN[name]));
   return patch(new THREE.MeshStandardMaterial({ color, roughness: 0.92, ...extra }), 'surface', { tC: texture(s.color), tN: texture(s.normal), tR: texture(s.arm), uScale: { value: 1 / metres } }, {
+    soak: [0.3, 0.6],
     head: 'uniform sampler2D tC, tN, tR; uniform float uScale; vec3 tB, sT, sU;',
     color: /* glsl */`
       bool flatTop = abs( wn.y ) > 0.7; sT = flatTop ? vec3( 1, 0, 0 ) : normalize( cross( vec3( 0, 1, 0 ), wn ) ); sU = flatTop ? vec3( 0, 0, -1 ) : vec3( 0, 1, 0 );
@@ -131,7 +139,7 @@ const OPENINGS: Record<Facade, { size: string; sill: string; share: string }> = 
 export function facadeMaterial(style: Facade, night: THREE.IUniform<number>) {
   const s = surfaces[style === 'mud' ? 'mud' : 'plaster'], o = OPENINGS[style], mud = style === 'mud';
   return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }), `facade-${style}`, { tC: texture(s.color), tN: texture(s.normal), dirt: texture(surfaces.soil.color), uNight: night }, {
-    ownTint: true,
+    ownTint: true, soak: [0.28, 0.62],
     vertexHead: 'attribute vec4 wall; varying vec4 vWall; varying vec2 vBay;', vertex: 'vWall = wall; vBay = uv;',
     head: /* glsl */`uniform sampler2D tC, tN, dirt; uniform float uNight; varying vec4 vWall; varying vec2 vBay; vec3 tB, sT, sU; float sFlat;
       float sHole( vec2 q, vec2 h, bool arch ) { float top = q.y - ( h.y - h.x ); if ( arch && top > 0.0 ) return length( vec2( q.x, top ) ) - h.x; vec2 o = abs( q ) - h; return max( o.x, o.y ); }
@@ -183,6 +191,7 @@ export function facadeMaterial(style: Facade, night: THREE.IUniform<number>) {
 /** Interlocking pink and grey blocks. The `lane` attribute holds (metres across, half width, metres along). */
 export function pavementMaterial() {
   return patch(new THREE.MeshStandardMaterial({ roughness: 0.95 }), 'pavement', { sand: texture(surfaces.gravel.color) }, {
+    soak: [0.4, 0.34],
     vertexHead: 'attribute vec3 lane; varying vec3 vLane;', vertex: 'vLane = lane;', head: 'uniform sampler2D sand; varying vec3 vLane;',
     color: /* glsl */`
       vec2 b = vec2( vLane.z / 0.21, vLane.x / 0.105 ); b.x += step( 0.5, fract( b.y * 0.5 ) ) * 0.5; vec2 id = floor( b ), f = abs( fract( b ) - 0.5 ); float near = 1.0 - smoothstep( 12.0, 45.0, length( vFogRay ) );
@@ -194,6 +203,7 @@ export function pavementMaterial() {
 /** Concrete kerbstones; `lane.y` is 1 where they are painted black and yellow. */
 export function kerbMaterial() {
   return patch(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'kerb', {}, {
+    soak: [0.36, 0.38],
     vertexHead: 'attribute vec3 lane; varying vec3 vLane;', vertex: 'vLane = lane;', head: 'varying vec3 vLane;',
     color: /* glsl */`
       float worn = smoothstep( 0.3, 0.62, sCloud( vW.xz * 2.2 + vW.y * 5.0 ) ), joint = smoothstep( 0.035, 0.0, abs( fract( vLane.z ) - 0.5 ) - 0.48 );

@@ -2,8 +2,8 @@ import { clamp } from '../core/math';
 
 export type Sky = 'clear' | 'cloud' | 'dust' | 'rain';
 /** How much of each thing is in the air or on the ground, from 0 to 1. */
-export interface Air { cloud: number; dust: number; rain: number; /** Water on the streets. */ wet: number; /** Water running in the wadi. */ flow: number }
-export const CALM: Air = { cloud: 0, dust: 0, rain: 0, wet: 0, flow: 0 };
+export interface Air { cloud: number; dust: number; rain: number; /** Water on the streets. */ wet: number; /** How far the puddles have filled: slower than the streets get wet, and slower to dry. */ pools: number; /** Water running in the wadi. */ flow: number }
+export const CALM: Air = { cloud: 0, dust: 0, rain: 0, wet: 0, pools: 0, flow: 0 };
 
 const BLOCK_HOURS = 4, WET_GRIP = 0.16;
 /** Chances out of 100. Rain is rare, as it is here. */
@@ -31,7 +31,7 @@ const toward = (value: number, goal: number, rise: number, fall: number, dt: num
 export function stepAir(air: Air, sky: Sky, dt: number): Air {
   const cloud = toward(air.cloud, sky === 'rain' ? 1 : sky === 'cloud' ? 0.75 : 0, 18, 30, dt);
   const rain = toward(air.rain, sky === 'rain' && cloud > 0.7 ? 1 : 0, 10, 8, dt);
-  return { cloud, rain, dust: toward(air.dust, sky === 'dust' ? 1 : 0, 25, 30, dt), wet: toward(air.wet, rain > 0.2 ? 1 : 0, 22, 110, dt), flow: toward(air.flow, air.wet > 0.6 && rain > 0.2 ? 1 : 0, 35, 160, dt) };
+  return { cloud, rain, dust: toward(air.dust, sky === 'dust' ? 1 : 0, 25, 30, dt), wet: toward(air.wet, rain > 0.2 ? 1 : 0, 22, 110, dt), pools: toward(air.pools, rain > 0.2 ? 1 : 0, 45, 220, dt), flow: toward(air.flow, air.wet > 0.6 && rain > 0.2 ? 1 : 0, 35, 160, dt) };
 }
 export const wetGrip = (air: Air): number => 1 - WET_GRIP * clamp(air.wet, 0, 1);
 

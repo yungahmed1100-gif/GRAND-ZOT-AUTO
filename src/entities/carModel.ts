@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { models } from '../core/assets';
 import { canvasTexture } from '../world/textures';
+import { addDrops } from '../world/wet';
 import { isBike, isTruck, type VehicleKind } from './vehicleKinds';
 import { SimpleCar, contactShadow, plateTexture } from './simpleCar';
 
@@ -153,6 +154,7 @@ class CarModel implements Vehicle {
         .replace('#include <color_fragment>', '#include <color_fragment>'+(police?'\nfloat edge = 0.004; float band = smoothstep( 0.5 - edge, 0.5 + edge, vBody.y ) * ( 1.0 - smoothstep( 0.72 - edge, 0.72 + edge, vBody.y ) ) * step( 0.7, abs( vBody.x ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.012, 0.07, 0.3 ), band );':'')+'\nfloat grime = uDirt * (0.25 + 0.75 * smoothstep(1.25, 0.25, vBody.y)) * (0.75 + 0.25 * sin(vBody.z * 9.0 + sin(vBody.y * 14.0) * 2.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.31, 0.2), grime);')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, grime);')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= 1.0 - grime;');
+      addDrops(shader);
     };
     this.paint.customProgramCacheKey = () => (police ? 'body-police' : 'body');
   }

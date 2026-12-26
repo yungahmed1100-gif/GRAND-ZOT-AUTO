@@ -59,18 +59,19 @@ try {
   });
   if (!survived) errors.push('A stale dialog key listener closed an unanswered menu');
   // Views: [name, x, z, heading, hour, on foot?]
-  const VIEWS = { house: ['spawnBack'], road: [-60, -31, 1.1, 17.2], gate: [-445, -53, 1.55, 16.5], campus: [-350, 60, 0.2, 10], karak: [-1000, -1132, -1.6, 17.6], castle: [-1003, -1340, 2.6, 16.8], falaj: [-905, -1190, 1.2, 9], mud: [-200, -1322, -2.4, 8], fuel: [-745, -540, 0.7, 13], mountain: ['mountain'], night: [-900, -1160, -1.55, 20.5], hostelin: ['room', 'hostel'], karakin: ['room', 'karak'], lecturein: ['room', 'lecture'] };
+  const VIEWS = { house: ['spawnBack'], road: [-60, -31, 1.1, 17.2], gate: [-445, -53, 1.55, 16.5], campus: [-350, 60, 0.2, 10], karak: [-1000, -1132, -1.6, 17.6], castle: [-1003, -1340, 2.6, 16.8], falaj: [-905, -1190, 1.2, 9], mud: [-200, -1322, -2.4, 8], fuel: [-745, -540, 0.7, 13], mountain: ['mountain'], night: [-900, -1160, -1.55, 20.5], hostelin: ['room', 'hostel'], karakin: ['room', 'karak'], lecturein: ['room', 'lecture'],
+    wetday: [-1000, -1132, -1.6, 16.5], wetnight: [-900, -1160, -1.55, 20.5], wetroad: [-60, -31, 1.1, 17.2] };
   // What one frame may cost anywhere in town, counted with shadows and every other pass. These hold whatever else the computer is doing.
   const MAX_CALLS = 900, MAX_TRIANGLES = 3.2e6, SHOPS = [-440, -1192, -1.35, 16.5], TOWN = [-1700, 306, 1.5, 9];
   for (const [name, v] of Object.entries({ ...VIEWS, shops: SHOPS, town: TOWN })) {
     if (only.length && !only.includes(name)) continue;
-    await page.evaluate(([v]) => {
-      const g = window.game; g.runner.abort(); g.police.clear(); g.indoors.reset();
+    await page.evaluate(([v, wet]) => {
+      const g = window.game; g.skyOverride = wet ? 'rain' : 'clear'; const full = wet ? 1 : 0; g.air = { cloud: full, dust: 0, rain: full, wet: full, pools: full, flow: 0 }; g.runner.abort(); g.police.clear(); g.indoors.reset();
       if (v[0] === 'room') { g.inCar = false; g.state = { ...g.state, hour: 9.2, hostel: ['plants', 'bulbs', 'carpet', 'ac', 'tv'] }; g.indoors.enter(v[1]); return; }
       if (v[0] === 'spawnBack') { const r = g.world.graph.snap(-24, -14); g.inCar = false; g.player.body.root.visible = true; g.player.teleport(r.x + 1, r.z - 1, Math.PI); g.chase.snap(r.x, r.z, -0.35); g.state = { ...g.state, hour: 16.9 }; return; }
       const [x, z, h, hour] = v[0] === 'mountain' ? [...g.world.places.mountain, Math.PI * 0.9, 6.6] : v;
       g.inCar = true; g.player.body.root.visible = false; g.car.state = { x, z, heading: h, vx: 0, vz: 0, steer: 0 }; g.chase.snap(x, z, h); g.state = { ...g.state, hour };
-    }, [v]);
+    }, [v, name.startsWith('wet')]);
     await page.waitForTimeout(900);
     await shot(`view-${name}`);
     const cost = await page.evaluate(() => { const g = window.game, r = g.renderer; r.info.autoReset = false; r.info.reset(); g.frame(0.016); const { calls, triangles } = r.info.render; r.info.autoReset = true; return { calls, triangles }; });
@@ -78,14 +79,17 @@ try {
     if (cost.calls > MAX_CALLS || cost.triangles > MAX_TRIANGLES) errors.push(`${name} is over budget: ${cost.calls} calls, ${cost.triangles} triangles`);
   }
   if (!only.length || only.includes("drive")) {
+    for (const wet of [1, 0]) { // the dry drive last, because the rest of this check goes on from it
+    await page.evaluate((wet) => { const g = window.game; g.skyOverride = wet ? 'rain' : 'clear'; g.air = { cloud: wet, dust: 0, rain: wet, wet, pools: wet, flow: 0 }; }, wet);
     // Drive for real with the keyboard and measure frame rate.
     await page.evaluate(() => { const g = window.game, r = g.world.graph.snap(-160, -78); g.inCar = true; g.car.state = { x: r.x, z: r.z, heading: r.heading, vx: 0, vz: 0, steer: 0 }; g.chase.snap(r.x, r.z, r.heading); g.state = { ...g.state, hour: 17.3 }; });
     await page.keyboard.down('KeyW');
     const fps = await page.evaluate(() => new Promise((done) => { const gaps = [], t0 = performance.now(); let last = t0; const tick = () => { const t = performance.now(); gaps.push(t - last); last = t; if (t - t0 > 5000) { gaps.sort((a, b) => a - b); done({ average: Math.round((gaps.length / (t - t0)) * 1000), p95ms: Math.round(gaps[Math.floor(gaps.length * 0.95)] * 10) / 10 }); } else requestAnimationFrame(tick); }; requestAnimationFrame(tick); }));
-    await shot('02-driving');
+    await shot(wet ? '02-driving-wet' : '02-driving');
     await page.keyboard.up('KeyW');
     console.log(await page.evaluate(() => { const g = window.game, r = g.renderer; r.info.autoReset = false; r.info.reset(); const t = performance.now(); g.frame(0.016); r.getContext().finish(); const out = { calls: r.info.render.calls, triangles: r.info.render.triangles, frameMs: Math.round(performance.now() - t) }; r.info.autoReset = true; return out; }));
-    console.log({ fps: fps.average, p95ms: fps.p95ms, drivenMetres: await page.evaluate(() => Math.round(window.game.state.stats.driven)), kmh: await page.evaluate(() => Math.round(window.game.car.kmh)) });
+    console.log({ road: wet ? 'wet' : 'dry', fps: fps.average, p95ms: fps.p95ms, drivenMetres: await page.evaluate(() => Math.round(window.game.state.stats.driven)), kmh: await page.evaluate(() => Math.round(window.game.car.kmh)) });
+    }
     await page.keyboard.press('Escape'); await page.waitForTimeout(300); await shot('03-achievements');
     await page.keyboard.press('Escape'); await page.keyboard.press('KeyM'); await page.waitForTimeout(400); await shot('04-map');
   }

@@ -56,6 +56,8 @@ node tools/assets/pack-models.mjs            # after any of them: compress the m
 
 **Look.** `Pipeline` does ambient occlusion, bloom, tone mapping and grading. `SkySystem` picks light and haze by sun height from its `MOODS` table. Walls and ground use world-projected scans from `surface()`, and `facadeMaterial` draws recessed windows per pixel.
 
+**Wet streets.** `src/world/wet.ts` holds everything about water: `patch()` darkens walls and paving (`soak`), roads get puddles, rain rings and reflections (`water`). `Pipeline.remember` keeps the last frame with its distances, and the road shader searches it; only on high (`FEATURES.echo`) and only when wet, because it costs 2 to 3 ms. Rooms lie east of `DRY_EAST` and never get wet.
+
 **Small motion.** `PEOPLE_TIME` drives blinking and loose robes in the vertex shader of `character.ts`; the eye positions in `EYES` belong to the scans. `Birds` are moved entirely by the graphics card. Heat shimmer is part of the finishing pass in `Pipeline` and reads the depth buffer. `SkyDome.setLight` makes the light in the shade paler than the visible sky, or shaded ground turns blue.
 
 **Game loop.** `Game.frame` runs physics in fixed steps (`simulate`), then slow systems (`live`), then HUD and render (`present`). An open dialog or menu pauses the first two.
@@ -96,7 +98,7 @@ node tools/assets/pack-models.mjs            # after any of them: compress the m
 
 **Phone.** `PhoneView` (`src/ui/phone.ts`) only draws the screen; `Phone` (`src/game/phone.ts`) makes calls, the camera and the feed act on the game. The words live in `contacts.ts` and `social.ts`. `phone.film(moment)` posts a clip, and its picture is read from the canvas right after a frame is drawn. The inbox is worked out from the save, never stored. An open phone pauses the game.
 
-**Weather.** `forecast(day, hour)` (`src/game/weather.ts`) decides the weather from the date alone, so nothing is saved; `stepAir` lets the air follow slowly, and the wadi comes last. It never rains during a mission (`holdRain`), or `karak-run` becomes a matter of luck. `SkySystem` tints sky and haze, `WETNESS` wets the ground and roads, and `Weathering` draws rain and the wadi. Try one with `game.skyOverride = 'rain'` in the console.
+**Weather.** `forecast(day, hour)` (`src/game/weather.ts`) decides the weather from the date alone, so nothing is saved; `stepAir` lets the air follow slowly, and the wadi comes last. It never rains during a mission (`holdRain`), or `karak-run` becomes a matter of luck. `SkySystem` tints sky and haze, `WETNESS` and `PUDDLES` wet the ground and roads, and `Weathering` draws rain and the wadi. Try one with `game.skyOverride = 'rain'` in the console.
 
 **Town life.** `routines.ts` says where each kind of person is at each hour and what they do there (`HABITS`: talk in pairs, phone, sweep, photo, sit on a chair from `world.seats`). `smalltalk.ts` has what each role says: use `chatOf` and `calledOf`, because some lines and all names differ for men and women (`by`). Keep people, jokes and flirting well away from places of worship (`tests/routines.test.ts`). `People.follow` moves them only while nobody can see. `Goats` ignore everything except a car in their way, and `Kickabout` runs the evening football.
 

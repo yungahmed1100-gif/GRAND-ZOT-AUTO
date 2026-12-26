@@ -4,7 +4,7 @@ import type { HeightField } from './heightField';
 import type { MapData } from './mapData';
 import { RoadMask } from './roadMask';
 import { freeze } from './still';
-import { WETNESS } from './surfaces';
+import { PUDDLES, RAINING, WET_TIME, WETNESS } from './wet';
 import { ribbon } from './terrain';
 import { runningWater } from './water';
 
@@ -47,7 +47,7 @@ export class Weathering {
     this.group.add(this.wadi, this.rain.lines); freeze(this.wadi);
   }
   update(air: Air, time: number, night: number): void {
-    WETNESS.value = air.wet;
+    WETNESS.value = air.wet; PUDDLES.value = air.pools; RAINING.value = air.rain; WET_TIME.value = time % 600;
     this.rain.lines.visible = air.rain > 0.02; Object.assign(this.rain.uniforms.uTime, { value: time }); this.rain.uniforms.uAmount.value = air.rain; this.rain.uniforms.uLight.value = 1 - night * 0.72;
     this.wadi.visible = air.flow > 0.02; this.water.level.value = air.flow; this.water.time.value = time;
   }

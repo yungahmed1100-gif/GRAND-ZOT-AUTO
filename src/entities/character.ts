@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SOAKED, WETNESS } from '../world/wet';
 import type { FighterPose } from '../game/fight';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { poseChore, type Chore, poseFighter, posePlea, poseCarry, poseRider , type Plea } from './fightPose';
@@ -74,14 +75,14 @@ function tinted(source: THREE.MeshStandardMaterial, key: string, skin: THREE.Col
   m = source.clone();
   m.envMapIntensity = 0.9;
   if (source.name.includes('opacity')) { m.transparent = false; m.alphaTest = 0.4; m.side = THREE.DoubleSide; }
-  const uniforms = { uSkin: { value: skin }, uCloth: { value: cloth }, uTime: PEOPLE_TIME, uDyed: { value: build.dyed ? 1 : 0 }, uPhase: { value: (materials.size * 1.618) % 6.28 }, uLoose: { value: build.robe ? 1 : 0 }, uEye: { value: build.head ? EYES[build.woman ? 'woman' : 'man'] : new THREE.Vector4(0, 0, 0, 0) }, uPaint: { value: build.paint ?? new THREE.Color(0) }, uPainted: { value: build.paint ? 1 : 0 }, uBand: { value: build.band ?? new THREE.Color(0) }, uBanded: { value: build.band ? 1 : 0 }, uLid: { value: new THREE.Color(build.tone).multiplyScalar(0.8) } };
+  const uniforms = { uWet: WETNESS, uSkin: { value: skin }, uCloth: { value: cloth }, uTime: PEOPLE_TIME, uDyed: { value: build.dyed ? 1 : 0 }, uPhase: { value: (materials.size * 1.618) % 6.28 }, uLoose: { value: build.robe ? 1 : 0 }, uEye: { value: build.head ? EYES[build.woman ? 'woman' : 'man'] : new THREE.Vector4(0, 0, 0, 0) }, uPaint: { value: build.paint ?? new THREE.Color(0) }, uPainted: { value: build.paint ? 1 : 0 }, uBand: { value: build.band ?? new THREE.Color(0) }, uBanded: { value: build.band ? 1 : 0 }, uLid: { value: new THREE.Color(build.tone).multiplyScalar(0.8) } };
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uPhase, uLoose; varying vec3 vRest; varying float vLid;')
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${MOVING_VERTEX}\nobjectNormal = normalize( objectNormal + vec3( position.z, 0.0, - position.x ) / max( length( position.xz ), 0.05 ) * cos( turn ) * loose * gust * 0.3 );`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * sin( turn ) * loose * gust * 0.011;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDyed, uBanded, uPainted; uniform vec3 uPaint, uSkin, uCloth, uLid, uBand; uniform vec4 uEye; varying vec3 vRest; varying float vLid;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat hi = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), lo = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ); diffuseColor.rgb *= mix( uCloth, uSkin, smoothstep( 0.2, 0.42, ( hi - lo ) / max( hi, 0.001 ) ) * mix( 1.0, step( 0.45 * diffuseColor.r, diffuseColor.g ) * step( diffuseColor.b * 0.86, diffuseColor.g ) * step( diffuseColor.g, diffuseColor.r ), uDyed ) );' + PAINT + BAND + LID);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${SOAKED}` + '\nuniform float uDyed, uBanded, uPainted; uniform vec3 uPaint, uSkin, uCloth, uLid, uBand; uniform vec4 uEye; varying vec3 vRest; varying float vLid;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat hi = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), lo = min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ); float bare = smoothstep( 0.2, 0.42, ( hi - lo ) / max( hi, 0.001 ) ) * mix( 1.0, step( 0.45 * diffuseColor.r, diffuseColor.g ) * step( diffuseColor.b * 0.86, diffuseColor.g ) * step( diffuseColor.g, diffuseColor.r ), uDyed ); diffuseColor.rgb *= mix( uCloth * ( 1.0 - soaked() * 0.3 ), uSkin, bare );' + PAINT + BAND + LID);
   };
   m.customProgramCacheKey = () => 'person';
   materials.set(id, m);
