@@ -87,32 +87,55 @@ export class Police {
     else if (!u.goal || dist(at.x, at.z, ...u.goal) < 14) u.goal = this.randomNear(s.x, s.z, 260);
     return u.goal;
   }
+  /** Is he right in front of a patrol that means him no harm? Then it waits for him to pass. */
+  private givesWay(at: Car['state'], s: Suspect): boolean {
+    const dx = s.x - at.x, dz = s.z - at.z, sin = Math.sin(at.heading), cos = Math.cos(at.heading);
+    return Math.hypot(dx, dz) < POLITE && sin * dx + cos * dz > 0 && (s.speed > 1 || Math.abs(cos * dx - sin * dz) < IN_LANE);
+  }
+  /** Time to stop: an officer is out, the suspect is caught up with, or somebody innocent needs room. */
+  private arriving(u: Unit, s: Suspect, chasing: boolean, away: number): boolean {
+    if (this.officers.some((o) => o.car === u.car)) return true;
+    if (chasing) return s.vehicle ? away < 9 && s.speed < 4 : away < 13;
+    return !this.stars && this.givesWay(u.car.state, s);
+  }
   private drive(u: Unit, i: number, dt: number, s: Suspect, night: number, time: number) {
-    const at = u.car.state, waiting = this.officers.some((o) => o.car === u.car), chasing = this.stars > 0 && !this.pursuit.searching, goal = this.goalOf(u, s), d = dist(at.x, at.z, ...goal);
-    if ((u.think -= dt) <= 0) { u.think = 1.2 + i * 0.3; u.route = chasing && d < DIRECT_RANGE ? [] : this.graph.route([at.x, at.z], goal).slice(1); }
+    const { car } = u, at = car.state, chasing = this.stars > 0 && !this.pursuit.searching, goal = this.goalOf(u, s), away = dist(at.x, at.z, ...goal);
+    if ((u.think -= dt) <= 0) { u.think = 1.2 + i * 0.3; u.route = chasing && away < DIRECT_RANGE ? [] : this.graph.route([at.x, at.z], goal).slice(1); }
     while (u.route.length && dist(at.x, at.z, ...u.route[0]) < 9) u.route.shift();
-    const [gx, gz] = u.route[0] ?? goal, turn = wrapAngle(Math.atan2(gx - at.x, gz - at.z) - at.heading), dx = s.x - at.x, dz = s.z - at.z, close = Math.hypot(dx, dz) < POLITE && Math.sin(at.heading) * dx + Math.cos(at.heading) * dz > 0 && (s.speed > 1 || Math.abs(Math.cos(at.heading) * dx - Math.sin(at.heading) * dz) < IN_LANE), arriving = waiting || (chasing && (s.vehicle ? d < 9 && s.speed < 4 : d < 13)) || (!this.stars && close); // on patrol they give way
-    const pace = chasing ? BASE_SPEED + this.stars * SPEED_PER_STAR : this.stars ? SEARCH_SPEED : PATROL_SPEED;
-    const cruise = arriving ? 0 : pace * clamp(1.05 - Math.abs(turn) * 0.75, 0.25, 1), v = u.car.speed + (cruise - u.car.speed) * damp(arriving ? 5 : 1.3, dt);
-    u.car.drive({ throttle: arriving ? (u.car.speed > 0.5 ? -1 : 0) : u.car.speed < v ? 1 : -0.5, steer: clamp(turn * 1.8, -1, 1), handbrake: false }, { power: 8.5, topSpeed: Math.max(5, cruise), grip: 9, brake: 14 }, dt);
-    u.car.place(dt, night, { siren: this.stars > 0, time });
-    if (u.rider) { u.rider.root.visible = !waiting; if (!waiting) u.rider.animate(0, dt); } // he is the one who got off
-    u.stuck = !arriving && u.car.speed < 0.8 ? u.stuck + dt : 0;
+    const [gx, gz] = u.route[0] ?? goal, turn = wrapAngle(Math.atan2(gx - at.x, gz - at.z) - at.heading), arriving = this.arriving(u, s, chasing, away);
+    const pace = chasing ? BASE_SPEED + this.stars * SPEED_PER_STAR : this.stars ? SEARCH_SPEED : PATROL_SPEED, cruise = arriving ? 0 : pace * clamp(1.05 - Math.abs(turn) * 0.75, 0.25, 1);
+    const wanted = car.speed + (cruise - car.speed) * damp(arriving ? 5 : 1.3, dt), throttle = arriving ? (car.speed > 0.5 ? -1 : 0) : car.speed < wanted ? 1 : -0.5;
+    car.drive({ throttle, steer: clamp(turn * 1.8, -1, 1), handbrake: false }, { power: 8.5, topSpeed: Math.max(5, cruise), grip: 9, brake: 14 }, dt);
+    car.place(dt, night, { siren: this.stars > 0, time }); this.showRider(u, dt);
+    u.stuck = !arriving && car.speed < 0.8 ? u.stuck + dt : 0;
     if (u.stuck > STUCK_TIME && dist(at.x, at.z, s.x, s.z) > 60) this.deploy(u, s.x, s.z);
+  }
+  /** Whoever got off his motorcycle is not on it any more. */
+  private showRider({ rider, car }: Unit, dt: number): void {
+    if (!rider) return; rider.root.visible = !this.officers.some((o) => o.car === car); if (rider.root.visible) rider.animate(0, dt);
   }
   /** With four stars two cars park across the road ahead of him. There is always room to squeeze past on the shoulder, so never between guard rails. */
   private roadblock(dt: number, s: Suspect, night: number, time: number, moving: { vx: number; vz: number }) {
-    const up = this.blockade[0].model.root.visible, at = this.blockade[0].state;
-    if (up && (!this.stars || dist(at.x, at.z, s.x, s.z) > BLOCK_FAR + 60)) for (const c of this.blockade) c.model.root.visible = false;
-    if (up) { for (const c of this.blockade) c.place(dt, night, { siren: true, time }); return; }
-    const v = Math.hypot(moving.vx, moving.vz);
-    if (this.stars < BLOCK_STARS || this.pursuit.searching || v < 8 || (this.blockClock -= dt) > 0) return;
-    this.blockClock = 1;
-    const ahead = this.graph.nodes.find((n) => { const dx = n.x - s.x, dz = n.z - s.z, d = Math.hypot(dx, dz); return n.major && n.z > RAILS_START && n.links.length === 2 && d > BLOCK_NEAR && d < BLOCK_FAR && (dx * moving.vx + dz * moving.vz) / (d * v) > 0.85; });
-    if (!ahead) return;
-    this.blockClock = BLOCK_PAUSE;
-    const next = this.graph.nodes[ahead.links[0]], along = Math.atan2(next.x - ahead.x, next.z - ahead.z);
-    this.blockade.forEach((c, i) => { const side = (i - 0.5) * 2 * BLOCK_GAP; c.state = { x: ahead.x + Math.cos(along) * side, z: ahead.z - Math.sin(along) * side, heading: along + Math.PI / 2 + (i ? 0.25 : -0.25), vx: 0, vz: 0, steer: 0 }; c.model.root.visible = true; });
+    const { state: at, model } = this.blockade[0];
+    if (model.root.visible) {
+      if (!this.stars || dist(at.x, at.z, s.x, s.z) > BLOCK_FAR + 60) for (const c of this.blockade) c.model.root.visible = false;
+      for (const c of this.blockade) c.place(dt, night, { siren: true, time }); return;
+    }
+    if (this.stars < BLOCK_STARS || this.pursuit.searching || Math.hypot(moving.vx, moving.vz) < 8 || (this.blockClock -= dt) > 0) return;
+    this.blockClock = 1; const node = this.nodeAhead(s, moving); if (!node) return;
+    this.blockClock = BLOCK_PAUSE; const next = this.graph.nodes[node.links[0]], along = Math.atan2(next.x - node.x, next.z - node.z);
+    this.blockade.forEach((c, i) => {
+      const side = (i - 0.5) * 2 * BLOCK_GAP;
+      c.state = { x: node.x + Math.cos(along) * side, z: node.z - Math.sin(along) * side, heading: along + Math.PI / 2 + (i ? 0.25 : -0.25), vx: 0, vz: 0, steer: 0 }; c.model.root.visible = true;
+    });
+  }
+  /** A plain piece of main road in the direction he drives. */
+  private nodeAhead(s: Suspect, { vx, vz }: { vx: number; vz: number }) {
+    const v = Math.hypot(vx, vz);
+    return this.graph.nodes.find((n) => {
+      const dx = n.x - s.x, dz = n.z - s.z, d = Math.hypot(dx, dz);
+      return n.major && n.z > RAILS_START && n.links.length === 2 && d > BLOCK_NEAR && d < BLOCK_FAR && (dx * vx + dz * vz) / (d * v) > 0.85;
+    });
   }
 
   /** Policemen get out, run and walk back. Returns how far the nearest hand is from his shoulder. */

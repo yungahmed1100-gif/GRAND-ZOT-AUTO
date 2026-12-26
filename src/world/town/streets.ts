@@ -26,7 +26,7 @@ function dense(points: readonly Vec2[], step: number) {
 export function createPavements(kerbs: readonly Kerb[], field: HeightField) {
   const squares = new Squares(SQUARE, () => ({ kerb: strip(), pave: strip() })), group = new THREE.Group();
   for (const k of kerbs) {
-    const line = dense(k.p, 2.5), end = line[line.length - 1].s, across = line.map((c, i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], len = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [-(b.z - a.z) / len, (b.x - a.x) / len] as const; });
+    const line = dense(k.p, 2.5), end = line[line.length - 1].s, across = line.map((_, i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], len = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [-(b.z - a.z) / len, (b.x - a.x) / len] as const; });
     for (let i = 1; i < line.length; i++) {
       const a = line[i - 1], b = line[i], [ax, az] = across[i - 1], [bx, bz] = across[i], to = squares.at(b.x, b.z), painted = k.main || a.s < PAINTED_ENDS || end - b.s < PAINTED_ENDS ? 1 : 0;
       const at = (c: typeof a, n: readonly [number, number], o: number, up: number) => { const x = c.x + n[0] * o, z = c.z + n[1] * o; return [x, field.at(x, z) + up, z]; };

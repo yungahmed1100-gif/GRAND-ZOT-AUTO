@@ -83,16 +83,16 @@ export class Jobs {
   private drive(dt: number) {
     const r = this.ride, { g } = this; if (!r) return;
     r.left -= dt;
-    if (r.left <= 0) { this.ride = null; g.audio.fail(); if (r.aboard) this.letOut(r); g.hud.toast('الراكب زعل', r.aboard ? 'نزل وقال المشي أسرع' : 'ركب مع حمار جارهم', 'bad'); return; }
+    if (r.left <= 0) { this.ride = null; g.audio.fail(); if (r.aboard) this.letOut(); g.hud.toast('الراكب زعل', r.aboard ? 'نزل وقال المشي أسرع' : 'ركب مع حمار جارهم', 'bad'); return; }
     if (!g.inCar || g.ride.speed > 3) { this.chat(r, dt); return; }
     const goal = r.aboard ? r.to : { x: r.from[0], z: r.from[1] };
     if (dist(goal.x, goal.z, g.player.x, g.player.z) > PICK_UP) return;
     if (!r.aboard) { Object.assign(r, { aboard: true, left: r.metres / TAXI_SPEED + TAXI_SLACK }); r.npc.haunt = null; g.audio.door(); g.hud.toast(r.to.name, pick(HAIL)); return; }
-    const pay = fare(r.metres, r.comfort); this.ride = null; this.letOut(r); g.audio.fanfare();
+    const pay = fare(r.metres, r.comfort); this.ride = null; this.letOut(); g.audio.fanfare();
     g.update((s) => addStat(applyReward(s, { money: pay, rep: r.comfort > 60 ? 2 : 0 }), 'fares')); g.hud.toast(`وصل الراكب · +${arabicNumber(pay, 1)} ر.ع`, r.comfort > 40 ? pick(THANKS) : 'نزل وباس الأرض.', 'win');
   }
   private chat(r: Ride, dt: number) { if (r.aboard && (r.chatIn -= dt) <= 0) { r.chatIn = 22; this.g.hud.toast('الراكب', pick(CHAT)); } }
-  private letOut(r: Ride) { const { g } = this, h = g.ride.state.heading; g.people.stranger(g.player.x + Math.cos(h) * 2.4, g.player.z - Math.sin(h) * 2.4, h); g.audio.door(); }
+  private letOut() { const { g } = this, h = g.ride.state.heading; g.people.stranger(g.player.x + Math.cos(h) * 2.4, g.player.z - Math.sin(h) * 2.4, h); g.audio.door(); }
   bump(impact: number): void { this.haul?.bump(impact); const r = this.ride; if (r?.aboard && impact > 2.5) r.comfort = Math.max(0, r.comfort - impact * BUMP); }
 
   // ---- karak by motorcycle, water by lorry ----

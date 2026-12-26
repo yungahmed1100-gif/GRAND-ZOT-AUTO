@@ -50,7 +50,7 @@ node tools/assets/pack-models.mjs cars       # after any of them: compress that 
 
 **Old houses and walls.** Plots of type `old` (`oldHouses.ts`) stand right on the street without a yard. `BoxBuilder.box` lets dirt rise from `ground`, `compounds` adds blank arches (`Relief`) and roofed gatehouses to some walls. `rails.ts` puts guard rails along the mountain road; no roadblock is set between them.
 
-**Plants.** `src/world/plants/` grows everything green: `species.ts` is the list, `planting.ts` decides where, `forest.ts` draws near ones as models and the rest as flat pictures taken once at the start (`impostor.ts`), and `litter.ts` strews stones and dry leaves only around the player. A new kind is one entry in `species.ts`. Use `keptOpen` for anything new beside a road: one lamp post in the university gateway made a race unwinnable.
+**Plants.** `src/world/plants/` grows everything green: `species.ts` is the list, `planting.ts` decides where (all its steps share one row of random numbers, so changing their order moves every tree), `forest.ts` draws near ones as models and the rest as flat pictures taken once at the start (`impostor.ts`), and `litter.ts` strews stones and dry leaves only around the player. A new kind is one entry in `species.ts`. Use `keptOpen` for anything new beside a road: one lamp post in the university gateway made a race unwinnable.
 
 **Landmarks.** `src/world/landmarks/` has one file per real place plus `lamps`, `powerLines` and `clutter` for what stands along the streets. `keptOpen` keeps street objects away from gates and forecourts, and `poleSpot` moves poles out of yard gateways (`inGateway`).
 
@@ -82,7 +82,7 @@ node tools/assets/pack-models.mjs cars       # after any of them: compress that 
 
 **Small motion.** `PEOPLE_TIME` drives blinking and loose robes in the vertex shader of `character.ts`; the eye positions in `EYES` belong to the scans. `Birds` are moved entirely by the graphics card. Heat shimmer is part of the finishing pass in `Pipeline` and reads the depth buffer. `SkyDome.setLight` makes the light in the shade paler than the visible sky, or shaded ground turns blue.
 
-**Game loop.** `Game.frame` runs physics in fixed steps (`simulate`), then slow systems (`live`), then HUD and render (`present`). An open dialog or menu pauses the first two.
+**Game loop.** `Game.frame` runs physics in fixed steps (`simulate`), then slow systems (`live`), then HUD and render (`present`). An open dialog or menu pauses the first two. `film` moves the camera, `surround` the sky and weather, and `present` fills the HUD (`meter`) and the map (`blips`, `drawMap`). The hidden coffee pots are in `coffeePots.ts`.
 
 **Driving.** `Driving` (`src/game/driving.ts`) owns whatever Haidozo drives: `game.car` is always the Echo, `game.ride` is the car in use, which may be borrowed from `world.parked` or from `Traffic`. `roadSpec` lowers grip on sand (`world.tarmac`) and power with damage; borrowing a parked car opens its yard gate, and `canReachRoad` moves a walled-in one to the road; a wreck must still be able to finish every mission. `Knockables` moves the small objects listed in `world.loose`, `Skids` draws tyre marks, and `People` make bystanders jump clear of moving cars, so nobody is ever hit. Missions with passengers accept only the Echo.
 

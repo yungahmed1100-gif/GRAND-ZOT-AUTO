@@ -40,7 +40,7 @@ export const ACT_THREE: readonly Mission[] = [
     { type: 'say', when: 'hide', lines: [['mother', 'بونص.', 'think'], ['haidozo', 'إيه يمه.', 'scratch'], ['mother', '(تغطي القدر) الباقي في الثلاجة. سخنوه زين.'], ['abboud', 'خالة، أنتِ ما أكلتي.'], ['mother', 'شبعت.', 'sad']] }] },
   { id: 'mountain', title: 'طريق الجبل', from: 'jaddo', brief: 'الجبل الأخضر ما يستقبل السيارات التعبانة.', startHour: 5.8, passengers: ['jaddo', 'abboud'], reward: { money: 18, rep: 10 }, steps: [
     { type: 'say', lines: [['jaddo', 'الشروق من طريق الجبل يا ولدي، هذا اللي ينسيك الفاينل. يوم كنت أشتغل دليل في الجبل...'], ['haidozo', 'أمس كنت صياد.'], ['jaddo', 'والسمك وين يروح في الصيف؟', 'laugh'], ['abboud', 'أنا جاي معكم. جبت الفطور... كان عندنا فطور.'], ['jaddo', 'لو السيارة ضعيفة، مرّ على الورشة أول.']] },
-    { type: 'goto', place: 'mountain', text: 'اطلع بداية طريق الجبل الأخضر قبل الشروق', limit: 260, needsCar: true, outside: ['jaddo', 'abboud'] },
+    { type: 'goto', place: 'mountain', text: 'اطلع بداية طريق الجبل الأخضر قبل الشروق', limit: 295, needsCar: true, outside: ['jaddo', 'abboud'] },
     { type: 'say', lines: [['jaddo', 'شوف! هذي بركة الموز كلها تحتك.'], ['haidozo', 'من هنا تشوف قريتنا بعد. ورا هذاك الجبل.', 'think'], ['abboud', 'أمك تطبخ الحين. أحس بها.'], ['jaddo', 'روح لها قبل ما تروح هي يا ولدي.']] }] },
   { id: 'last-bus', title: 'آخر باص', from: 'abufarah', brief: 'أمه في محطة باصات الجبل، ومعها قدر فاضي.', startHour: 17.5, reward: { rep: 10, gpa: 0.05 }, steps: [
     { type: 'say', when: 'hide', lines: [['abufarah', '(مفتّح عيونه الثنتين. أول مرة) أمك راحت.'], ['haidozo', 'وين؟'], ['abufarah', 'محطة باصات الجبل. ما قالت شي. وأنا أخاف من اللي يروح وما يقول شي.', 'sad'], ['tannah', 'الباص بعد شوي. ما عندي جدول حال هذا. روح.']] },
