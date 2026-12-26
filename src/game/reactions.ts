@@ -169,6 +169,12 @@ export const STREET: readonly StreetRemark[] = [
 
 const CRASHED = ['يا ساتر! السيارة قالت «آخ»!', 'حد يعد؟ هذي الرابعة اليوم!', 'الجدار ما تحرك يا ولدي!', 'صوّرتها! صوّرتها كلها!', 'رخصتك من وين؟ من كرك ٧٧؟', 'لا تخاف، اللون نفسه!', 'الإيكو! شكل صاحبها هو صاحبها.', 'قلبي! كنت ماسك كرك!', 'أنت بخير؟ وكيف العمود؟', 'هذي وقفة ولا حادث؟'];
 
+/** When he runs into somebody. Friends have a line of their own. */
+export const BUMPED: readonly Remark[] = ['شوي شوي! الشارع واسع.', 'كتفي! كنت أحتاجه اليوم.', 'سلّم بلسانك، ما بكتفك!', 'إشارة على الأقل! يمين ولا يسار؟', 'السموحة! ...لحظة، أنت اللي صدمتني.', 'أنا واقف هنا من ساعة. كيف ما شفتني؟', 'على مهلك! ما في تخفيضات اليوم.', 'بريكك خربان؟ مثل سيارتك؟'].map((text) => ({ text }));
+export const FRIENDS_BUMPED: Readonly<Record<HomieId, string>> = {
+  tannah: 'الدخول غلط والسرعة زينة. عيدها من الأول.', abboud: 'بطني وقفك. قول له شكراً.', arees: 'لو حد غيرك... خلاص. كتفك يعورك؟', jaddo: 'يوم كنت حارس مرمى، صديت أسرع منك.', abufarah: 'حسيت بنسمة.',
+};
+
 /** Remembers what each person has said, so that nobody repeats himself until he has run out. */
 export class Memory {
   private readonly said = new Map<string, Set<string>>();

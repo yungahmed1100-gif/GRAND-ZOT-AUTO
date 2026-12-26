@@ -55,6 +55,7 @@ import { Pipeline } from './pipeline';
 import { TouchPad } from '../ui/touchPad';
 import type { Around } from '../core/touch';
 import { VIEW } from '../world/reach';
+import { Jostle } from './jostle';
 import { Player } from './player';
 import { Physics, type Shover } from '../physics/engine';
 import { Tumbles } from './tumble';
@@ -81,6 +82,7 @@ export class Game {
   readonly player: Player;
   readonly car: Car;
   readonly people: People;
+  private readonly jostle: Jostle;
   readonly police: Police;
   readonly traffic: Traffic;
   readonly hud: Hud;
@@ -160,7 +162,7 @@ export class Game {
     this.player = new Player(field, collision, this.world.footing); this.player.teleport(...home.spawn, home.facing);
     this.car = new Car({ color: OWN_PAINT, kind: 'echo', plate: '٧٧ ح ز', rims: this.state.rims }, ...home.carSpot, home.carHeading, field, collision, true);
     this.driver.root.visible = false; this.driver.ride(false); this.car.model.seat().add(this.driver.root);
-    this.people = new People(this.world); this.police = new Police(graph, field, collision); this.traffic = new Traffic(graph, field, collision);
+    this.people = new People(this.world); this.jostle = new Jostle(this.people, collision, this.audio, (id) => this.chatter.bumped(id)); this.police = new Police(graph, field, collision); this.traffic = new Traffic(graph, field, collision);
     this.missionSpot = home.spots[3]; this.guidance = new Guidance(this); this.effects.group.add(this.guidance.beacons.group);
     this.scene.add(this.player.body.root, this.car.model.root, this.people.group, this.police.group, this.traffic.group, this.effects.group);
     this.tumbles = new Tumbles((x, z) => field.at(x, z));
@@ -322,7 +324,7 @@ export class Game {
     if (!inside) this.traffic.update(step, night, at, this.inCar ? solid : [...solid, { x: this.player.x, z: this.player.z, r: 0.5 }]);
     const riding = new Set<string>(this.runner.mission?.passengers && this.inCar && !this.awaitingPickup ? this.runner.mission.passengers : []); if (this.race) riding.add(this.race.rival);
     const movers = [...cars, ...this.traffic.drivers.map((d) => d.car)].map((c) => ({ ...c.state, long: Math.max(0, c.body.half - 2.4), wide: Math.max(0, c.body.width - 0.98) }));
-    this.people.update(step, this.player, riding, inside ? [] : movers); if (this.dialog.open) this.people.talking(dt, this.player, this.inCar ? null : this.player.body, this.partner); else this.partner = null; if (step && !inside) this.townLife(step, movers);
+    this.people.update(step, this.player, riding, inside ? [] : movers); if (this.dialog.open) this.people.talking(dt, this.player, this.inCar ? null : this.player.body, this.partner); else this.partner = null; if (step) { this.shoulders(step); if (!inside) this.townLife(step, movers); }
     if (step) { this.live(step); this.chatter.update(step); }
     if (!this.playing) { const a = this.time * 0.04; this.chase.yaw = this.world.home.facing + Math.PI + Math.sin(a) * 0.5; }
     this.chase.update(dt, { x: at.x, z: at.z, heading: this.inCar ? this.ride.state.heading : this.player.heading, speed: this.inCar ? this.ride.speed : this.player.speed, inCar: this.inCar || !this.playing, push: this.inCar && step ? this.ride.push : undefined, drop: !step ? 0 : this.inCar ? this.ride.sank : this.player.sank, seat: this.inCar ? this.ride.body.camera : undefined, lookX: paused ? 0 : this.input.lookX, lookY: paused ? 0 : this.input.lookY, zoom: paused ? 0 : this.input.zoom, talk: this.dialog.open && this.playing ? (this.inCar ? this.stakeout() : this.conversation()) : null });
@@ -391,6 +393,12 @@ export class Game {
     const { x, z } = this.player; this.audio.horn(this.inCar ? HORN_PITCH / this.ride.body.half : 1);
     if (this.people.startle(x, z, HORN_HEARD) && Math.random() < 0.5) this.hud.toast('واحد في الشارع', HORN_REPLIES[Math.floor(Math.random() * HORN_REPLIES.length)]);
     if (this.goats.nearest(x, z) < HORN_HEARD) setTimeout(() => this.audio.bleat(), 700);
+  }
+  /** Bodies in each other's way, and landings that were too hard. */
+  private shoulders(dt: number) {
+    const { player } = this, free = !this.inCar && !player.down && !player.perch && !this.brawl.active && !this.jobs.shootout; this.jostle.update(dt, player, free ? player : null);
+    if (player.sank > 3 && !this.inCar) this.audio.land(player.sank);
+    if (!player.sprawled) return; player.sprawled = false; const a = player.heading; this.hands.drop(); void this.tumbles.fall(player.body, new THREE.Vector3(Math.sin(a) * 2.4, 0.4, Math.cos(a) * 2.4), 1.5);
   }
   /** Weather, goats and the evening game: what goes on whether or not he is there. */
   private townLife(dt: number, movers: readonly Mover[]) {

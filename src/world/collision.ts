@@ -1,8 +1,10 @@
 import { closestOnSegment, pointInPolygon, type Vec2 } from '../core/math';
 
-export interface Solid { gone?: boolean; poly?: readonly Vec2[]; x: number; z: number; r: number; top: number }
+export interface Solid { gone?: boolean; /** Its top is level and really where `top` says, so that he may stand on it. */ flat?: boolean; poly?: readonly Vec2[]; x: number; z: number; r: number; top: number }
 export interface Contact { x: number; z: number; nx: number; nz: number; hit: boolean }
 const CELL = 20;
+/** How often a walker is pushed out of walls in one step, and the overlap that counts as none. */
+const PASSES = 5, TIGHT = 0.002;
 const keyOf = (i: number, j: number) => i * 100003 + j;
 
 /** Static obstacles in a spatial hash; movers are treated as circles. */
@@ -39,10 +41,11 @@ export class CollisionWorld {
   /** For things that get driven away or knocked over. */
   remove(solid: Solid) { solid.gone = true; }
 
-  /** Pushes a circle out of every solid it overlaps. */
-  resolve(x: number, z: number, r: number): Contact {
+  /** Pushes a circle out of every solid it overlaps. Whoever stands at height `feet` passes over flat ones below it. */
+  resolve(x: number, z: number, r: number, feet = -Infinity): Contact {
     const out: Contact = { x, z, nx: 0, nz: 0, hit: false };
     for (const s of this.around(x, z, r)) {
+      if (s.flat && s.top <= feet) continue;
       let px = s.x, pz = s.z, reach = s.r + r, sign = 1;
       if (s.poly) {
         let best = Infinity;
@@ -60,6 +63,19 @@ export class CollisionWorld {
       Object.assign(out, { x: px + nx * reach, z: pz + nz * reach, nx, nz, hit: true });
     }
     return out;
+  }
+
+  /** For somebody on foot: pushes him out of corners too, where one wall presses him into the next. Without any room he stays at `from`. */
+  slide(from: { x: number; z: number }, x: number, z: number, r: number, feet?: number): Contact {
+    let c = this.resolve(x, z, r, feet); const hit = c.hit;
+    for (let i = 1; i < PASSES && c.hit; i++) { const next = this.resolve(c.x, c.z, r, feet), moved = Math.hypot(next.x - c.x, next.z - c.z); c = next; if (moved < TIGHT) return { ...c, hit }; }
+    if (!c.hit || this.resolve(from.x, from.z, r - TIGHT, feet).hit) return { ...c, hit };
+    return { ...c, x: from.x, z: from.z, hit };
+  }
+  /** Height of the highest flat thing here that is no higher than `most`, or -Infinity. */
+  topAt(x: number, z: number, most: number): number {
+    let top = -Infinity; for (const s of this.around(x, z, 0)) if (s.flat && s.poly && s.top <= most && s.top > top && pointInPolygon(x, z, s.poly)) top = s.top;
+    return top;
   }
 
   /** Is a point (e.g. the camera) inside something taller than y? */

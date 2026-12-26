@@ -42,7 +42,7 @@ export class Site {
     const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
     return [this.x + lx * c + lz * s, this.z - lx * s + lz * c];
   }
-  solid(lx: number, lz: number, w: number, d: number, top = 1e3) { this.world.addBox(...this.toWorld(lx, lz), w, d, this.yaw, top); }
+  solid(lx: number, lz: number, w: number, d: number, top = 1e3) { this.world.addBox(...this.toWorld(lx, lz), w, d, this.yaw, top).flat = top < 1e3; }
   pillar(lx: number, lz: number, r: number) { this.world.addCircle(...this.toWorld(lx, lz), r); }
   /** Adds a box mesh that also blocks movement. */
   wall(w: number, h: number, d: number, m: THREE.Material, x: number, z: number, y = -0.6) {

@@ -65,6 +65,10 @@ export class GameAudio {
   door() { this.tone(120, 0.15, 0.2, 'square', 60); setTimeout(() => this.tone(90, 0.12, 0.3, 'triangle', 45), 90); }
   clatter(speed: number) { const v = clamp(speed / 40, 0.12, 0.4); this.tone(260, 0.12, v, 'square', 90); setTimeout(() => this.tone(190, 0.16, v * 0.7, 'square', 60), 110); }
   punch(strength: number) { this.tone(150, 0.13, 0.35 * strength, 'triangle', 45); this.tone(620, 0.04, 0.12 * strength, 'square', 180); }
+  /** Both feet back on the ground. */
+  land(speed: number) { this.tone(80, 0.1, clamp(speed / 26, 0.08, 0.34), 'triangle', 42); }
+  /** Shoulder against shoulder. */
+  bump() { this.tone(95, 0.12, 0.22, 'triangle', 55); this.tone(240, 0.05, 0.05, 'square', 120); }
   swish() { this.tone(520, 0.1, 0.04, 'sine', 180); }
   ring() { for (const t of [0, 180, 700, 880]) setTimeout(() => this.tone(t % 100 ? 660 : 880, 0.14, 0.12, 'sine', 700), t); }
   shutter() { this.tone(1900, 0.03, 0.2, 'square', 700); setTimeout(() => this.tone(1200, 0.04, 0.16, 'square', 400), 70); }

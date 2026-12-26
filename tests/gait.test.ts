@@ -1,7 +1,7 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import * as THREE from 'three';
-import { choose, fade, PoseKeeper, type MotionFrame } from '../src/entities/gait';
-import { Footwork, bendKnee } from '../src/entities/limbs';
+import { choose, fade, lastStep, PoseKeeper, type MotionFrame } from '../src/entities/gait';
+import { Footwork, bendKnee, loosePin, pin } from '../src/entities/limbs';
 
 /** Feet that swing against each other, as in the captured clips. */
 const clip = (name: MotionFrame['clip'], natural: number, reach: number): MotionFrame[] => Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2, s = Math.sin(a) * reach, v = Math.cos(a) * reach * 6; return { clip: name, time: i / 24, natural, feet: [0.1, 0.1, s, -0.1, 0.1, -s], pace: [0, 0, v, 0, 0, -v] }; });
@@ -33,4 +33,18 @@ test('the ground under the old step is not added a second time when the clip cha
   const { figure } = legs(), keeper = new PoseKeeper(figure), pelvis = figure.getObjectByName('Bip01_Pelvis')!; let low = 1;
   for (let i = 0; i < 40; i++) { keeper.restore(); keeper.settle(1 / 60, i % 2 ? 0.3 : 0); keeper.keep('legs'); pelvis.position.y -= 0.1; keeper.keep('rest'); low = Math.min(low, pelvis.position.y); }
   expect(low).toBeCloseTo(0.82, 5);
+});
+
+describe('starts, stops and standing shoes', () => {
+  const f = (clip: MotionFrame['clip'], natural: number, z = 0): MotionFrame => ({ clip, time: 0, natural, feet: [0.1, 0.1, z, -0.1, 0.1, -z], pace: [0, 0, 0, 0, 0, 0] });
+  const at0 = f('idle', 0), frames = [f('idle', 0), f('walk', 1.4), f('run', 3.1), f('start', 0.5), f('stop', 0.9), f('runStart', 1.4), f('runStop', 2.2)], at = (speed: number, gain: number, now: MotionFrame['clip'], over?: 'stop' | 'start') => choose(frames, { speed, gain, now, over, feet: [0.1, 0.1, 0, -0.1, 0.1, 0], pace: [0, 0, 0, 0, 0, 0] }).clip;
+  test('he sets off with a first step and brakes with a last one', () => { expect(at(0.5, 8, 'idle')).toBe('start'); expect(at(2.2, -20, 'run')).toBe('runStop'); expect(at(0.9, -8, 'walk')).toBe('stop'); });
+  test('once he stands, the last step goes on from where his shoes are', () => { const tail = [0.4, 0.2, 0.05].map((z) => f('stop', 0.3, z)); expect(lastStep(tail, [0.1, 0.1, 0.19, -0.1, 0.1, -0.19])).toBe(tail[1]); expect(lastStep(LIBRARY, at0.feet)).toBeNull(); });
+  test('at an even pace he just walks, and nobody starts out of a walk', () => { expect(at(1.4, 0, 'walk')).toBe('walk'); expect(at(1.2, 6, 'walk')).toBe('walk'); expect(at(1.2, 0, 'start', 'start')).toBe('walk'); });
+  test('a standing shoe moves less than 2 cm while the body goes on, and catches up without a jump', () => {
+    let p = loosePin(), x = 0, before = 0, jump = 0; const spots: number[] = [];
+    for (let i = 0; i < 60; i++) { x += 0.004; const down = i < 30; p = pin(p, x, 0, down, 1 / 60); const shoe = x + p.dx; if (down) spots.push(shoe); if (i) jump = Math.max(jump, Math.abs(shoe - before)); before = shoe; }
+    expect(Math.max(...spots) - Math.min(...spots)).toBeLessThan(0.02); expect(jump).toBeLessThan(0.05); expect(Math.abs(p.dx)).toBeLessThan(0.01);
+  });
+  test('a shoe left too far behind lets go until the next step', () => { let p = loosePin(), x = 0; for (let i = 0; i < 40; i++) { x += 0.05; p = pin(p, x, 0, true, 1 / 60); expect(Math.hypot(p.dx, p.dz)).toBeLessThan(0.2); } expect(p.held).toBe(false); });
 });

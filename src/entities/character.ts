@@ -12,8 +12,11 @@ import { VIEW } from '../world/reach';
 import { createHair } from './hair';
 import { headwear } from './headwear';
 import { SimpleFigure } from './simpleFigure';
-import { choose, footOf, libraryOf, PoseKeeper, readFeet, type MotionFrame } from './gait';
+import { choose, footOf, isOnce, lastStep, libraryOf, paceAt, PoseKeeper, readFeet, type GaitClip, type MotionFrame } from './gait';
 import { Footwork, Lean } from './limbs';
+import { glance, poseAir, poseBrace, poseReel, turnHead } from './stance';
+import { Balance } from '../game/crowd';
+import { clamp, damp } from '../core/math';
 
 export type Face = 'haidozo' | 'young' | 'stern' | 'slim' | 'calm' | 'old' | 'office' | 'sporty' | 'courier' | 'gardener' | 'broad' | 'sharp' | 'uncle' | 'soft';
 /** The women's faces fit under every scarf and hood. */
@@ -28,7 +31,7 @@ export const HAIDOZO: Look = { face: 'haidozo', headgear: 'none', robe: '#f7f6f2
 /** Ground speed in m/s at which each captured clip was walked; playback is scaled so feet do not slide. */
 const WALK_SPEED = 1.4, RUN_SPEED = 3.1, BIG = 1.35, RISE = 0.9;
 /** Seconds in which one clip melts into the next: between two gaits, and into a gesture or a pose. */
-const STEP_BLEND = 0.34, POSE_BLEND = 0.48, SEARCH = 0.12, MOVING = 0.22, AT_REST: MotionFrame['pace'] = [0, 0, 0, 0, 0, 0];
+const STEP_BLEND = 0.34, POSE_BLEND = 0.48, SEARCH = 0.12, MOVING = 0.22, EYES_UP = 1.6, SPIN = 0.7, BRAKING = -7, TURN_PACE = 1.2, LOOKING = 5, AT_REST: MotionFrame['pace'] = [0, 0, 0, 0, 0, 0];
 /** The skin colour the scans already have, so `Look.skin` can shift them lighter or darker. */
 /** Bare heads with loose strands over the scanned hair. */
 const LOOSE_HAIR: readonly (Look['face'])[] = ['haidozo', 'courier'];
@@ -42,8 +45,10 @@ const BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.3);
 const OPEN_BACK: Face[] = ['young', 'stern'];
 /** Short acting for a scene, played while standing. */
 export type Gesture = 'laugh' | 'shrug' | 'sad' | 'wave' | 'clap' | 'drink' | 'think' | 'angry' | /** Scratches his head, as Haidozo does before a lie. */ 'scratch';
+/** Small steps on the spot while he turns round. */
+type Turn = 'turnLeft' | 'turnRight';
 const GESTURES: ReadonlySet<string> = new Set<Gesture>(['laugh', 'shrug', 'sad', 'wave', 'clap', 'drink', 'think', 'angry']);
-type Clip = 'idle' | 'walk' | 'run' | 'talk' | 'sit' | 'phone' | Gesture;
+type Clip = GaitClip | Turn | 'talk' | 'sit' | 'phone' | Gesture;
 
 const flat = (g: THREE.BufferGeometry, colour: string) => { const c = new THREE.Color(colour), n = g.getAttribute('position').count; return g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3)); };
 /** The broom and the camera are placed in the person's frame, the phone in the palm. */
@@ -152,6 +157,14 @@ export class Character {
   private footwork?: Footwork;
   private hair?: THREE.Mesh | null;
   private readonly lean = new Lean();
+  /** Tips him over when he is pushed, and brings him upright again. */
+  readonly balance = new Balance();
+  /** Both hands on a wall. */
+  bracing = false;
+  /** What he looks at, in the world. */
+  gaze?: { x: number; y: number; z: number };
+  /** How far he is into a leap, against a wall, and with his head turned. */
+  private aloft = 0; private braced = 0; private turned = 0; private nodded = 0;
   private playing: Clip = 'idle';
   private searchIn = 0;
   /** The ground under his shoes. Set while he is near enough for anybody to see whether his feet touch it. */
@@ -188,7 +201,7 @@ export class Character {
     if (width <= BIG || outfit !== 'dishdasha' && outfit !== 'hoodie') figure.scale.set(0.35 + width * 0.65, 1, 0.35 + width * 0.65);
     this.root.scale.setScalar(look.height ?? 1);
     this.mixer = new THREE.AnimationMixer(figure); this.keeper = new PoseKeeper(figure); this.footwork = new Footwork(this.root, figure);
-    for (const clip of source.animations) { if (GESTURES.has(clip.name)) continue; const a = this.mixer.clipAction(clip); a.play(); a.weight = clip.name === 'idle' ? 1 : 0; this.actions[clip.name as Clip] = a; }
+    for (const clip of source.animations) { if (GESTURES.has(clip.name)) continue; const a = this.mixer.clipAction(clip); a.play(); a.weight = clip.name === 'idle' ? 1 : 0; if (isOnce(clip.name)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } this.actions[clip.name as Clip] = a; }
     this.mixer.setTime(Math.random() * 8);
   }
 
@@ -237,42 +250,69 @@ export class Character {
   /** His knees take up a landing at this speed. */
   thud(speed: number): void { this.footwork?.thud(speed); }
   /** Picks the clip for this moment and where to join it: the gait whose feet go on from here, or the pose he takes. Returns the seconds the change may take, or 0 without one. */
+  /** Standing, or stepping round when he turns on the spot. */
+  private turning(): Clip { const spin = this.spin, clip = spin > 0 ? 'turnLeft' : 'turnRight'; return Math.abs(spin) > (this.playing === clip ? 0.12 : SPIN) && this.actions[clip] ? clip : 'idle'; }
+  /** How quickly he gains speed and turns, smoothed. */
+  private gain = 0; private spin = 0; private pace = 0; private faced?: number;
+  private feel(speed: number, dt: number): void {
+    if (dt <= 0) return; const at = this.root.rotation.y, turned = this.faced === undefined ? 0 : Math.atan2(Math.sin(at - this.faced), Math.cos(at - this.faced)) / dt; this.faced = at;
+    this.gain += ((speed - this.pace) / dt - this.gain) * damp(20, dt); this.pace = speed; this.spin += (clamp(turned, -8, 8) - this.spin) * damp(10, dt);
+  }
   private follow(speed: number, dt: number): number {
-    const seated = this.pose === 'sit' || this.pose === 'ride', act = this.gesture, still: Clip = act && this.actions[act] && !seated ? act : (this.pose === 'talk' || this.pose === 'phone') && this.actions[this.pose] ? this.pose : seated && this.actions.sit ? 'sit' : 'idle';
-    this.searchIn -= dt; const walking = this.playing === 'walk' || this.playing === 'run'; let wanted: Clip = still, from: number | undefined;
+    const seated = this.pose === 'sit' || this.pose === 'ride', act = this.gesture, rest: Clip = act && this.actions[act] && !seated ? act : (this.pose === 'talk' || this.pose === 'phone') && this.actions[this.pose] ? this.pose : seated && this.actions.sit ? 'sit' : 'idle';
+    const ending = isOnce(this.playing) ? this.playing : undefined, over = ending && (this.actions[ending]?.time ?? 0) >= (this.actions[ending]?.getClip().duration ?? 0) - 0.04 ? ending : undefined;
+    // The last steps of a stop are walked to their end, unless he has something better to do.
+    const still: Clip = rest === 'idle' ? (ending && !over && ending.endsWith('top') ? ending : this.turning()) : rest;
+    this.searchIn -= dt; const walking = this.playing === 'walk' || this.playing === 'run' || Boolean(ending); let wanted: Clip = still, from: number | undefined;
     if (speed >= MOVING) {
-      if (walking && this.searchIn > 0) return 0;
+      if (walking && !over && this.searchIn > 0 && !(this.gain < BRAKING && !ending)) return 0;
       const feet = this.body && footOf(this.body); this.searchIn = SEARCH; wanted = 'walk';
       if (this.body && feet && this.frames.length) {
         const time = this.actions[this.playing]?.time ?? 0, now = this.frames.filter((f) => f.clip === this.playing).reduce<MotionFrame | null>((a, f) => (!a || Math.abs(f.time - time) < Math.abs(a.time - time) ? f : a), null);
-        const best = choose(this.frames, { speed, feet: now?.feet ?? readFeet(this.body, feet), pace: now?.pace ?? AT_REST, now: now?.clip });
+        const best = choose(this.frames, { speed, feet: now?.feet ?? readFeet(this.body, feet), pace: now?.pace ?? AT_REST, now: now?.clip, gain: this.gain, over });
         wanted = best.clip; from = best.time;
       }
     }
+    else if (still === 'idle' && walking && !ending && this.body) { const feet = footOf(this.body), last = feet && lastStep(this.frames, readFeet(this.body, feet)); if (last) { wanted = 'stop'; from = last.time; } }
     if (wanted === this.playing) return 0;
     const next = this.actions[wanted], old = this.actions[this.playing]; if (!next) return 0;
     if (old) { old.weight = 0; old.enabled = false; }
-    next.enabled = true; next.weight = 1; if (from !== undefined) next.time = from; this.playing = wanted;
+    next.enabled = true; next.paused = false; next.weight = 1; if (isOnce(wanted) || wanted.startsWith('turn')) next.reset().play(); if (from !== undefined) next.time = from; this.playing = wanted;
     return speed >= MOVING || walking ? STEP_BLEND : POSE_BLEND;
   }
 
-  animate(speed: number, dt: number, airborne = false) {
+  /** `rising` is his vertical speed while he is in the air. */
+  animate(speed: number, dt: number, rising?: number) {
+    const airborne = rising !== undefined;
     if (this.limp) { this.limp.apply(); return; }
     if (this.simple) { this.simple.animate(speed, dt, airborne); return; }
     if (this.hair) this.hair.visible = (VIEW.hair || this.look.face === 'courier') && !this.helmet?.visible; // without strands Abboud's smooth crown looks like a cap
     this.keeper?.restore(); // While the game waits, the same person may be asked to walk and to talk in one frame: only the one with time decides. The first pose has nothing to blend from.
-    const next = dt > 0 || !this.shown ? this.follow(speed, dt) : 0, change = this.shown ? next : 0; this.shown = true; const { walk, run } = this.actions, rate = airborne ? 0.15 : 1;
+    this.feel(speed, dt); const next = dt > 0 || !this.shown ? this.follow(speed, dt) : 0, change = this.shown ? next : 0; this.shown = true; const { walk, run } = this.actions, rate = airborne ? 0.15 : 1;
     if (walk) walk.timeScale = (Math.max(0.3, speed) / WALK_SPEED) * rate;
     if (run) run.timeScale = (Math.max(0.3, speed) / RUN_SPEED) * rate;
-    this.mixer?.update(dt); this.keeper?.settle(dt, change); this.overlay(speed, dt, airborne);
+    const once = isOnce(this.playing) ? this.playing : undefined, action = this.actions[this.playing];
+    if (once && action) action.timeScale = clamp(speed / Math.max(0.35, paceAt(once, action.time)), speed < 0.5 ? 1.25 : 0.7, 2.4) * rate; else if (action && this.playing.startsWith('turn')) action.timeScale = clamp(Math.abs(this.spin) / TURN_PACE, 0.5, 2.6);
+    this.mixer?.update(dt); this.keeper?.settle(dt, change); this.overlay(speed, dt, rising);
+  }
+  /** Leaping, leaning on a wall, losing his balance, and looking at somebody. */
+  private react(dt: number, rising?: number): void {
+    const body = this.body!, at = this.root.position; this.aloft += ((rising !== undefined ? 1 : 0) - this.aloft) * damp(16, dt); this.braced += ((this.bracing ? 1 : 0) - this.braced) * damp(9, dt);
+    if (this.aloft > 0.02) poseAir(this.root, body, rising ?? -4, this.aloft);
+    if (this.braced > 0.02) poseBrace(this.root, body, this.braced);
+    const reel = Math.min(0.85, (Math.abs(this.balance.forward) + Math.abs(this.balance.aside)) * 4); if (reel > 0.05) poseReel(this.root, body, reel);
+    const [turn, nod] = this.gaze && rising === undefined ? glance(this.root.rotation.y, this.gaze.x - at.x, this.gaze.y - at.y - EYES_UP, this.gaze.z - at.z) : [0, 0];
+    this.turned += (turn - this.turned) * damp(LOOKING, dt); this.nodded += (nod - this.nodded) * damp(LOOKING, dt);
+    if (!this.fighting && !this.pleading && this.acting !== 'scratch') turnHead(this.root, body, this.turned, this.nodded);
   }
   /** Everything laid over the captured clip: leaning, shoes on the ground, and what the arms are doing. */
-  private overlay(speed: number, dt: number, airborne: boolean): void {
-    if (!this.body) return;
+  private overlay(speed: number, dt: number, rising?: number): void {
+    if (!this.body) return; const airborne = rising !== undefined; this.balance.update(dt);
     const seated = this.pose === 'sit' || this.pose === 'ride', near = this.footing && !seated; if (near) this.lean.update(this.root.rotation.y, speed, dt);
-    this.body.rotation.x = airborne ? 0.08 : near ? this.lean.forward : 0; this.body.rotation.z = near && !airborne ? this.lean.aside : 0;
+    this.body.rotation.x = (airborne ? 0.08 : near ? this.lean.forward : 0) + this.balance.forward; this.body.rotation.z = (near && !airborne ? this.lean.aside : 0) - this.balance.aside;
     // The legs are remembered before they are bent to the ground, or the next change of clip would bend them twice.
-    const bent = Boolean(near && !airborne); if (bent && this.footing) { this.keeper?.keep('legs'); this.footwork?.update(this.footing, dt); }
+    const bent = Boolean(near && !airborne); if (bent && this.footing) { this.keeper?.keep('legs'); this.footwork?.update(this.footing, dt); } else this.footwork?.release();
+    if (!seated) this.react(dt, rising);
     if (this.pose === 'ride') poseRider(this.root, this.body);
     if (this.rising > 0) { this.rising -= dt; const k = THREE.MathUtils.smoothstep(this.rising / RISE, 0, 1); for (const { bone, q, p } of this.lay) { bone.quaternion.slerp(q, k); if (bone.name === 'Bip01_Pelvis') bone.position.lerp(p, k); } if (this.rising <= 0) this.lay = []; }
     this.hold(speed < 0.3 ? this.chore ?? (this.pose === 'phone' ? 'phone' : undefined) : undefined); if (this.chore && speed < 0.3) poseChore(this.root, this.body, this.chore, PEOPLE_TIME.value + this.root.id);

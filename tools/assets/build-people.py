@@ -252,8 +252,8 @@ def strip_bones(arm):
         if b.name[len(PRE):] not in KEEP: arm.data.edit_bones.remove(b)
     bpy.ops.object.mode_set(mode='OBJECT')
 
-def copy_motion(arm, path, name, first, last):
-    """Copies world rotations bone by bone, and keeps the hips over one spot. Returns the travel speed in m/s."""
+def copy_motion(arm, path, name, first, last, uneven=False):
+    """Copies world rotations bone by bone, and keeps the hips over one spot. `uneven` is for starts, stops and turns, whose pace and direction change on the way."""
     source, _, new = load(path)
     last = min(last, int(source.animation_data.action.frame_range[1])) if source.animation_data and source.animation_data.action else last
     scene, frames = bpy.context.scene, []
@@ -266,6 +266,10 @@ def copy_motion(arm, path, name, first, last):
     travel = drift.length * FPS
     middle = sum((h - drift * i for i, h in enumerate(hips)), Vector()) / len(hips)
     turn = Matrix.Rotation(-math.pi / 2 - math.atan2(drift.y, drift.x), 4, 'Z') if travel > 0.2 else Matrix()
+    if uneven: # every frame is brought back over the spot and turned to the front; the sway of the hips is lost, which nobody sees in half a second
+        yaw = [math.atan2(f['Pelvis'].col[2].y, f['Pelvis'].col[2].x) for f in frames]
+        yaw = [yaw[0]] + [yaw[0] + math.remainder(y - yaw[0], math.tau) for y in yaw[1:]] if travel < 0.6 else [0] * len(yaw)
+        spin = [Matrix.Rotation(yaw[0] - y, 4, 'Z') for y in yaw]
     action = bpy.data.actions.new(name)
     arm.animation_data_create(); arm.animation_data.action = action
     for i, frame in enumerate(frames):
@@ -275,10 +279,11 @@ def copy_motion(arm, path, name, first, last):
             parent = bone.parent
             rest = parent.matrix_local.inverted() @ bone.matrix_local if parent else bone.matrix_local
             base = done[parent.name] @ rest if parent else rest
-            world = (turn @ frame[b]).to_quaternion().to_matrix().to_4x4()
+            world = ((spin[i] if uneven else Matrix()) @ turn @ frame[b]).to_quaternion().to_matrix().to_4x4()
             if parent: world.translation = base.translation
             else:
                 p = turn @ (hips[i] - drift * i - Vector((middle.x, middle.y, 0)))
+                if uneven: p = Vector((0, 0, p.z))
                 world.translation = Vector((p.x, p.y + bone.head_local.y, p.z))
             local = base.inverted() @ world
             pose.rotation_mode = 'QUATERNION'
@@ -339,6 +344,9 @@ def men():
     strip_bones(arm)
     for file, name, a, b in (('m_idle_breathe_01', 'idle', 1, 83), ('m_walk_neutral', 'walk', 1, 33), ('m_run_neutral', 'run', 1, 24), ('m_gestic_talk_neutral_01', 'talk', 1, 420), ('m_sit_chair_idle_neutral_01', 'sit', 1, 240), ('m_cell_phone_textmessage', 'phone', 1, 240)):
         copy_motion(arm, SRC / 'motions' / f'{file}.max.fbx', name, a, b)
+    # Getting going, coming to a stop, and turning on the spot. `gait.ts` knows how fast each of them moves.
+    for file, name, a, b in (('m_walk_start', 'start', 10, 30), ('m_walk_stop', 'stop', 18, 52), ('m_run_start', 'runStart', 3, 20), ('m_run_stop', 'runStop', 1, 38), ('m_turn_left_90', 'turnLeft', 11, 53), ('m_turn_right_90', 'turnRight', 4, 50)):
+        copy_motion(arm, SRC / 'motions' / f'{file}.max.fbx', name, a, b, uneven=True)
     gestures(arm, 'm')
     export('people-m.glb', [arm, *parts])
 

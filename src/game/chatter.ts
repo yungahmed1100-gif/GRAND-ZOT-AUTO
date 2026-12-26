@@ -2,7 +2,7 @@ import { CarTalk, type Jolt, type Ride, type Saying } from './carTalk';
 import { NAMES, type HomieId, type SpeakerId } from './cast';
 import type { Game } from './game';
 import { MISSIONS } from './missions';
-import { crashShouts, Memory, recentOf, REMARKS, STREET, type Facts, type StreetRemark } from './reactions';
+import { BUMPED, crashShouts, FRIENDS_BUMPED, Memory, recentOf, REMARKS, STREET, type Facts, type StreetRemark } from './reactions';
 import { finished } from './tales';
 
 /** Seconds at the end of a time limit in which nobody jokes; metres at which a stranger can be heard. */
@@ -12,7 +12,7 @@ const LAST_SECONDS = 20, IN_EARSHOT = 22, SHOUT_TIME = 3.4, SHOUT_REST = 14, FAS
 export class Chatter {
   private readonly memory = new Memory();
   private readonly car = new CarTalk();
-  private shout: { text: string; left: number } | null = null;
+  private shout: { who?: string; text: string; left: number } | null = null;
   private shoutRest = 0;
   private fastRest = 0;
   constructor(private readonly g: Game) {}
@@ -36,6 +36,11 @@ export class Chatter {
     if (force < CRASH) return; this.jolt('crash'); if (this.car.now || this.shoutRest > 0 || !this.g.people.within(x, z, IN_EARSHOT)) return;
     const line = this.memory.choose('crash', crashShouts, this.facts()); if (line) { this.shout = { text: line.text, left: SHOUT_TIME }; this.shoutRest = SHOUT_REST; }
   }
+  /** Somebody he ran into on foot. */
+  bumped(id: string): void {
+    const own = (FRIENDS_BUMPED as Record<string, string | undefined>)[id]; if (this.shoutRest > 0 || this.g.quiet) return;
+    const text = own ?? this.memory.choose('bump', BUMPED, this.facts())?.text; if (text) { this.shout = { who: own ? NAMES[id as SpeakerId] : undefined, text, left: SHOUT_TIME }; this.shoutRest = own ? SHOUT_REST : SHOUT_TIME; }
+  }
   update(dt: number): void {
     this.shoutRest = Math.max(0, this.shoutRest - dt); this.fastRest = Math.max(0, this.fastRest - dt); if (this.shout && (this.shout.left -= dt) <= 0) this.shout = null;
     if (this.g.inCar && this.g.ride.kmh > FAST && this.fastRest === 0) { this.fastRest = FAST_REST; this.jolt('fast'); }
@@ -44,6 +49,6 @@ export class Chatter {
   /** The words on screen. */
   get caption(): { who: string; text: string } | null {
     const said: Saying | null = this.car.now; if (said) return { who: NAMES[said[0] as SpeakerId], text: said[1] };
-    return this.shout ? { who: 'واحد في الشارع', text: this.shout.text } : null;
+    return this.shout ? { who: this.shout.who ?? 'واحد في الشارع', text: this.shout.text } : null;
   }
 }
