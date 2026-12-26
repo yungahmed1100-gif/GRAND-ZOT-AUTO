@@ -68,6 +68,6 @@ const SEQUEL = 0.4, FIRST = 45, SHORTEST = 65, LONGEST = 125;
 export const pause = (random: () => number = Math.random, first = false): number => (first ? FIRST : SHORTEST + random() * (LONGEST - SHORTEST));
 /** The next scene: each one is seen once before any comes back. */
 export function nextScene(seen: readonly string[], random: () => number = Math.random, played: readonly string[] = seen): { scene: Scene; seen: string[] } {
-  const last = seen.at(-1), open = SCENES.filter((s) => s.after ? played.includes(s.after) && last !== s.after : !SCENES.some((later) => later.after === s.id && played.includes(s.id))), unseen = open.filter((s) => !seen.includes(s.id)), sequel = unseen.filter((s) => s.after), fresh = sequel.length && random() < SEQUEL ? sequel : unseen, from = fresh.length ? fresh : open.filter((s) => s.id !== last), scene = from[Math.floor(random() * from.length)];
+  const last = seen.at(-1), open = SCENES.filter((s) => s.after ? played.includes(s.after) && last !== s.after : !SCENES.some((later) => later.after === s.id && played.includes(s.id))), unseen = open.filter((s) => !seen.includes(s.id)), sequel = unseen.filter((s) => s.after), firsts = unseen.length < 3 ? unseen.filter((s) => SCENES.some((later) => later.after === s.id)) : [], fresh = firsts.length ? firsts : sequel.length && random() < SEQUEL ? sequel : unseen, from = fresh.length ? fresh : open.filter((s) => s.id !== last), scene = from[Math.floor(random() * from.length)];
   return { scene, seen: [...(fresh.length ? seen : []), scene.id] };
 }

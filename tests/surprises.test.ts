@@ -3,9 +3,11 @@ import { nextScene, pause, SCENES } from '../src/game/streetScenes';
 
 describe('street surprises', () => {
   test('every scene comes once before any returns, and never twice in a row', () => {
-    let seen: string[] = []; const order: string[] = [];
-    for (let i = 0; i < SCENES.length * 3; i++) { const n = nextScene(seen); seen = n.seen; order.push(n.scene.id); }
-    expect(new Set(order.slice(0, SCENES.length)).size).toBe(SCENES.length); order.forEach((id, i) => { if (i) expect(id).not.toBe(order[i - 1]); });
+    for (let run = 0; run < 300; run++) {
+      let seen: string[] = []; const order: string[] = [];
+      for (let i = 0; i < SCENES.length * 3; i++) { const n = nextScene(seen); seen = n.seen; order.push(n.scene.id); }
+      expect(new Set(order.slice(0, SCENES.length)).size).toBe(SCENES.length); order.forEach((id, i) => { if (i) expect(id).not.toBe(order[i - 1]); });
+    }
   });
   test('a second meeting comes only after the first, and then replaces it', () => {
     const later = SCENES.filter((s) => s.after); expect(later.length).toBe(6);

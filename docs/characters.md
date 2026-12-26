@@ -4,7 +4,7 @@ Read this before writing a line. The people are invented. Jokes never touch reli
 
 | Who | Wants | Gets in his own way | Talks like | Habit |
 |---|---|---|---|---|
-| حيدوزو | His mother to be proud | Jokes when he is caught, and the lie grows. Brave for others, a coward on the phone with her | Short and dry. Answers a question with a question | Straightens his kumma before every lie |
+| حيدوزو | His mother to be proud | Jokes when he is caught, and the lie grows. Brave for others, a coward on the phone with her | Short and dry. Answers a question with a question | Scratches his head before every lie |
 | طناح | A career, and to be better than yesterday | Has a plan for everything except asking for help. Hides rejection letters | Numbers and orders. No small talk | Looks at his watch |
 | عبود الدب | Everybody fed and together | Best PS5 player in Oman, and loses on purpose when a friend had a bad day | Slow and warm. Measures the world in food | Thumbs move as if holding a controller |
 | عريس الجنة | Respect | Takes what he wants, then returns it repaired. Afraid that somebody will thank him | Threats that end in favours | Never sits. Leans |

@@ -79,10 +79,14 @@ export function poseBroadSeat(root: THREE.Object3D, figure: THREE.Object3D): voi
   }
 }
 
-/** The right hand goes up and straightens the cap: his tell before a lie. */
-export function poseKumma(root: THREE.Object3D, figure: THREE.Object3D, time: number): void {
-  root.updateWorldMatrix(true, true); const facing = root.getWorldQuaternion(new THREE.Quaternion()), sway = Math.sin(time * 3.4) * 0.05, bones = ['UpperArm', 'Forearm', 'Hand'].map((b) => figure.getObjectByName(`Bip01_R_${b}`)); if (bones.some((b) => !b)) return;
-  aim(bones[0]!, bones[1]!, WANTED.set(-0.62, 0.43, 0.66).normalize().applyQuaternion(facing)); aim(bones[1]!, bones[2]!, WANTED.set(0.8 + sway, 0.58, -0.14).normalize().applyQuaternion(facing));
+/** The right hand goes up and scratches the head: his tell before a lie. The elbow is worked out, so the hand lands on the hair whatever the body is doing. */
+export function poseScratch(root: THREE.Object3D, figure: THREE.Object3D, time: number): void {
+  root.updateWorldMatrix(true, true); const facing = root.getWorldQuaternion(new THREE.Quaternion()), size = root.getWorldScale(new THREE.Vector3()).y, head = figure.getObjectByName('Bip01_Head'), bones = ['UpperArm', 'Forearm', 'Hand'].map((b) => figure.getObjectByName(`Bip01_R_${b}`)); if (!head || bones.some((b) => !b)) return;
+  const [shoulder, elbow, hand] = bones.map((b) => b!.getWorldPosition(new THREE.Vector3())), upper = shoulder.distanceTo(elbow), fore = elbow.distanceTo(hand);
+  const wrist = head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(-0.15 + Math.sin(time * 13) * 0.012, 0.13, -0.02).multiplyScalar(size).applyQuaternion(facing)), reach = wrist.clone().sub(shoulder), far = Math.min(reach.length(), (upper + fore) * 0.98); reach.normalize();
+  const along = (upper * upper - fore * fore + far * far) / (2 * far), out = new THREE.Vector3(-1, 0.1, 0.35).applyQuaternion(facing); out.addScaledVector(reach, -out.dot(reach)).normalize();
+  const bend = shoulder.clone().addScaledVector(reach, along).addScaledVector(out, Math.sqrt(Math.max(0, upper * upper - along * along)));
+  aim(bones[0]!, bones[1]!, WANTED.copy(bend).sub(shoulder).normalize()); aim(bones[1]!, bones[2]!, WANTED.copy(shoulder).addScaledVector(reach, far).sub(bend).normalize());
 }
 
 /** Asking for forgiveness, in four degrees. */

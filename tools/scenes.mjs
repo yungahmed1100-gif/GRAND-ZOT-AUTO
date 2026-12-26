@@ -38,7 +38,7 @@ try {
       const original = g.onStep.bind(g); g.runner.events.onStep = (s) => void go(s, original); g.state = { ...g.state, plot }; g.indoors.reset(); g.goHome(); g.play(m, plot);
       for (let i = 0; i < 60 && g.runner.at < at; i++) {
         await pause(60); const s = g.runner.step; if (!s || g.runner.at >= at) break;
-        if (s.type === 'goto' || s.type === 'film') { const [x, z] = g.world.places[s.place]; if (s.needsCar) { g.board(); g.car.state = { ...g.car.state, x, z, vx: 0, vz: 0 }; } else { g.driving.reset(); g.inCar = false; g.player.teleport(x, z, 0); } g.runner.advance(); }
+        if (s.type === 'goto' || s.type === 'film') { const [x, z] = g.world.places[s.place]; if (s.needsCar) { g.board(); g.car.state = { ...g.car.state, x, z, vx: 0, vz: 0 }; } else { g.inCar = false; g.player.teleport(...g.world.free(x + 2.6, z + 1.5), 0); } g.runner.advance(); }
         else if (s.type === 'enter') { g.driving.reset(); g.inCar = false; g.indoors.enter(s.room); await pause(1500); } else if (s.type !== 'say' && s.type !== 'choose') g.runner.advance();
       }
       await pause(500); g.dialog.choose = choose; g.dialog.talk = talk;

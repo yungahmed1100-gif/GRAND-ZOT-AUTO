@@ -197,6 +197,27 @@ def prepare(folder, size=1024):
     for m in mesh.data.materials: paint(m, SRC / 'avatars' / folder, size)
     return arm, mesh, [o for o in new if o not in (arm, mesh)]
 
+def hair_of(mesh, name, arm):
+    """The hair of a scan without its face: dark faces above the ears and the hairline. Fitted over the cap that is part of the other scan."""
+    images = {}
+    for i, m in enumerate(mesh.data.materials):
+        image = next((n.image for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image and '_color' in n.image.name), None)
+        if image: images[i] = (image.size[0], image.size[1], image.pixels[:])
+    uv, key, hair = mesh.data.uv_layers.active.data, lambda c: tuple(round(v, 4) for v in c), set()
+    for p in mesh.data.polygons:
+        c, angle = p.center, math.degrees(math.atan2(abs(p.center.x), -p.center.y))
+        line = 1.752 if angle < 48 else 1.69 if angle < 75 else 1.665 if angle < 105 else 1.6
+        if c.z < line or p.material_index not in images: continue
+        w, h, px = images[p.material_index]
+        at = [(int(uv[l].uv.y % 1 * (h - 1)) * w + int(uv[l].uv.x % 1 * (w - 1))) * 4 for l in p.loop_indices]
+        if 'opacity' in mesh.data.materials[p.material_index].name or sum(sum(px[a:a + 3]) / 3 for a in at) / len(at) < 0.2: hair.add(key(c))
+    piece = part(mesh, name, lambda m, c: 'body' not in m and key(c) in hair, arm)
+    for v in piece.data.vertices:
+        x, y, z = v.co.x, v.co.y + 0.018, v.co.z
+        front = max(0, -y / max(0.001, math.hypot(x, y))) ** 0.6 * min(1, max(0, (1.835 - z) / 0.05)) # the hairline comes down to where the cap began
+        v.co = Vector((x * 0.965, y * (0.93 if y > 0 else 1.06) - 0.018, z - 0.004 - front * 0.031))
+    return piece
+
 def strip_bones(arm):
     bpy.ops.object.select_all(action='DESELECT'); arm.select_set(True); bpy.context.view_layer.objects.active = arm
     bpy.ops.object.mode_set(mode='EDIT')
@@ -270,7 +291,7 @@ def men():
     sew_back(robe, kurta)
     big = part(robe, 'body-big', lambda m, c: True, arm); fatten(big)
     parts = [robe, big, part(kurta, 'body-kurta', lambda m, c: 'body' in m, arm), part(thobe, 'head-young', head, arm)]
-    for folder, name in (('Male_Adult_19', 'head-stern'), ('Male_Adult_15', 'head-haidozo'), ('Male_Adult_17', 'head-slim'), ('Male_Adult_12', 'head-calm'), ('Male_Adult_05', 'head-old')): parts.append(part(others[folder], name, head, arm))
+    for folder, name in (('Male_Adult_19', 'head-stern'), ('Male_Adult_15', 'head-haidozo'), ('Male_Adult_17', 'head-slim'), ('Male_Adult_12', 'head-calm'), ('Male_Adult_05', 'head-old')): parts.append(part(others[folder], name, (lambda m, c: head(m, c) and c.z < 1.738) if name == 'head-haidozo' else head, arm))
     for folder, name in (('Business_Male_04', 'head-broad'), ('Business_Male_05', 'head-sharp'), ('Business_Male_07', 'head-uncle'), ('Medical_Male_01', 'head-soft')): parts.append(part(prepare(folder, size=512)[1], name, head, arm))
     # The thobe heads were made to sit under a headscarf and have no back, so they borrow this one.
     parts.append(part(kurta, 'scalp', lambda m, c: 'head' in m and c.z < CROWN and c.y > -0.05 and c.z > 1.56, arm))
@@ -279,6 +300,7 @@ def men():
         whole = prepare(folder, size=512)[1]
         parts.append(part(whole, f'man-{name}', lambda m, c: 'tools' not in m, arm))
         if name in ('office', 'sporty', 'courier', 'gardener'): parts.append(part(whole, f'head-{name}', head, arm))
+        if name == 'sporty': parts.append(hair_of(whole, 'crown-haidozo', arm)) # Haidozo's own scan wears a cap
         # Clothes without the person: any head can wear them.
         if name in CASUAL: parts.append(part(whole, f'body-{CASUAL[name]}', lambda m, c: 'body' in m, arm))
     parts.append(part(others['Male_Adult_12'], 'body-denim', lambda m, c: 'body' in m, arm))

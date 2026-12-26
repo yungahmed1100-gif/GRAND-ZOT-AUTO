@@ -15,12 +15,12 @@ export const ACT_TWO: readonly Mission[] = [
     { type: 'topple', count: 8, text: 'طيّح ٨ أغراض بالسيارة في ساحة الشباب' },
     { type: 'say', lines: [['abboud', 'ذهبية! مبروك!', 'clap'], ['haidozo', 'هذا غطا قدر يا عبود.'], ['abboud', 'رجّعه بعد التتويج. الرز على النار.']] }] },
   { id: 'trophy', title: 'درع التفوق', from: 'arees', brief: 'أمه تبغى تشوف الدرع. ما في درع.', startHour: 16, passengers: ['arees'], reward: { money: 9, rep: 8 }, steps: [
-    { type: 'say', lines: [['mother', '(رسالة صوتية) اللي يطلع الأول يعطوه درع. ولد جارتنا عطوه، وهو الثالث.'], ['haidozo', 'إيه... الدرع في التلميع يمه.', 'kumma'], ['arees', 'تبغى درع؟ أعرف واحد فاضي.'], ['haidozo', 'من وين؟'], ['arees', 'هذا السؤال زيادة. اركب.']] },
+    { type: 'say', lines: [['mother', '(رسالة صوتية) اللي يطلع الأول يعطوه درع. ولد جارتنا عطوه، وهو الثالث.'], ['haidozo', 'إيه... الدرع في التلميع يمه.', 'scratch'], ['arees', 'تبغى درع؟ أعرف واحد فاضي.'], ['haidozo', 'من وين؟'], ['arees', 'هذا السؤال زيادة. اركب.']] },
     { type: 'goto', place: 'fuel', text: 'روح ورشة المحطة. عريس الجنة قال خمس ثواني بس', needsCar: true },
     { type: 'say', lines: [['arees', '(شي مربع تحت الجاكيت) شغّل السيارة. بهدوء.'], ['haidozo', 'مكتوب عليه: «أحسن حارس مرمى ١٩٩٨».'], ['arees', 'حط إبهامك على السنة.'], ['mechanic', 'درعي! يا ولد!', 'angry'], ['arees', 'انسى الهدوء.']] },
     { type: 'goto', place: 'karak', text: 'اهرب من الأسطى لين كرك ٧٧', limit: 150, needsCar: true },
     { type: 'film', place: 'karak', text: 'صوّر الدرع، وإبهامك على كلمة «مرمى»' },
-    { type: 'say', lines: [['mother', '(رسالة صوتية) تستاهل! بس ليش مكتوب «أحسن حارس»؟'], ['haidozo', 'حارس... العلم. لقب قديم.', 'kumma'], ['arees', 'عندك موهبة. الله لا يوريني إياها.', 'laugh'], ['arees', 'يلا نرجعه. قاعدته كانت مكسورة، لصقتها.'], ['haidozo', 'متى؟'], ['arees', 'وأنت تكذب على أمك.']] },
+    { type: 'say', lines: [['mother', '(رسالة صوتية) تستاهل! بس ليش مكتوب «أحسن حارس»؟'], ['haidozo', 'حارس... العلم. لقب قديم.', 'scratch'], ['arees', 'عندك موهبة. الله لا يوريني إياها.', 'laugh'], ['arees', 'يلا نرجعه. قاعدته كانت مكسورة، لصقتها.'], ['haidozo', 'متى؟'], ['arees', 'وأنت تكذب على أمك.']] },
     { type: 'goto', place: 'fuel', text: 'رجّع الدرع الورشة وهو قطعة وحدة', limit: 200, needsCar: true, careful: 'الدرع' },
     { type: 'say', lines: [['mechanic', 'من لمّعه؟ هذا مكسور من سنة ألفين.', 'think'], ['haidozo', 'لقيناه كذا.', 'shrug'], ['mechanic', 'قول لصاحبك السرقة ما بنساها. وقول له شكرًا.', 'sad'], ['arees', '(من السيارة) لو قالها مرة ثانية بكسره.']] }] },
   { id: 'groom', title: 'دين العرس', from: 'arees', brief: 'ليش اسمه عريس الجنة؟ الجواب في المجلس العام.', startHour: 16.9, passengers: ['arees'], reward: { money: 12, rep: 10 }, steps: [
@@ -43,7 +43,7 @@ export const ACT_TWO: readonly Mission[] = [
     { type: 'say', lines: [['haidozo', 'الجو حلو.'], ['father', 'حلو.'], ['haidozo', 'والماي صافي.'], ['father', 'ماي.'], ['father', 'أمك فرحانة بك.']] },
     { type: 'choose', who: 'father', text: '(يطالع الماي وينتظر. ما يقول موه ينتظر.)', options: [{ id: 'father', label: 'يبه، أنا ما الأول على الدفعة. ولا قريب منه.' }, { id: 'car', label: 'يبه، المكينة تطلع صوت. موه تتوقع؟' }] },
     { type: 'say', when: 'father', lines: [['father', '(سكتة طويلة) كم؟'], ['haidozo', '{gpa}. من أربعة.', 'sad'], ['father', 'ما كملت الإعدادية.'], ['haidozo', 'من؟'], ['father', 'أنا. قلت لأمك كملت.'], ['haidozo', 'وعرفت؟'], ['father', 'من ثلاثين سنة. تنتظرني أقول.']] },
-    { type: 'say', when: 'car', lines: [['father', 'السير.'], ['haidozo', 'بس السير؟'], ['father', 'والزيت ناقص.'], ['father', '(سكتة) وأنت بعد.'], ['haidozo', 'أنا تمام يبه.', 'kumma'], ['father', 'كمتك كانت مستوية.']] },
+    { type: 'say', when: 'car', lines: [['father', 'السير.'], ['haidozo', 'بس السير؟'], ['father', 'والزيت ناقص.'], ['father', '(سكتة) وأنت بعد.'], ['haidozo', 'أنا تمام يبه.', 'scratch'], ['father', 'راسك ما فيه شي.']] },
     { type: 'goto', place: 'fuel', text: 'رجّع أبوك المحطة، سيارته هناك', needsCar: true, outside: ['father'] },
     { type: 'say', lines: [['father', 'هذي علبة زيت.'], ['haidozo', 'يبه، فيها عشرة ريال.'], ['father', 'زيت غالي.']] }] },
   { id: 'drift-night', title: 'ليلة التفحيط', from: 'arees', brief: 'عريس الجنة راهن عليك. ما سألك.', startHour: 21, reward: { money: 15, rep: 10 }, steps: [
@@ -62,5 +62,5 @@ export const ACT_TWO: readonly Mission[] = [
     { type: 'tour', places: ['karak', 'pitch', 'fuel'], limit: 330, text: 'اجمع اللي نسوه: المفتاح في الكرك، القدر في الملعب، الملف في المحطة' },
     { type: 'goto', place: 'home', text: 'ارجع السكن قبل أمك', limit: 150, needsCar: true },
     { type: 'enter', room: 'hostel', text: 'ادخل السكن وامسح وجهك', meet: ['mother', 'tannah', 'abufarah'], hidden: ['arees'] },
-    { type: 'say', lines: [['mother', 'السكن نظيف.', 'think'], ['haidozo', 'دوم كذا يمه.', 'kumma'], ['mother', 'وهذا ليش راقد وهو واقف؟'], ['tannah', 'مدير المالية يا خالة.'], ['mother', 'والخزانة ليش تتنفس؟'], ['arees', '(من داخل الخزانة) ما فيها حد.'], ['mother', 'عطوه سمبوسة من تحت الباب.', 'laugh'], ['mother', 'وين معلق الدرع؟'], ['haidozo', 'بعده في التلميع.', 'kumma'], ['mother', 'واجد يلمعوه. ...كل يا ولدي. ضعفان.', 'sad']] }] },
+    { type: 'say', lines: [['mother', 'السكن نظيف.', 'think'], ['haidozo', 'دوم كذا يمه.', 'scratch'], ['mother', 'وهذا ليش راقد وهو واقف؟'], ['tannah', 'مدير المالية يا خالة.'], ['mother', 'والخزانة ليش تتنفس؟'], ['arees', '(من داخل الخزانة) ما فيها حد.'], ['mother', 'عطوه سمبوسة من تحت الباب.', 'laugh'], ['mother', 'وين معلق الدرع؟'], ['haidozo', 'بعده في التلميع.', 'scratch'], ['mother', 'واجد يلمعوه. ...كل يا ولدي. ضعفان.', 'sad']] }] },
 ];

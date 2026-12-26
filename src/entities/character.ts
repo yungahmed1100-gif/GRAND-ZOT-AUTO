@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SOAKED, WETNESS } from '../world/wet';
 import type { FighterPose } from '../game/fight';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { poseChore, type Chore, poseFighter, posePlea, poseCarry, poseBroadSeat, poseKumma, poseRider, type Plea } from './fightPose';
+import { poseChore, type Chore, poseFighter, posePlea, poseCarry, poseBroadSeat, poseScratch, poseRider, type Plea } from './fightPose';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { models } from '../core/assets';
 import { damp } from '../core/math';
@@ -18,8 +18,8 @@ export type WomanFace = typeof WOMEN_FACES[number];
 export const isWomanFace = (face: string | undefined): face is WomanFace => (WOMEN_FACES as readonly string[]).includes(face ?? '');
 /** People in working clothes: one scan from hair to shoes. */
 export type Whole = 'builder' | 'foreman' | 'courier' | 'gardener' | 'tourist' | 'office' | 'sporty';
-export interface Look { headgear: 'kumma' | 'massar' | 'hijab' | 'cap' | 'capback' | 'helmet' | 'none'; robe: string; accent: string; skin: string; face?: Face | WomanFace; outfit?: 'dishdasha' | 'kurta' | 'track' | 'polo' | 'shirt' | 'denim' | 'hoodie' | 'abaya' | 'tunic' | 'coat' | 'suit' | 'cardigan' | 'site'; width?: number; height?: number; beard?: 'none' | 'short' | 'full' | 'grey'; glasses?: boolean; whole?: Whole }
-export const HAIDOZO: Look = { face: 'haidozo', headgear: 'kumma', robe: '#f7f6f2', accent: '#8c1c2f', skin: '#b98260', beard: 'short' };
+export interface Look { /** `none` needs a `crown-` part for the face, with its hair. */ headgear: 'kumma' | 'massar' | 'hijab' | 'cap' | 'capback' | 'helmet' | 'none'; robe: string; accent: string; skin: string; face?: Face | WomanFace; outfit?: 'dishdasha' | 'kurta' | 'track' | 'polo' | 'shirt' | 'denim' | 'hoodie' | 'abaya' | 'tunic' | 'coat' | 'suit' | 'cardigan' | 'site'; width?: number; height?: number; beard?: 'none' | 'short' | 'full' | 'grey'; glasses?: boolean; whole?: Whole }
+export const HAIDOZO: Look = { face: 'haidozo', headgear: 'none', robe: '#f7f6f2', accent: '#8c1c2f', skin: '#b98260', beard: 'short' };
 
 /** Ground speed in m/s at which each captured clip was walked; playback is scaled so feet do not slide. */
 const WALK_SPEED = 1.4, RUN_SPEED = 3.1, BIG = 1.35, FADE = 9, RISE = 0.9;
@@ -33,7 +33,7 @@ const COLOURFUL: readonly NonNullable<Look['outfit']>[] = ['coat', 'suit', 'card
 const BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.3);
 const OPEN_BACK: Face[] = ['young', 'stern'];
 /** Short acting for a scene, played while standing. */
-export type Gesture = 'laugh' | 'shrug' | 'sad' | 'wave' | 'clap' | 'drink' | 'think' | 'angry' | /** Straightens his cap, as Haidozo does before a lie. */ 'kumma';
+export type Gesture = 'laugh' | 'shrug' | 'sad' | 'wave' | 'clap' | 'drink' | 'think' | 'angry' | /** Scratches his head, as Haidozo does before a lie. */ 'scratch';
 const GESTURES: ReadonlySet<string> = new Set<Gesture>(['laugh', 'shrug', 'sad', 'wave', 'clap', 'drink', 'think', 'angry']);
 type Clip = 'idle' | 'walk' | 'run' | 'talk' | 'sit' | 'phone' | Gesture;
 
@@ -148,8 +148,9 @@ export class Character {
     for (const o of extra) o.removeFromParent();
     this.body = figure; this.root.add(figure);
     figure.updateMatrixWorld(true);
-    if (look.headgear !== 'hijab' && look.headgear !== 'none') {
-      const hat = headwear(look.headgear, look.accent, look.glasses ?? false), bone = figure.getObjectByName('Bip01_Head');
+    if (look.headgear !== 'hijab') {
+      // A bare head gets an empty hat, so that a helmet still finds its place.
+      const hat = look.headgear === 'none' ? new THREE.Group() : headwear(look.headgear, look.accent, look.glasses ?? false), bone = figure.getObjectByName('Bip01_Head');
       figure.add(hat); bone?.attach(hat); this.hat = hat;
     }
     if (width <= BIG || outfit !== 'dishdasha' && outfit !== 'hoodie') figure.scale.set(0.35 + width * 0.65, 1, 0.35 + width * 0.65);
@@ -174,7 +175,7 @@ export class Character {
   /** His own hands would disappear inside his clothes when he sits. */
   private broad = false;
 
-  /** Sits on a motorcycle, with a helmet over the kumma, or in a seat. */
+  /** Sits on a motorcycle, with a helmet, or in a seat. */
   ride(motorcycle: boolean) {
     this.pose = motorcycle ? 'ride' : 'sit';
     if (motorcycle && !this.helmet && this.body) { const bone = this.body.getObjectByName('Bip01_Head'), hat = this.hat; if (bone && hat) { this.helmet = headwear('helmet', '#f0ede4', false); hat.parent?.add(this.helmet); this.helmet.position.copy(hat.position); this.helmet.quaternion.copy(hat.quaternion); this.helmet.scale.copy(hat.scale); } }
@@ -216,7 +217,7 @@ export class Character {
     if (this.rising > 0) { this.rising -= dt; const k = THREE.MathUtils.smoothstep(this.rising / RISE, 0, 1); for (const { bone, q, p } of this.lay) { bone.quaternion.slerp(q, k); if (bone.name === 'Bip01_Pelvis') bone.position.lerp(p, k); } if (this.rising <= 0) this.lay = []; }
     this.hold(speed < 0.3 ? this.chore ?? (this.pose === 'phone' ? 'phone' : undefined) : undefined); if (this.chore && speed < 0.3) poseChore(this.root, this.body, this.chore, PEOPLE_TIME.value + this.root.id);
     if (this.broad && this.pose === 'sit') poseBroadSeat(this.root, this.body);
-    if (this.acting === 'kumma') poseKumma(this.root, this.body, PEOPLE_TIME.value);
+    if (this.acting === 'scratch') poseScratch(this.root, this.body, PEOPLE_TIME.value);
     if (this.carrying) poseCarry(this.root, this.body);
     if (this.pleading) posePlea(this.root, this.body, this.pleading);
     if (this.fighting) this.body.rotation.x = poseFighter(this.root, this.body, this.fighting);

@@ -35,8 +35,8 @@ describe('the lie', () => {
     const last = MISSIONS.at(-1)!, ways = [['father', 'table'], ['car', 'table'], ['car', 'hide']];
     expect(new Set(ways.map((w) => graduationOf(w).title)).size).toBe(3); expect(new Set(ways.map((w) => said(play(last, w).seen).join('|'))).size).toBe(3);
   });
-  test('he straightens his kumma before a lie, and no longer after the truth', () => {
-    const tells = (id: string) => MISSIONS[at(id)].steps.flatMap((s) => (s.type === 'say' ? s.lines : [])).filter(([who, , g]) => who === 'haidozo' && g === 'kumma').length;
+  test('he scratches his head before a lie, and no longer after the truth', () => {
+    const tells = (id: string) => MISSIONS[at(id)].steps.flatMap((s) => (s.type === 'say' ? s.lines : [])).filter(([who, , g]) => who === 'haidozo' && g === 'scratch').length;
     for (const id of ['honours', 'trophy', 'oil', 'inspection', 'dinner']) expect(tells(id), id).toBeGreaterThan(0);
     for (const id of ['last-bus', 'final', 'graduation']) expect(tells(id), id).toBe(0);
   });

@@ -33,7 +33,7 @@ node tools/assets/pack-models.mjs            # after any of them: compress the m
 - Comedy first, even as visuals become realistic. "Light GTA": fist fights and borrowed cars are allowed; no guns, blood or killing. Police chase and fine, nothing more.
 - Run the `humanizer` skill on every script (dialogue, missions, phone and feed text).
 - All player-facing text is Omani Arabic, RTL, with Arabic-Indic digits (`arabicNumber`).
-- Haidozo wears a dishdasha and kumma. The homies are طناح (serious, trains, wants a career)، عبود الدب (big, gamer, feeds everybody)، عريس الجنة (gangster who secretly repairs what he takes)، جدو (عبدالصمد, 35, a new old job in every story)، ابو فرح (asleep and wise). How each one talks is in `docs/characters.md`; read it before writing a line.
+- Haidozo wears a dishdasha and goes bareheaded (the owner's choice: no kumma on him). The homies are طناح (serious, trains, wants a career)، عبود الدب (big, gamer, feeds everybody)، عريس الجنة (gangster who secretly repairs what he takes)، جدو (عبدالصمد, 35, a new old job in every story)، ابو فرح (asleep and wise). How each one talks is in `docs/characters.md`; read it before writing a line.
 - The Echo starts slow and is upgraded with earned money. It is a lookalike: no real car branding.
 - Flirting (`rizz.ts`) is light comedy between adults; a refusal must be respected.
 - The house is سكنات النازحون, and places should match their real locations and street views.
@@ -114,7 +114,7 @@ node tools/assets/pack-models.mjs            # after any of them: compress the m
 
 **State.** `GameState` is immutable and changes through `Game.update`, which is also where achievements are awarded; bypassing it skips them. It is saved to localStorage, so new fields need a default in `newGame()`; `mend` replaces broken values from it one by one, and lists of anything but strings need a sample in `SHAPES`.
 
-**The lie.** Haidozo told his mother that he is first in his class. The main story remembers his decisions in `state.plot` (`oil`: `father` or `car`; `dinner`: `table` or `hide`), steps with `when` follow them, and `graduationOf` picks one of three endings. `settlePlot` fills in decisions that an old save has already passed. The gesture `kumma` (he straightens his cap) comes before every lie and never with the truth; `tests/story.test.ts` checks this.
+**The lie.** Haidozo told his mother that he is first in his class. The main story remembers his decisions in `state.plot` (`oil`: `father` or `car`; `dinner`: `table` or `hide`), steps with `when` follow them, and `graduationOf` picks one of three endings. `settlePlot` fills in decisions that an old save has already passed. The gesture `scratch` (he scratches his head) comes before every lie and never with the truth; `tests/story.test.ts` checks this.
 
 **Parents.** `GUESTS` in `cast.ts` are people who are not in town until a step brings them (`meet`). A `goto` with `outside` makes everybody leave the car for the talk that follows (`Stories.alight`), because inside the car no faces can be seen.
 
