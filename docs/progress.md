@@ -112,3 +112,14 @@ So accuracy and real street objects come first, right after the frame rate.
 - `npm run smoke` now fails when the car does not move in its drive.
 - Old saves continue at the same mission.
 - The dialect of the new missions has not been read by a native speaker either.
+
+## 26 December 2026: wind, weight and motion
+
+- One wind moves palms, trees, wires, flags, washing, rain, smoke, puddles, birds, robes and hair, and is heard as well. Passing cars drag air along.
+- Clouds have a body, drift with the wind and dim the sun as they pass. Phones keep the flat ones. An airliner crosses every three minutes.
+- People change between standing, walking and running without a jump, lean into turns, bend their knees when they land, and put their feet on slopes and pavements. They stood 11 cm deep in every pavement before.
+- Whoever falls shields himself with his arms, goes limp and gathers himself before he gets up.
+- Cars rock on four springs, dip when they brake and lean out of bends. Driving itself is unchanged. Traffic keeps its distance and brakes early.
+- The camera lags, swings and sinks with the car. It keeps still for people who asked their device for less motion.
+- Not done: the captured clips are only standing, walking and running, so there are no separate starts, stops or turns on the spot. The town has no stairs to climb.
+- The map gained the eight university buildings around courtyards. No open data has the outlines of the town's houses, so these remain generated along the real streets.

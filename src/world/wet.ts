@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WIND, WIND_GLSL } from './wind';
 
 /** Water on the streets, 0 to 1, shared by everything that gets wet. */
 export const WETNESS = { value: 0 };
@@ -14,6 +15,13 @@ export const SOAKED = `uniform float uWet; float soaked() { return uWet * step( 
 /** Water on roads: rings from the drops, and a search through the last frame for whatever stands in the reflected direction. */
 export const WATER = /* glsl */`
   uniform float uPools, uRain, uWetTime; uniform sampler2D tEcho; uniform mat4 uEchoView; uniform int uEchoSteps; float sPool = 0.0;
+  ${WIND_GLSL}
+  /** Small waves that the wind drives over a puddle; still water in still air. */
+  vec2 sRipple( vec2 p ) {
+    vec2 air = windAt( p ); float force = length( air ); float lively = smoothstep( 0.35, 0.75, sNoise( p * 0.45 - uWindTime * 0.13 ) ) * min( force, 9.0 ); if ( lively < 0.05 ) return vec2( 0.0 );
+    p += vec2( sNoise( p * 1.9 ), sNoise( p * 1.9 + 31.0 ) ) * 0.55; vec2 a = air / force, b = normalize( a + vec2( - a.y, a.x ) * 0.7 ), c = normalize( a - vec2( - a.y, a.x ) * 0.5 );
+    vec2 sum = a * sin( dot( p, a ) * 21.0 - uWindTime * 5.1 ) + b * sin( dot( p, b ) * 33.0 - uWindTime * 6.7 ) * 0.7 + c * sin( dot( p, c ) * 47.0 - uWindTime * 8.3 ) * 0.5; return sum * lively * 0.0045;
+  }
   vec2 sRings( vec2 p ) {
     vec2 sum = vec2( 0.0 );
     for ( int k = 0; k < 2; k ++ ) {
@@ -43,7 +51,7 @@ export const mirrored = (): string => THREE.ShaderChunk.lights_fragment_maps.rep
   vec3 eyeRay = normalize( vW - cameraPosition ); float worth = max( smoothstep( 0.02, 0.3, sPool ), smoothstep( -0.24, -0.12, eyeRay.y ) ) * uWet;
   if ( uEchoSteps > 0 && worth > 0.02 && roughnessFactor < 0.42 ) { vec4 seen = sEcho( vW, reflect( eyeRay, wn ), roughnessFactor ); iblRadiance = mix( iblRadiance, seen.rgb, seen.a * worth ); }
   radiance += iblRadiance;`);
-export const WATER_UNIFORMS = { uPools: PUDDLES, uRain: RAINING, uWetTime: WET_TIME, tEcho: ECHO.picture, uEchoView: ECHO.view, uEchoSteps: ECHO.steps };
+export const WATER_UNIFORMS = { uPools: PUDDLES, uRain: RAINING, uWetTime: WET_TIME, tEcho: ECHO.picture, uEchoView: ECHO.view, uEchoSteps: ECHO.steps, ...WIND };
 
 /** Drops that stand on a car's lacquer, seen from close by. For a shader that already has `vBody`, the place on the body. */
 export function addDrops(shader: THREE.WebGLProgramParametersWithUniforms): void {

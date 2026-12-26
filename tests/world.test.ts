@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { stepCar, slipAngle, type CarState } from '../src/entities/carPhysics';
 import { carSpec, newGame } from '../src/game/state';
@@ -53,4 +54,16 @@ describe('car', () => {
     expect(drive(s, stock, 2, 0).vz).toBe(0);
   });
   test('handbrake plus steering slides', () => expect(slipAngle(drive(drive(still, stock, 6), stock, 0.6, 0, 1, true))).toBeGreaterThan(0.2));
+});
+
+test('the university buildings with courtyards stand around an open middle', () => {
+  const inside = (p: readonly (readonly [number, number])[], x: number, z: number) => p.reduce((c, [ax, az], i) => { const [bx, bz] = p[(i + p.length - 1) % p.length]; return (az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax ? !c : c; }, false);
+  const raw = JSON.parse(readFileSync(new URL('../data/raw/osm-courtyards.json', import.meta.url), 'utf8')) as { elements: { tags: { building?: string }; members: { role: string; geometry: { lat: number; lon: number }[] }[] }[] };
+  const yards = raw.elements.filter((e) => e.tags.building !== 'fort'); expect(yards.length).toBe(8);
+  for (const { members } of yards) {
+    const yard = members.find((m) => m.role === 'inner')!.geometry, mean = (k: 'lat' | 'lon') => yard.reduce((sum, p) => sum + p[k], 0) / yard.length;
+    const x = (mean('lon') - 57.6758) * 111320 * Math.cos((22.9126 * Math.PI) / 180), z = -(mean('lat') - 22.9126) * 110574, near = map.buildings.filter((q) => q.k === 'campus' && Math.hypot(q.p[0][0] - x, q.p[0][1] - z) < 90);
+    expect(near.length, `${x.toFixed()},${z.toFixed()}`).toBeGreaterThanOrEqual(2); // A hall of its own stands in one of the yards, so only the wings around it are asked.
+    expect(near.some((q) => q.p.length !== 12 && inside(q.p, x, z))).toBe(false);
+  }
 });

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Vec2 } from '../core/math';
 import type { HeightField } from './heightField';
+import { WIND } from './wind';
 
 /** Doves over the palms and the fort, and a few kites high above the wadi. */
 const FLOCKS: readonly { at: Vec2; count: number; radius: number; height: number; size: number; pace: number; flap: number; color: string }[] = [
@@ -28,8 +29,8 @@ export class Birds {
     this.flocks = FLOCKS.map((f) => {
       const seeds = Float32Array.from({ length: f.count * 4 }, () => Math.random()), geometry = shape.clone(); geometry.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 4));
       const material = new THREE.ShaderMaterial({
-        side: THREE.DoubleSide, uniforms: { uTime: this.time, uLight: this.light, uColor: { value: new THREE.Color(f.color) } },
-        vertexShader: `attribute float wing; attribute vec4 seed; uniform float uTime; varying float vWing;
+        side: THREE.DoubleSide, uniforms: { uWindFlow: WIND.uWindFlow, uTime: this.time, uLight: this.light, uColor: { value: new THREE.Color(f.color) } },
+        vertexShader: `attribute float wing; attribute vec4 seed; uniform vec2 uWindFlow; uniform float uTime; varying float vWing;
           void main() {
             float a = uTime * ${f.pace.toFixed(3)} * ( 0.9 + seed.w * 0.2 ) + ( seed.x - 0.5 ) * 1.7, r = ${f.radius.toFixed(1)} * ( 0.72 + seed.y * 0.45 + 0.13 * sin( uTime * 0.31 + seed.z * 6.3 ) );
             float dir = ${f.pace < 0 ? '-1.0' : '1.0'}, beat = sin( uTime * ${f.flap.toFixed(1)} * ( 0.85 + seed.z * 0.3 ) + seed.y * 40.0 ) * smoothstep( -0.5, 0.3, sin( uTime * 0.7 + seed.x * 30.0 ) );
@@ -37,6 +38,7 @@ export class Birds {
             float bank = 0.35 * dir; q = vec3( q.x * cos( bank ) - q.y * sin( bank ), q.x * sin( bank ) + q.y * cos( bank ), q.z );
             vec3 ahead = vec3( -sin( a ), 0.0, cos( a ) ) * dir, side = vec3( ahead.z, 0.0, -ahead.x );
             vec3 at = vec3( cos( a ) * r, ( seed.w - 0.5 ) * 9.0 + sin( uTime * 0.43 + seed.z * 9.0 ) * 2.0, sin( a ) * r );
+            at.xz += uWindFlow * ( 1.4 + 0.9 * sin( uTime * 0.37 + seed.y * 6.3 ) ); // carried off by a gust, and back again
             vWing = wing; gl_Position = projectionMatrix * viewMatrix * vec4( modelMatrix[3].xyz + at + side * q.x + vec3( 0.0, q.y, 0.0 ) + ahead * q.z, 1.0 );
           }`,
         fragmentShader: 'uniform vec3 uColor; uniform float uLight; varying float vWing; void main() { gl_FragColor = vec4( uColor * uLight * ( 0.75 + vWing * 0.35 ), 1.0 ); }',

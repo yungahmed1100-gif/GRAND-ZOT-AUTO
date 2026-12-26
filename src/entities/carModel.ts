@@ -8,7 +8,7 @@ import { SimpleCar, contactShadow, plateTexture } from './simpleCar';
 
 export type { VehicleKind };
 export interface CarStyle { color: string; plate?: string; police?: boolean; rims?: string; kind?: VehicleKind; /** Seen from up close: full wheels, and glass that shows the driver. */ close?: boolean }
-export interface CarUpdate { speed: number; steer: number; dt: number; braking?: boolean; night: number; roll?: number; pitch?: number; /** Metres the body sits above its rest on the springs. */ heave?: number; siren?: boolean; time?: number; lightsOn?: boolean; /** Strength of the light on the road, when it differs from the lamps. */ beams?: number }
+export interface CarUpdate { speed: number; steer: number; dt: number; braking?: boolean; night: number; roll?: number; pitch?: number; /** Metres the body sits above its rest on the springs. */ heave?: number; /** The same for each wheel: front left, front right, rear left, rear right. */ wheels?: readonly number[]; siren?: boolean; time?: number; lightsOn?: boolean; /** Strength of the light on the road, when it differs from the lamps. */ beams?: number }
 export interface Vehicle {
   readonly root: THREE.Group;
   setRims(color: string): void;
@@ -189,7 +189,7 @@ class CarModel implements Vehicle {
   setPaint(color: string) { this.paint.color.set(color); }
 
   update(o: CarUpdate) {
-    for (const w of this.wheels) { w.spin.rotation.x += (o.speed * o.dt) / this.radius; if (w.front) w.steer.rotation.y = o.steer; }
+    this.wheels.forEach((w, i) => { w.spin.rotation.x += (o.speed * o.dt) / this.radius; if (w.front) w.steer.rotation.y = o.steer; if (o.wheels && this.wheels.length > 2) w.steer.position.y = this.radius + o.wheels[Math.min(i, 2 + (i % 2))]; });
     this.shell.rotation.z = o.roll ?? 0; this.shell.rotation.x = o.pitch ?? 0; this.shell.position.y = o.heave ?? 0;
     this.tail.emissiveIntensity = o.braking ? 5 : 0.35 + o.night * 1.6;
     const lit = o.lightsOn === false ? 0 : o.night;

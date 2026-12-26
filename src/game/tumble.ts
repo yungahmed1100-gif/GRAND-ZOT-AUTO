@@ -17,7 +17,7 @@ export class Tumbles {
   }
   update(dt: number): void {
     for (const f of this.falls) {
-      f.time += dt; const at = f.body.fallen; if (at && f.time < LONGEST && (f.time < SHORTEST || at.speed > CALM)) continue;
+      f.time += dt; f.body.brace(dt); const at = f.body.fallen; if (at && f.time < LONGEST && (f.time < SHORTEST || at.speed > CALM)) continue;
       this.falls = this.falls.filter((o) => o !== f); if (at) { f.body.rise({ x: at.x, y: this.heightAt(at.x, at.z) + 0.02, z: at.z }); f.up(at); }
     }
   }

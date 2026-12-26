@@ -21,7 +21,7 @@ export const rampAt = (x: number, z: number): number => RAMPS.reduce((h, r) => M
 
 /** Old planks on a heap of sand, held up by oil drums. */
 export function createRamps(field: HeightField) {
-  const group = new THREE.Group(), wood = [standard('#8a6a45', { roughness: 0.9 }), standard('#7a5b3a', { roughness: 0.9 }), standard('#a07d52', { roughness: 0.9 })], drum = standard('#b5451f', { roughness: 0.55, metalness: 0.4 }), sand = surface('plaster', '#c9a877', 3), flag = standard('#c4202f');
+  const group = new THREE.Group(), wood = [standard('#8a6a45', { roughness: 0.9 }), standard('#7a5b3a', { roughness: 0.9 }), standard('#a07d52', { roughness: 0.9 })], drum = standard('#b5451f', { roughness: 0.55, metalness: 0.4 }), sand = surface('plaster', '#c9a877', 3);
   for (const r of RAMPS) {
     const g = new THREE.Group(), base = field.at(r.x, r.z), ground = (lx: number, lz: number) => field.at(r.x + lx * Math.cos(r.heading) + lz * Math.sin(r.heading), r.z - lx * Math.sin(r.heading) + lz * Math.cos(r.heading)) - base, high = (t: number) => HEIGHT * t ** 1.35, n = 16, step = LENGTH / n;
     for (let i = 0; i < n; i++) {
@@ -31,7 +31,7 @@ export function createRamps(field: HeightField) {
     }
     for (const s of [-1, 1]) {
       for (const [lz, h] of [[LENGTH / 2 - 0.35, 0.9], [LENGTH / 2 - 1.8, 0.85]] as const) { const d = cylinder(0.29, 0.29, h, drum, 0, 0, 0, 14); d.position.set(s * (WIDTH / 2 + 0.36), ground(s * 2.7, lz) + h / 2, lz); g.add(d); }
-      const pole = cylinder(0.025, 0.025, 2.6, wood[1], 0, 0, 0, 6), cloth = box(0.6, 0.36, 0.02, flag, 0, 0, 0); pole.position.set(s * (WIDTH / 2 + 0.36), ground(s * 2.7, -3) + 1.3, -LENGTH / 2); cloth.position.set(s * (WIDTH / 2 + 0.36) + 0.3, ground(s * 2.7, -3) + 2.4, -LENGTH / 2); g.add(pole, cloth);
+      const pole = cylinder(0.025, 0.025, 2.6, wood[1], 0, 0, 0, 6); pole.position.set(s * (WIDTH / 2 + 0.36), ground(s * 2.7, -3) + 1.3, -LENGTH / 2); g.add(pole); // its red flag is in src/world/cloth.ts
     }
     g.position.set(r.x, base, r.z); g.rotation.y = r.heading; bake(g); group.add(g);
   }

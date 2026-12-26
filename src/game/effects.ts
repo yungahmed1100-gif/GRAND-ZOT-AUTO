@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { canvasTexture } from '../world/textures';
+import { windAt } from '../world/wind';
+import { damp } from '../core/math';
 
-const PUFFS = 140;
+const PUFFS = 140, CARRIED = 0.8;
 /** Tyre smoke. */
 export class Effects {
   readonly group = new THREE.Group();
@@ -19,6 +21,7 @@ export class Effects {
     for (const p of this.puffs) {
       if (p.life <= 0) continue;
       p.life -= dt * 0.95; const s = 0.8 + (1 - p.life) * 2.6;
+      const [wx, wz] = windAt(p.sprite.position.x, p.sprite.position.z), k = damp(1.6, dt); p.vx += (wx * CARRIED - p.vx) * k; p.vz += (wz * CARRIED - p.vz) * k;
       p.sprite.position.x += p.vx * dt; p.sprite.position.z += p.vz * dt; p.sprite.position.y += dt * 0.7; p.sprite.scale.setScalar(s); p.sprite.material.opacity = Math.max(0, p.life) * 0.38; p.sprite.visible = p.life > 0;
     }
   }

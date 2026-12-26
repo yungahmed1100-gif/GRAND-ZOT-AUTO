@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CollisionWorld } from '../collision';
 import type { HeightField } from '../heightField';
-import { box, cylinder, sign, standard } from '../kit';
+import { cylinder, sign, standard } from '../kit';
 import type { MapData } from '../mapData';
 import type { RoadGraph } from '../roadGraph';
 import { ranged } from '../town/builder';
@@ -20,11 +20,10 @@ import { placeSigns } from './signs';
 
 const SIGN_RANGE = 240;
 
-/** The flag and the brown heritage board beside the fort's gate. */
+/** The flagpole and the brown heritage board beside the fort's gate. The flag itself is in src/world/cloth.ts. */
 function fortSigns(field: HeightField): THREE.Group {
   const g = new THREE.Group(), z = -1329, x = FORT.gate + 9; g.position.set(x, field.at(x, z), z);
-  const strip = (c: string, y: number) => box(2, 0.42, 0.04, standard(c), 7.6, y, 0);
-  g.add(cylinder(0.06, 0.08, 9, standard('#d8d8d8', { metalness: 0.6 }), 6, 0, 0, 8), strip('#f5f5f5', 8.4), strip('#c8102e', 7.98), strip('#0b7a3b', 7.56), box(0.6, 1.26, 0.05, standard('#c8102e'), 6.32, 7.56, 0));
+  g.add(cylinder(0.06, 0.08, 9, standard('#d8d8d8', { metalness: 0.6 }), 6, 0, 0, 8));
   g.add(sign('حصن بيت الرديدة', 3.8, 1, '#5b3a22', '#ffe6bd', 0, 1.9, 0), cylinder(0.05, 0.05, 1.5, standard('#4b3524'), -1.5, 0, 0, 8), cylinder(0.05, 0.05, 1.5, standard('#4b3524'), 1.5, 0, 0, 8));
   return g;
 }

@@ -103,7 +103,7 @@ export class SimpleCar implements Vehicle {
 
   update(o: CarUpdate) {
     for (const w of this.wheels) { w.spin.rotation.x += (o.speed * o.dt) / WHEEL_RADIUS; if (w.front) w.steer.rotation.y = o.steer; }
-    this.shell.rotation.z = o.roll ?? 0; this.shell.rotation.x = o.pitch ?? 0;
+    this.shell.rotation.z = o.roll ?? 0; this.shell.rotation.x = o.pitch ?? 0; this.shell.position.y = o.heave ?? 0;
     this.tail.emissiveIntensity = o.braking ? 4 : 0.35 + o.night * 1.4;
     const lit = o.lightsOn === false ? 0 : o.night;
     this.head.emissiveIntensity = 0.2 + lit * 5;

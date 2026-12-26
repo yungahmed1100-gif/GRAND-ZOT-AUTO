@@ -100,7 +100,7 @@ export function roadMaterial(style: RoadStyle) {
         float low = sCloud( vW.xz * 0.16 + 7.0 ) + exp( - pow( ( abs( abs( vLane.x ) - vLane.y * 0.5 ) - 0.75 ) * 2.4, 2.0 ) ) * 0.05 + smoothstep( 1.0, 0.1, edge ) * 0.08, brim = mix( 0.95, 0.6, uPools );
         sPool = smoothstep( brim, brim + 0.09, low ) * ${dirt ? '0.8' : '1.0'};
         diffuseColor.rgb *= 1.0 - uWet * 0.4 - sPool * 0.25; sRough = mix( sRough, mix( ${dirt ? '0.6' : '0.36 + fine * 0.08'}, 0.05, sPool ), max( uWet, sPool ) ); tN3.xy *= ( 1.0 - sPool * 0.97 ) * ( 1.0 - uWet * 0.45 );
-        if ( uRain > 0.0 && sPool > 0.1 ) { float close = 1.0 - smoothstep( 10.0, 28.0, length( vFogRay ) ); if ( close > 0.0 ) tN3.xy += sRings( vW.xz ) * vec2( 1.0, -1.0 ) * 0.22 * sPool * uRain * close; }
+        if ( sPool > 0.1 ) { float close = 1.0 - smoothstep( 10.0, 28.0, length( vFogRay ) ); if ( close > 0.0 ) { vec2 stir = sRipple( vW.xz ) * ( 1.0 - smoothstep( 5.0, 17.0, length( vFogRay ) ) ); if ( uRain > 0.0 ) stir += sRings( vW.xz ) * 0.22 * uRain; tN3.xy += stir * vec2( 1.0, -1.0 ) * sPool * close; } }
       }`,
     normal: 'wn = normalize( wn + vec3( tN3.x, 0.0, - tN3.y ) );',
   });

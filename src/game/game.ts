@@ -3,7 +3,9 @@ import { GameAudio } from '../core/audio';
 import { Input } from '../core/input';
 import { dist, type Vec2 } from '../core/math';
 import { Car } from '../entities/car';
-import { Character, HAIDOZO, PEOPLE_TIME } from '../entities/character';
+import { Character, HAIDOZO, PEOPLE_TIME, TRAIL } from '../entities/character';
+import { stepWind, WAKE, windAt } from '../world/wind';
+import { CLOUDS, driftClouds } from '../world/clouds';
 import { Police } from '../entities/police';
 import { DALLAHS } from './dallahs';
 import { RenderScale } from './renderScale';
@@ -40,7 +42,7 @@ import { Race } from './race';
 import { Soundscape } from './soundscape';
 import { Surprises } from './surprises';
 import { MEET } from '../world/things';
-import { VEHICLE_NAMES } from '../entities/vehicleKinds';
+import { isBike, VEHICLE_NAMES } from '../entities/vehicleKinds';
 import { createHostel } from '../world/hostel';
 import { Hands, LOAFING } from './hands';
 import { Indoors } from './indoors';
@@ -69,6 +71,8 @@ const BUSTED = ['سوق بهدوء يا حيدوزو.', 'الشرطي طلب س�
 
 /** How far away somebody may stand and still be in the picture of a conversation, and how much lower a seated face is. */
 const TALK_RANGE = 4.5, SEATED = 0.42, LAMP_REACH = 24;
+/** Vehicles faster than this, and this near, stir the air. */
+const WAKE_FROM = 3, WAKE_NEAR = 40;
 /** From where he is seen at the end of a chase: metres away from him, and radians off the line to his car. */
 const WATCH_FROM = 4.2, WATCH_ANGLE = 0.7;
 export class Game {
@@ -153,7 +157,7 @@ export class Game {
     this.sky = new SkySystem(this.scene, this.renderer);
     this.world = createWorld(map, this.scene);
     const { field, collision, graph, home, free } = this.world;
-    this.player = new Player(field, collision); this.player.teleport(...home.spawn, home.facing);
+    this.player = new Player(field, collision, this.world.footing); this.player.teleport(...home.spawn, home.facing);
     this.car = new Car({ color: OWN_PAINT, kind: 'echo', plate: '٧٧ ح ز', rims: this.state.rims }, ...home.carSpot, home.carHeading, field, collision, true);
     this.driver.root.visible = false; this.driver.ride(false); this.car.model.seat().add(this.driver.root);
     this.people = new People(this.world); this.police = new Police(graph, field, collision); this.traffic = new Traffic(graph, field, collision);
@@ -163,7 +167,7 @@ export class Game {
     this.phone = new Phone(this); this.brawl = new Brawl(this); this.pleading = new Pleading(this); this.driving = new Driving(this); this.scene.add(this.driving.skids.mesh, this.driving.props.group);
     this.goats = new Goats(this.world); this.kickabout = new Kickabout(this.world); this.soundscape = new Soundscape(this); this.scene.add(this.goats.group, this.kickabout.ball);
     this.makeDallahs(free);
-    this.chase = new ChaseCamera(camera, field, collision); this.chase.snap(...home.spawn, home.facing + Math.PI);
+    this.chase = new ChaseCamera(camera, field, collision); this.chase.snap(...home.spawn, home.facing + Math.PI); this.chase.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.input = new Input(canvas);
     this.mapView = new MapView(map); this.hud = new Hud(this.mapView.radar); this.hud.root.hidden = true;
     this.touchPad = new TouchPad(this.input); this.mapView.radar.addEventListener('click', () => { if (this.input.usingTouch) { this.input.press('KeyM'); this.input.release('KeyM'); } });
@@ -189,7 +193,7 @@ export class Game {
 
   /** Puts the player's settings to work. */
   configure(s: Settings): void {
-    this.audio.setLevels(loudness(s.sound), loudness(s.radio)); this.chase.look = lookSpeed(s.look); const f = FEATURES[s.quality]; this.sky.setShadows(f.shadowMap, f.shadowSpan); VIEW.reach = f.reach; VIEW.fineShadows = f.fineShadows;
+    this.audio.setLevels(loudness(s.sound), loudness(s.radio)); this.chase.look = lookSpeed(s.look); const f = FEATURES[s.quality]; this.sky.setShadows(f.shadowMap, f.shadowSpan); VIEW.reach = f.reach; VIEW.fineShadows = f.fineShadows; VIEW.feet = f.feet; VIEW.springs = f.springs; VIEW.hair = f.hair; CLOUDS.uCloudSteps.value = f.clouds;
     if (this.features !== f) { this.features = f; this.renderScale = new RenderScale(f.halves); this.resize(); }
   }
   /** The first-time hint for this moment, if there is one. */
@@ -312,7 +316,7 @@ export class Game {
     if (step) this.tumbleOn(step);
     this.hands.update(step);
     this.driving.place(step, night, this.input.down('KeyS', 'ArrowDown', 'Space'));
-    this.player.place(step);
+    if (paused) this.player.speed = 0; this.player.place(step);
     const cars = [...new Set([this.ride, ...this.driving.standing]), ...this.police.active, ...(this.race ? [this.race.car] : []), ...(this.tail ? [this.tail.car] : [])], solid = cars.flatMap((c) => c.footprint);
     for (const c of [...cars, ...this.traffic.drivers.map((d) => d.car)]) c.model.simplify?.(dist(c.state.x, c.state.z, at.x, at.z) > DETAIL_RANGE);
     if (!inside) this.traffic.update(step, night, at, this.inCar ? solid : [...solid, { x: this.player.x, z: this.player.z, r: 0.5 }]);
@@ -321,15 +325,23 @@ export class Game {
     this.people.update(step, this.player, riding, inside ? [] : movers); if (this.dialog.open) this.people.talking(dt, this.player, this.inCar ? null : this.player.body, this.partner); else this.partner = null; if (step && !inside) this.townLife(step, movers);
     if (step) { this.live(step); this.chatter.update(step); }
     if (!this.playing) { const a = this.time * 0.04; this.chase.yaw = this.world.home.facing + Math.PI + Math.sin(a) * 0.5; }
-    this.chase.update(dt, { x: at.x, z: at.z, heading: this.inCar ? this.ride.state.heading : this.player.heading, speed: this.inCar ? this.ride.speed : this.player.speed, inCar: this.inCar || !this.playing, seat: this.inCar ? this.ride.body.camera : undefined, lookX: paused ? 0 : this.input.lookX, lookY: paused ? 0 : this.input.lookY, zoom: paused ? 0 : this.input.zoom, talk: this.dialog.open && this.playing ? (this.inCar ? this.stakeout() : this.conversation()) : null });
-    this.pleading.frame(dt);
+    this.chase.update(dt, { x: at.x, z: at.z, heading: this.inCar ? this.ride.state.heading : this.player.heading, speed: this.inCar ? this.ride.speed : this.player.speed, inCar: this.inCar || !this.playing, push: this.inCar && step ? this.ride.push : undefined, drop: !step ? 0 : this.inCar ? this.ride.sank : this.player.sank, seat: this.inCar ? this.ride.body.camera : undefined, lookX: paused ? 0 : this.input.lookX, lookY: paused ? 0 : this.input.lookY, zoom: paused ? 0 : this.input.zoom, talk: this.dialog.open && this.playing ? (this.inCar ? this.stakeout() : this.conversation()) : null });
+    this.player.sank = 0; this.pleading.frame(dt);
     const y = this.world.field.at(at.x, at.z);
-    this.sky.update(this.playing ? this.state.hour : 17.35, at.x, y, at.z, this.air); this.world.weathering.update(this.air, this.time, this.sky.night); PEOPLE_TIME.value = this.time; this.world.birds.update(this.time, at.x, at.z, this.sky.night, Math.max(this.air.rain, this.air.dust)); this.pipeline.heat = shimmer(this.playing ? this.state.hour : 17.35, this.air); this.world.setNight(this.sky.night); this.lightTalk();
+    this.sky.update(this.playing ? this.state.hour : 17.35, at.x, y, at.z, this.air); this.breathe(dt); this.world.weathering.update(this.air, this.time, this.sky.night, at.x, at.z); PEOPLE_TIME.value = this.time; this.world.birds.update(this.time, at.x, at.z, this.sky.night, Math.max(this.air.rain, this.air.dust)); this.world.aircraft.update(this.time, at.x, at.z, this.sky.night, Math.max(this.air.cloud, this.air.dust, this.air.rain)); this.pipeline.heat = shimmer(this.playing ? this.state.hour : 17.35, this.air); this.world.setNight(this.sky.night); this.lightTalk();
     if (inside) { this.sky.shelter(at.x, y, at.z); this.pipeline.heat = 0; inside.update?.(this.time, this.state.hour); } else this.world.focus(at.x, at.z);
     const said = this.audio.update(dt, { around: this.playing ? this.soundscape.read(dt) : null, inCar: this.inCar && !paused, speed: this.ride.speed, throttle: this.throttle(), slip: this.ride.slip, siren: this.police.stars > 0 && !this.police.pursuit.searching && !paused, time: this.time, voice: this.ride.body.voice });
     if (said) this.hud.toast(this.audio.radio?.current?.name ?? '', said);
     this.present(step);
     this.pipeline.render(dt); this.phone.afterRender(this.renderer.domElement); this.input.endFrame();
+  }
+  /** Moves the wind on, with the air that the fastest vehicle nearby drags along and Haidozo's robe trailing behind him. */
+  private breathe(dt: number): void {
+    const { heading, speed, x, z } = this.player, { camera } = this.chase; stepWind(dt, this.time, this.air, this.sky.night); driftClouds(dt); let most = WAKE_FROM; WAKE.set(0, 0, 0, 0); const calm = windAt(x, z);
+    for (const c of [this.ride, ...this.police.active, ...this.traffic.drivers.map((d) => d.car)]) if (c.speed > most && dist(c.state.x, c.state.z, camera.position.x, camera.position.z) < WAKE_NEAR) { most = c.speed; WAKE.set(c.state.x, c.state.z, c.state.vx, c.state.vz); }
+    if (!this.inCar) { TRAIL.value.set(Math.sin(heading) * speed, Math.cos(heading) * speed); return; }
+    // On a motorcycle the air comes from the front, and what the vehicle drags along does not count. In a car it stands still.
+    const [ax, az] = windAt(x, z), { vx, vz } = this.ride.state; if (isBike(this.ride.kind)) TRAIL.value.set(vx + ax - calm[0], vz + az - calm[1]); else TRAIL.value.set(ax, az);
   }
   /** Who is filmed while people talk: whoever speaks, over the other one's shoulder. */
   private conversation(): Shot | null {

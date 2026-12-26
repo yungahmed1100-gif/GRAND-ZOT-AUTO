@@ -1,6 +1,6 @@
 import { clamp } from './math';
 
-export interface Surroundings { /** 0 day, 1 night. */ night: number; rain: number; dust: number; /** Speed through the air, m/s. */ wind: number; /** On tarmac or on gravel, 0 when not driving. */ tyres: number; gravel: boolean; people: number; /** 0 to 1: how close palms or gardens are. */ green: number; water: number; steps: number; indoors: boolean }
+export interface Surroundings { /** 0 day, 1 night. */ night: number; rain: number; dust: number; /** Speed through the air, m/s. */ wind: number; /** The breeze where he stands, m/s, gusts included. */ breeze: number; /** On tarmac or on gravel, 0 when not driving. */ tyres: number; gravel: boolean; people: number; /** 0 to 1: how close palms or gardens are. */ green: number; water: number; steps: number; indoors: boolean }
 interface Layer { gain: GainNode; filter: BiquadFilterNode }
 
 /** Wind, rain, insects, birds, voices and footsteps. Each layer is filtered noise or a few tones, mixed by what surrounds him. */
@@ -25,8 +25,8 @@ export class Ambience {
   }
   update(dt: number, s: Surroundings, time: number): void {
     const t = this.c.currentTime, shut = s.indoors ? 0.4 : 1, set = (p: AudioParam, v: number, k = 0.25) => { if (Number.isFinite(v)) p.setTargetAtTime(v, t, k); }; // one bad number must not stop the game
-    const gust = 0.6 + 0.4 * Math.sin(time * 0.37) * Math.sin(time * 0.13 + 1);
-    set(this.wind.gain.gain, (0.035 * gust + s.dust * 0.16 * gust + clamp(s.wind / 45, 0, 1) * 0.2) * shut); set(this.wind.filter.frequency, 240 + s.wind * 14 + s.dust * 260 * gust);
+    const gust = clamp(s.breeze / 7, 0, 1.4), blown = gust * (0.6 + s.green * 0.6); // palms rustle
+    set(this.wind.gain.gain, (0.012 + 0.075 * blown + s.dust * 0.07 * gust + clamp(s.wind / 45, 0, 1) * 0.2) * shut); set(this.wind.filter.frequency, 240 + s.wind * 14 + gust * 190);
     set(this.rain.gain.gain, s.rain * 0.13 * shut); set(this.water.gain.gain, s.water * 0.12 * shut);
     set(this.tyres.gain.gain, clamp(s.tyres / 32, 0, 1) * (s.gravel ? 0.2 : 0.075), 0.1); set(this.tyres.filter.frequency, s.gravel ? 420 + s.tyres * 12 : 620 + s.tyres * 22);
     set(this.insects.gain, s.night * (1 - s.rain) * (0.016 + s.green * 0.03) * shut);

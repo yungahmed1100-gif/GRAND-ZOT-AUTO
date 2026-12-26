@@ -6,6 +6,7 @@ import { GUESTS, HOMIES, LOOKS, type HomieId } from './cast';
 import { CRUSHES } from './rizz';
 import { TOWNSWOMEN } from './townswomen';
 import { aside } from './aside';
+import { VIEW } from '../world/reach';
 import { HABITS, HAUNTS, UNIFORMS, whereabouts, type Habit, type Haunt, type Role } from './routines';
 import type { Seat } from '../world/instances';
 
@@ -13,7 +14,7 @@ import type { Seat } from '../world/instances';
 /** Points around somebody that must not be asphalt either. */
 const VERGE = [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]] as const;
 export interface Hosted { x: number; z: number; heading: number; seat?: Seat; lie?: number }
-export interface Npc { /** Decides what she is called and what she says. */ woman?: boolean; /** Inside a room at the moment. */ hosted?: Hosted; /** Taken over by a fight. */ busy?: boolean; walking?: number; role?: Role; habit?: Habit | null; /** The chair he sits on. */ seat?: Seat; /** Who he talks to. */ mate?: Npc; /** Stays where he is: seated, or in the middle of a talk. */ still?: boolean; /** Time saved up while he is too far away to animate smoothly. */ owed?: number; /** Where this person is now; null is at home. */ haunt?: Haunt | null; /** Running after something. */ chase?: { x: number; z: number; speed: number }; /** Seconds left of staring at a noise. */ startled?: number; id: string; body: Character; x: number; z: number; heading: number; rest: number; wander?: { x: number; z: number; radius: number; tx: number; tz: number; wait: number }; dodge?: { dx: number; dz: number; left: number } }
+export interface Npc { /** Metres that a pavement holds him up. */ raised?: number; /** Decides what she is called and what she says. */ woman?: boolean; /** Inside a room at the moment. */ hosted?: Hosted; /** Taken over by a fight. */ busy?: boolean; walking?: number; role?: Role; habit?: Habit | null; /** The chair he sits on. */ seat?: Seat; /** Who he talks to. */ mate?: Npc; /** Stays where he is: seated, or in the middle of a talk. */ still?: boolean; /** Time saved up while he is too far away to animate smoothly. */ owed?: number; /** Where this person is now; null is at home. */ haunt?: Haunt | null; /** Running after something. */ chase?: { x: number; z: number; speed: number }; /** Seconds left of staring at a noise. */ startled?: number; id: string; body: Character; x: number; z: number; heading: number; rest: number; wander?: { x: number; z: number; radius: number; tx: number; tz: number; wait: number }; dodge?: { dx: number; dz: number; left: number } }
 export interface Mover { x: number; z: number; vx: number; vz: number; /** Metres longer and wider on each side than a car. */ long?: number; wide?: number }
 const DODGE_SPEED = 5.2, DODGE_TIME = 0.55, LOOK_AHEAD = 1.3, CLEARANCE = 1.75, STRANGERS = 4;
 /** Who the crowd is made of; the first 18 study at the university. */
@@ -23,7 +24,7 @@ const CROWD = ROLES.flatMap(([role, n]) => Array.from({ length: n }, (_, k) => (
 const MIXED: readonly Role[] = ['student', 'regular', 'tourist', 'shopper', 'neighbour', 'staff'];
 /** How many in a role are women, where it is not the usual share. */
 const WOMEN: Partial<Record<Role, number>> = { neighbour: 0.8, staff: 0.62 };
-const FACES = ['haidozo', 'young', 'stern', 'slim', 'calm', 'office', 'sporty', 'courier', 'gardener', 'broad', 'sharp', 'uncle', 'soft'] as const, FAR = 38, SHADE = 45, HIPS = 0.5, FAR_STEP = 0.045, APART = 1.05;
+const FACES = ['haidozo', 'young', 'stern', 'slim', 'calm', 'office', 'sporty', 'courier', 'gardener', 'broad', 'sharp', 'uncle', 'soft'] as const, FAR = 38, SHADE = 45, HIPS = 0.5, CLIMB = 12, FAR_STEP = 0.045, APART = 1.05;
 const TUNICS = ['#6f7a4a', '#4a5f7a', '#7a4a55', '#8a6a4a', '#3f6a62', '#6a5a7a'];
 /** What a woman in the crowd wears: mostly the abaya, on campus and at the shops also a tunic, a cardigan or an office suit. */
 function dress(role: Role, luck: number): Pick<Look, 'outfit' | 'robe'> { const robe = TUNICS[Math.floor(luck * 97) % TUNICS.length]; return luck < 0.5 ? { outfit: 'abaya', robe: '#1a181d' } : luck < 0.78 ? { outfit: 'tunic', robe } : (luck < 0.92 || role === 'tourist') && role !== 'staff' ? { outfit: 'cardigan', robe } : { outfit: 'suit', robe }; }
@@ -39,6 +40,7 @@ export class People {
   private strangers = 0;
   private readonly homes = new Map<string, readonly [number, number, number]>();
 
+  private readonly stands = (x: number, z: number): number => this.world.footing.at(x, z);
   constructor(private readonly world: GameWorld) {
     const { home, landmarks: { sites }, places, free } = world;
     HOMIES.forEach((id, i) => this.add(id, LOOKS[id], ...home.spots[i], home.facing + (i - 2) * 0.35));
@@ -187,7 +189,9 @@ export class People {
         }
       } else n.heading += wrapAngle((near < 6 ? Math.atan2(player.x - n.x, player.z - n.z) : n.rest) - n.heading) * damp(4, dt);
       const perch = n.seat?.seat ? n.seat.seat + n.seat.place.elements[13] - this.world.field.at(n.x, n.z) - HIPS : 0;
-      root.position.set(n.x, this.world.field.at(n.x, n.z) + 0.02 + perch, n.z); root.rotation.y = n.heading; if (n.hosted?.lie) { root.rotation.order = 'YXZ'; root.rotation.x = -Math.PI / 2; root.position.y += n.hosted.lie; }
+      // Close to him, feet stand on pavements and slopes; further off nobody can tell.
+      const onFoot = near < VIEW.feet && !n.seat && !n.hosted?.lie; n.body.footing = onFoot ? this.stands : undefined; n.raised = onFoot ? (n.raised ?? 0) + (this.world.footing.above(n.x, n.z) - (n.raised ?? 0)) * damp(CLIMB, dt) : 0;
+      root.position.set(n.x, this.world.field.at(n.x, n.z) + 0.02 + perch + n.raised, n.z); root.rotation.y = n.heading; if (n.hosted?.lie) { root.rotation.order = 'YXZ'; root.rotation.x = -Math.PI / 2; root.position.y += n.hosted.lie; }
       const idle = speed === 0 && !n.busy && !((n.startled ?? 0) > 0), greets = near < TALKING && !n.still;
       n.body.pose = n.seat ? 'sit' : speed === 0 && !n.hosted?.lie && (greets || (n.startled ?? 0) > 0 || (n.still && n.habit === 'talk')) ? 'talk' : idle && n.habit === 'phone' ? 'phone' : 'stand';
       n.body.chore = idle && near > 2.6 && (n.habit === 'sweep' || n.habit === 'photo') ? n.habit : undefined;

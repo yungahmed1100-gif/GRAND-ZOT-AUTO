@@ -60,6 +60,14 @@ node tools/assets/pack-models.mjs            # after any of them: compress the m
 
 **Wet streets.** `src/world/wet.ts` holds everything about water: `patch()` darkens walls and paving (`soak`), roads get puddles, rain rings and reflections (`water`). `Pipeline.remember` keeps the last frame with its distances, and the road shader searches it; only on high (`FEATURES.echo`) and only when wet, because it costs 2 to 3 ms. Rooms lie east of `DRY_EAST` and never get wet.
 
+**One wind.** `src/world/wind.ts` is the only wind: `stepWind` moves it once per frame, `windAt` reads it on the computer and `WIND_GLSL` in shaders. Palms, trees, wires, flags and washing (`cloth.ts`), rain, smoke, birds, puddles, robes, Haidozo's hair (`src/entities/hair.ts`) and the sound of wind all read it, and `WAKE` adds the air dragged along by the fastest vehicle nearby. Never give anything a sway of its own.
+
+**Clouds.** `src/world/clouds.ts` has one cover map that the shader marches through and `sunBehind` reads to dim the sun, so both agree. `FEATURES.clouds` is the number of steps; 0 draws the flat clouds. `Aircraft` works out its flights from the time alone.
+
+**Moving bodies.** `gait.ts` is motion matching over the few captured clips (standing, walking, running): `choose` finds the frame whose feet go on from the present step, one clip plays at a time, and `PoseKeeper` melts the old pose into the new one. Everything laid over a clip belongs in `Character.overlay`, between `settle` and `keep`, or it adds up frame by frame. `limbs.ts` puts feet on `world.footing` (terrain, pavements, ramps) and leans the body, only within `VIEW.feet`. `muscle` says how hard a falling person shields himself.
+
+**Suspension.** `suspension.ts` is seen and not felt: springs, anti-roll bars and weight transfer move the body and wheels, while `stepCar` alone decides where a car goes. `Car.push` is the measured acceleration, which `cameraRig.ts` uses too. The rig is off for people who ask their device for less motion.
+
 **Small motion.** `PEOPLE_TIME` drives blinking and loose robes in the vertex shader of `character.ts`; the eye positions in `EYES` belong to the scans. `Birds` are moved entirely by the graphics card. Heat shimmer is part of the finishing pass in `Pipeline` and reads the depth buffer. `SkyDome.setLight` makes the light in the shade paler than the visible sky, or shaded ground turns blue.
 
 **Game loop.** `Game.frame` runs physics in fixed steps (`simulate`), then slow systems (`live`), then HUD and render (`present`). An open dialog or menu pauses the first two.
@@ -84,7 +92,7 @@ node tools/assets/pack-models.mjs            # after any of them: compress the m
 
 **Following a car.** `Chauffeur` (`src/game/chauffeur.ts`) drives a car along a line of road points; `Race` and `Tail` both use it. `Tail` (`src/game/tail.ts`) judges the distance with the pure `follow`: too close for some seconds and the driver notices, too far and he is lost. He dawdles when Haidozo falls behind, and the line on the map shows the way he took. At the end `Game.stakeout` films whoever got out while Haidozo stays in the car.
 
-**Traffic jams.** Drivers whose ways cross wait for each other. `Traffic.inRing` finds rings of drivers who all wait for the next, and lets one go; without it a junction stays blocked for ever (`tests/traffic.test.ts`, more seeds with `SEEDS=1,2,3`).
+**Traffic.** `pace` (`src/entities/following.ts`) is the Intelligent Driver Model: every driver keeps a gap to whoever is ahead and brakes early. **Traffic jams.** Drivers whose ways cross wait for each other. `Traffic.inRing` finds rings of drivers who all wait for the next, and lets one go; without it a junction stays blocked for ever (`tests/traffic.test.ts`, more seeds with `SEEDS=1,2,3`).
 
 **Personal stories.** `src/game/tales/` holds nine stories as data: parts (`Chapter` is a `Mission`), choices and endings. `Stories` (`src/game/stories.ts`) plays them through `MissionRunner`, brings the people a step needs (`meet`), and never raises `state.mission`. A step with `when` is played only after that choice. Every ready story can begin face to face (`ready`), but only two call by phone (`calling`). Endings follow the choice, kept in `state.tales`.
 

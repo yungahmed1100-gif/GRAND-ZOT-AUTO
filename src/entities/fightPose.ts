@@ -21,7 +21,7 @@ const ALONG = new THREE.Vector3(), WANTED = new THREE.Vector3(), A = new THREE.V
 const reach = ({ move, t }: FighterPose) => move === 'guard' || move === 'block' || move === 'yield' ? 1 : Math.sin(Math.PI * Math.min(1, move.startsWith('punch') ? t ** 1.3 : t));
 
 /** Turns a bone until its child lies in the wanted direction, whatever way the skeleton was drawn. */
-function aim(bone: THREE.Object3D, child: THREE.Object3D, wanted: THREE.Vector3) {
+export function aim(bone: THREE.Object3D, child: THREE.Object3D, wanted: THREE.Vector3) {
   bone.updateWorldMatrix(false, true); ALONG.setFromMatrixPosition(child.matrixWorld).sub(A.setFromMatrixPosition(bone.matrixWorld)).normalize();
   TURN.setFromUnitVectors(ALONG, wanted); bone.getWorldQuaternion(WORLD).premultiply(TURN); bone.parent!.getWorldQuaternion(PARENT); bone.quaternion.copy(PARENT.invert().multiply(WORLD)); bone.updateMatrixWorld(true);
 }

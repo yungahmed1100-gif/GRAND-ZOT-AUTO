@@ -97,6 +97,18 @@ for (const e of osm) {
   else if (t.landuse === 'cemetery') blocked.push(poly);
   else if (t.historic === 'ruins') { ruins.push(poly); blocked.push(poly); }
 }
+// Buildings around a courtyard come as an outer and an inner outline; two halves that meet leave the yard open.
+const winding = (p) => p.reduce((s, [x, z], i) => { const [a, b] = p[(i + 1) % p.length]; return s + x * b - a * z; }, 0);
+const ring = (members, role) => { const m = members.find((x) => (x.role || 'outer') === role); const p = m?.geometry?.map((g) => project(g.lat, g.lon)).slice(0, -1); return p && winding(p) < 0 ? p.reverse() : p; };
+const nearest = (p, [x, z]) => p.reduce((best, [a, b], i) => (Math.hypot(a - x, b - z) < Math.hypot(p[best][0] - x, p[best][1] - z) ? i : best), 0);
+const arc = (p, from, to) => { const part = [p[from]]; for (let i = from; i !== to;) { i = (i + 1) % p.length; part.push(p[i]); } return part; };
+for (const e of JSON.parse(readFileSync(new URL('../data/raw/osm-courtyards.json', import.meta.url))).elements) {
+  if (e.tags.building === 'fort') continue; // modelled by hand
+  const outer = ring(e.members, 'outer'), inner = ring(e.members, 'inner'); if (!outer || !inner || !outer.every((p) => inNear(p, 0))) continue;
+  const a = 0, b = Math.floor(inner.length / 2), oa = nearest(outer, inner[a]), ob = nearest(outer, inner[b]); if (oa === ob) continue;
+  const h = (Number(e.tags['building:levels']) || 2) * 3.5;
+  buildings.push({ k: 'campus', h, p: [...arc(outer, oa, ob), ...arc(inner, a, b).reverse()] }, { k: 'campus', h, p: [...arc(outer, ob, oa), ...arc(inner, b, a).reverse()] });
+}
 buildings.push(...tracedBuildings);
 // Some walled compounds are mapped as one huge building. If cars drive around inside it, it is not a building.
 const COMPOUND_ROAD = 20;

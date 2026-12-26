@@ -1,4 +1,5 @@
 import type { CarState } from './carPhysics';
+import type { Chassis } from './suspension';
 
 export type VehicleKind = 'saloon' | 'echo' | 'suv' | 'pickup' | 'van' | 'muscle' | 'fastback' | 'bike' | 'sportbike' | 'tanker' | 'tipper';
 export interface VehicleBody {
@@ -31,7 +32,10 @@ export const BODIES: Record<VehicleKind, VehicleBody> = {
 export const isBike = (kind: VehicleKind): boolean => kind === 'bike' || kind === 'sportbike';
 export const isTruck = (kind: VehicleKind): boolean => kind === 'tanker' || kind === 'tipper';
 
-export interface Obstacle { x: number; z: number; r: number }
+export interface Obstacle { x: number; z: number; r: number; /** Metres per second, for things that drive. */ vx?: number; vz?: number }
+/** Springs, travel and height of the weight. What is tall or heavy rolls slowly and far, what is low hardly at all. */
+const RIDES: Partial<Record<VehicleKind, readonly [springs: number, travel: number, centre: number]>> = { suv: [0.8, 0.14, 0.74], pickup: [0.9, 0.14, 0.7], van: [0.85, 0.12, 0.78], muscle: [1.15, 0.1, 0.5], fastback: [1.35, 0.09, 0.46], tanker: [1.1, 0.12, 1.25], tipper: [1.1, 0.12, 1.25] }, ORDINARY = [0.85, 0.11, 0.56] as const;
+export const chassisOf = (kind: VehicleKind): Chassis => { const b = BODIES[kind], [springs, travel, centre] = RIDES[kind] ?? ORDINARY; return { mass: b.mass, front: b.wheelbase / 2, rear: -b.wheelbase / 2, half: b.rear[1], centre, springs, travel }; };
 /** The ground a vehicle covers, as circles. */
 export const footprintOf = (kind: VehicleKind, s: Pick<CarState, 'x' | 'z' | 'heading'>): Obstacle[] =>
   BODIES[kind].bumpers.map((o) => ({ x: s.x + Math.sin(s.heading) * o, z: s.z + Math.cos(s.heading) * o, r: BODIES[kind].width }));

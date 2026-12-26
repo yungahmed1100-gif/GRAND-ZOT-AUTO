@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PlaceId } from '../game/missions';
 import { createBuildings } from './buildings';
+import { createCloth } from './cloth';
 import { CollisionWorld } from './collision';
 import { HeightField } from './heightField';
 import { createHome } from './home';
@@ -17,6 +18,8 @@ import { doorway, infront, nearestWall } from './rooms/doors';
 import { createRamps } from './ramps';
 import { createSpecials, roadside } from './specials';
 import { VIEW } from './reach';
+import { Aircraft } from './aircraft';
+import { Footing } from './footing';
 import { freeze } from './still';
 import { createGroundPatches, createRoads, createTerrain } from './terrain';
 import { createThings } from './things';
@@ -43,19 +46,23 @@ export function createWorld(map: MapData, scene: THREE.Scene) {
   const scatter = createScatter(graph, field, collision, [...Object.values(places), home.spawn], map.plots, map.wadi, map.pitches); parts.push(scatter.group);
   const specials = createSpecials(map, field, collision, graph); parts.push(specials.group);
   const things = createThings(map, field, collision); parts.push(things.group);
+  // Flags at the university, the council and the station, and the hostel's washing on its own roof.
+  const { gate, fuel } = landmarks.sites, poles = [gate.toWorld(-15.5, 3.4), [-322, -230] as const, fuel.toWorld(-13.6, 4)], [lx, lz] = home.at(0, -2.8);
+  for (const [x, z] of poles) collision.addCircle(x, z, 0.12);
+  const cloth = createCloth(field, poles, { x: lx, z: lz, y: home.group.position.y + 3.16, turn: home.facing, length: 6.6 }); parts.push(cloth.group);
   for (const part of parts) { scene.add(part); freeze(part); }
   for (const room of Object.values(rooms)) scene.add(room.group);
   // From across town the hostel is a wall among walls. Its lamps stay: a changed number of lights rebuilds every shader.
   const hostel = home.group.children.filter((c) => { let lit = false; c.traverse((o) => { lit ||= (o as THREE.Light).isLight === true; }); return !lit; });
   const prizeSpot = roadside('muscle', [home.carSpot[0] + 7, home.carSpot[1]], graph, collision, map, [[...home.carSpot]]);
   const weathering = new Weathering(map, field); scene.add(weathering.group);
-  const birds = new Birds(field); scene.add(birds.group);
+  const birds = new Birds(field); scene.add(birds.group); const aircraft = new Aircraft(); scene.add(aircraft.group);
   /** Nearest free standing room to a wished-for spot. */
   const free = (x: number, z: number, r = 0.6): [number, number] => { let p = { x, z }; for (let i = 0; i < 6; i++) { const c = collision.resolve(p.x, p.z, r); if (!c.hit) break; p = { x: c.x + c.nx * 0.3, z: c.z + c.nz * 0.3 }; } return [p.x, p.z]; };
   const loose = [...buildings.loose, ...landmarks.loose, ...things.loose];
-  return { seats: [...loose.filter((l) => l.seat), ...landmarks.sites.karak.seats], map, field, collision, graph, home, landmarks, places, rooms, /** Everything that disappears while he is inside. */ town: [...parts, weathering.group, birds.group] as THREE.Object3D[], prizeSpot, free, weathering, birds, tarmac: new RoadMask(map.roads), parked: [...buildings.parked, ...landmarks.parked, ...specials.parked], loose,
+  return { seats: [...loose.filter((l) => l.seat), ...landmarks.sites.karak.seats], map, field, collision, graph, home, landmarks, places, rooms, /** Everything that disappears while he is inside. */ town: [...parts, weathering.group, birds.group, aircraft.group] as THREE.Object3D[], prizeSpot, free, weathering, birds, aircraft, footing: new Footing(field, map.kerbs), tarmac: new RoadMask(map.roads), parked: [...buildings.parked, ...landmarks.parked, ...specials.parked], loose,
     /** Swaps detail levels and hides small things that are too far away to see. */
-    focus(x: number, z: number) { const near = Math.hypot(x - home.spawn[0], z - home.spawn[1]) < HOSTEL_SEEN * VIEW.reach; for (const c of hostel) c.visible = near; palms.update(x, z); scatter.update(x, z); buildings.update(x, z); pavements.update(x, z); landmarks.update(x, z); specials.update(x, z); things.update(x, z); },
+    focus(x: number, z: number) { const near = Math.hypot(x - home.spawn[0], z - home.spawn[1]) < HOSTEL_SEEN * VIEW.reach; for (const c of hostel) c.visible = near; palms.update(x, z); scatter.update(x, z); buildings.update(x, z); pavements.update(x, z); landmarks.update(x, z); specials.update(x, z); things.update(x, z); cloth.update(x, z); },
     setNight(n: number) { buildings.setNight(n); landmarks.setNight(n); home.setNight(n); } };
 }
 export type GameWorld = ReturnType<typeof createWorld>;

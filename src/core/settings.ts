@@ -12,13 +12,15 @@ export interface Features {
   msaa: number; /** Contact shading and glow. */ glow: boolean; /** Steps a wet road takes through the last frame to find what it mirrors; 0 mirrors only the sky. */ echo: number;
   shadowMap: number; /** Metres from the middle to the edge of the shadows. */ shadowSpan: number;
   /** How far things are drawn, against the full distance. */ reach: number; /** Small parts cast shadows too. */ fineShadows: boolean;
+  /** Steps through the clouds; 0 draws flat ones. */ clouds: number;
+  /** Metres within which feet find the ground, and within which cars rock on their springs. */ feet: number; springs: number; /** Strands of hair that move in the wind. */ hair: boolean;
   /** File ending of the people models. */ people: '' | '-mid' | '-small';
   /** May settle for an even 30 frames a second when 60 is out of reach. */ halves: boolean;
 }
 export const FEATURES: Record<Quality, Features> = {
-  high: { ratio: 1.5, scale: 0.85, msaa: 4, glow: true, echo: 16, shadowMap: 4096, shadowSpan: 75, reach: 1, fineShadows: true, people: '', halves: false },
-  medium: { ratio: 1.25, scale: 0.75, msaa: 2, glow: true, echo: 0, shadowMap: 2048, shadowSpan: 60, reach: 0.8, fineShadows: true, people: '-mid', halves: true },
-  low: { ratio: 1, scale: 0.75, msaa: 2, glow: false, echo: 0, shadowMap: 1024, shadowSpan: 34, reach: 0.5, fineShadows: false, people: '-small', halves: true },
+  high: { ratio: 1.5, scale: 0.85, msaa: 4, glow: true, echo: 16, shadowMap: 4096, shadowSpan: 75, reach: 1, fineShadows: true, clouds: 18, feet: 32, springs: 110, hair: true, people: '', halves: false },
+  medium: { ratio: 1.25, scale: 0.75, msaa: 2, glow: true, echo: 0, shadowMap: 2048, shadowSpan: 60, reach: 0.8, fineShadows: true, clouds: 9, feet: 20, springs: 70, hair: true, people: '-mid', halves: true },
+  low: { ratio: 1, scale: 0.75, msaa: 2, glow: false, echo: 0, shadowMap: 1024, shadowSpan: 34, reach: 0.5, fineShadows: false, clouds: 0, feet: 9, springs: 35, hair: false, people: '-small', halves: true },
 };
 const PHONE_SIDE = 600, SMALL_MEMORY = 4;
 /** The choice for somebody who has not chosen: phones light, tablets and small laptops in between. `shortSide` is in CSS pixels, `memory` in gigabytes. */

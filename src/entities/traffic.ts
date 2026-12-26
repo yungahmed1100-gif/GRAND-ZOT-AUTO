@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { seen } from '../world/reach';
+import { seen, VIEW } from '../world/reach';
+import { pace, type Leader } from './following';
 import { clamp, damp, dist, wrapAngle } from '../core/math';
 import type { CollisionWorld } from '../world/collision';
 import type { HeightField } from '../world/heightField';
@@ -18,6 +19,8 @@ const RARE: readonly { kind: VehicleKind; color: string }[] = [{ kind: 'bike', c
 const ROLLING = { power: 0, topSpeed: 20, grip: 4, brake: 9 }, ORDINARY = 14, HALF_CAR = 2.3, STUNNED = 1.6;
 /** Seconds of standing before drivers who wait for each other in a ring let one of them go. */
 const PATIENCE = 2.5, STANDING = 0.4;
+/** Seconds a driver looks ahead for somebody going his way, half the width he needs, and how hard he brakes before his lamps light up. */
+const FORESIGHT = 3.2, LANE_HALF = 1.4, SAME_WAY = 0.5, LAMPS = -0.7;
 const RIDER: Look = { face: 'slim', headgear: 'helmet', outfit: 'kurta', robe: '#4a5a52', accent: '#d8d4c8', skin: '#a9714f' };
 interface Driver { car: Car; from: number; to: number; speed: number; cruise: number; /** Seconds of rolling free after a crash. */ stunned: number; /** Seconds of standing behind something. */ waited: number; /** The driver he waits for, or -1. */ by: number; /** Drivers he no longer waits for, until he is moving again. */ past: number[]; rider?: Character }
 
@@ -75,14 +78,22 @@ export class Traffic {
       const look = Math.min(len, t + 7), tx = a.x + dx * look - dz * LANE, tz = a.z + dz * look + dx * LANE;
       const turn = wrapAngle(Math.atan2(tx - s.x, tz - s.z) - s.heading), sin = Math.sin(s.heading), cos = Math.cos(s.heading);
       const extra = BODIES[d.car.kind].half - HALF_CAR, inWay = (o: Obstacle) => { const ox = o.x - s.x, oz = o.z - s.z, ahead = ox * sin + oz * cos; return ahead > 0.5 && ahead < 5 + extra + d.speed * 1.1 && Math.abs(ox * cos - oz * sin) < 1.4 + o.r * 0.85; };
-      d.by = taken.findIndex((o, k) => k !== i && !d.past.includes(k) && o.some(inWay)); const blocked = d.by >= 0 || obstacles.some(inWay);
-      d.speed += ((blocked ? 0 : d.cruise * clamp(1 - Math.abs(turn) * 1.1, 0.25, 1)) - d.speed) * damp(blocked ? 5 : 1.2, dt);
+      // Close by, anything in the way counts. Further off, only what goes his way or stands: oncoming cars pass on their own side.
+      let lead: Leader | null = null, by = -1;
+      const consider = (o: Obstacle, vx: number, vz: number, who = -1) => {
+        const ox = o.x - s.x, oz = o.z - s.z, ahead = ox * sin + oz * cos, gap = ahead - BODIES[d.car.kind].half - o.r, along = vx * sin + vz * cos, theirs = Math.hypot(vx, vz);
+        if (ahead < 0.5 || gap > 4 + d.speed * FORESIGHT || Math.abs(ox * cos - oz * sin) > LANE_HALF + o.r * 0.85 || (lead && lead.gap <= gap)) return;
+        if (!inWay(o) && theirs > 1 && along < theirs * SAME_WAY) return; lead = { gap, speed: Math.max(0, along) }; by = who;
+      };
+      taken.forEach((list, k) => { if (k === i || d.past.includes(k)) return; const { vx, vz } = this.drivers[k].car.state; for (const o of list) consider(o, vx, vz, k); }); for (const o of obstacles) consider(o, o.vx ?? 0, o.vz ?? 0);
+      const pedal = pace(d.speed, d.cruise * clamp(1 - Math.abs(turn) * 1.1, 0.25, 1), lead); d.speed = Math.max(0, d.speed + pedal * dt);
+      d.by = by; const blocked = lead !== null && pedal < 0.2;
       d.waited = blocked && d.speed < STANDING ? d.waited + dt : 0; if (d.speed > d.cruise * 0.6) d.past = [];
       if (d.waited > PATIENCE && this.inRing(i)) { d.past = [...d.past, d.by]; d.by = -1; }
-      const heading = s.heading + turn * damp(4, dt) * Math.min(1, d.speed / 3), vx = Math.sin(heading) * d.speed, vz = Math.cos(heading) * d.speed;
+      const away = dist(s.x, s.z, focus.x, focus.z), heading = s.heading + turn * damp(4, dt) * Math.min(1, d.speed / 3), vx = Math.sin(heading) * d.speed, vz = Math.cos(heading) * d.speed;
       d.car.state = { x: s.x + vx * dt, z: s.z + vz * dt, heading, vx, vz, steer: clamp(turn, -0.5, 0.5) };
-      d.car.model.root.visible = dist(d.car.state.x, d.car.state.z, focus.x, focus.z) < seen(SEEN, NEAR);
-      d.car.place(dt, night, { braking: blocked }); if (d.rider && d.car.model.root.visible) d.rider.animate(0, dt);
+      d.car.model.root.visible = away < seen(SEEN, NEAR);
+      d.car.place(dt, night, { braking: pedal < LAMPS || (blocked && d.speed < STANDING), far: away > VIEW.springs }); if (d.rider && d.car.model.root.visible) d.rider.animate(0, dt);
     }
   }
 }

@@ -22,7 +22,7 @@ Notes from looking at Google Earth and Street View (images from September 2024).
 
 ## Building outlines
 
-Overture Maps has 151 outlines in the town, all taken from OpenStreetMap, which the map already uses. Microsoft's open footprints have no tile here. The houses are therefore generated to match the character of each street, not house by house.
+Checked in December 2026. OpenStreetMap has 151 outlines in the town, and the map uses them, with the eight university buildings around courtyards kept in `data/raw/osm-courtyards.json`. Microsoft's footprints now cover Oman but have nothing in this town, nor does the open part of GlobalBuildingAtlas. Google's terms forbid copying or tracing from Google Earth. The houses are therefore generated to match the character of each street, not house by house.
 
 ## Second survey (Street View and aerial, September 2024 images)
 

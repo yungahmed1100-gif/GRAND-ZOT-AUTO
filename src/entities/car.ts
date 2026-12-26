@@ -3,10 +3,13 @@ import { clamp, damp } from '../core/math';
 import type { CollisionWorld } from '../world/collision';
 import type { HeightField } from '../world/heightField';
 import { createVehicle, type CarStyle, type Panel, type Vehicle, type VehicleKind } from './carModel';
-import { BODIES, footprintOf, isBike, isTruck, type Obstacle, type VehicleBody } from './vehicleKinds';
-import { forwardSpeed, sideSpeed, slipAngle, stepCar, type CarInput, type CarSpec, type CarState } from './carPhysics';
+import { restBody, stepBody, type Body, type Chassis } from './suspension';
+import { BODIES, chassisOf, footprintOf, isBike, isTruck, type Obstacle, type VehicleBody } from './vehicleKinds';
+import { forwardSpeed, slipAngle, stepCar, type CarInput, type CarSpec, type CarState } from './carPhysics';
 
-const UP = new THREE.Vector3(0, 1, 0), DENT_SPEED = 4, GRAVITY = 9.8, STEP = 0.4, MAX_LEAN = 0.72, SPIN_FADE = 2.8, BUMPER_OFF = 9, BONNET_OFF = 13, TRAVEL = 0.1;
+const UP = new THREE.Vector3(0, 1, 0), DENT_SPEED = 4, GRAVITY = 9.8, STEP = 0.4, MAX_LEAN = 0.72, SPIN_FADE = 2.8, BUMPER_OFF = 9, BONNET_OFF = 13;
+/** Metres that stones lift a wheel, how much of a fall the springs take, and how quickly the measured push follows. */
+const STONES = 0.034, THUD = 0.55, HARDEST_THUD = 4, FEEL = 22;
 
 /** A drivable car: physics state + collision + model placement on the terrain. */
 export class Car {
@@ -32,22 +35,29 @@ export class Car {
   dropped: THREE.Mesh[] = [];
   /** 0 on tarmac to 1 on stones: how much the ground shakes the body. */
   rough = 0;
-  private readonly springs = { roll: { at: 0, v: 0 }, pitch: { at: 0, v: 0 }, heave: { at: 0, v: 0 } };
+  private readonly chassis: Chassis;
+  private frame: Body = restBody();
+  /** How hard it is being pushed along and to its left, m/s²; the camera feels it as well. */
+  readonly push = { forward: 0, sideways: 0 };
+  /** Metres per second at which it came down, until the springs have taken it. */
+  private thud = 0;
+  /** The same for the camera, during one frame. */
+  sank = 0;
   private ground = Number.NaN;
   private climbRate = 0;
   private shaken = 0;
   private roll = 0;
   private pitch = 0;
-  private lastForward = 0;
+  private was: { vx: number; vz: number } | null = null;
   private readonly up = new THREE.Vector3(0, 1, 0);
 
   constructor(style: CarStyle, x: number, z: number, heading: number, private readonly field: HeightField, private readonly world: CollisionWorld, beams = false) {
     this.state = { x, z, heading, vx: 0, vz: 0, steer: 0 };
-    this.kind = style.kind ?? 'saloon'; this.body = BODIES[this.kind]; this.model = createVehicle(style, beams);
+    this.kind = style.kind ?? 'saloon'; this.body = BODIES[this.kind]; this.chassis = chassisOf(this.kind); this.model = createVehicle(style, beams);
   }
   get speed() { return Math.hypot(this.state.vx, this.state.vz); }
   /** The ground it covers, as circles. */
-  get footprint(): Obstacle[] { return footprintOf(this.kind, this.state); }
+  get footprint(): Obstacle[] { return footprintOf(this.kind, this.state).map((c) => ({ ...c, vx: this.state.vx, vz: this.state.vz })); }
   get kmh() { return this.speed * 3.6; }
   get slip() { return slipAngle(this.state); }
 
@@ -71,7 +81,7 @@ export class Car {
     if (this.lift <= floor + 0.02) { this.rise = Math.max(0, (floor - this.lift) / dt); this.lift = floor; return; }
     this.rise -= GRAVITY * dt; this.lift += this.rise * dt; this.flown += Math.hypot(vx, vz) * dt;
     if (this.lift > floor) return;
-    this.lift = floor; this.rise = 0; this.landed = this.flown; this.flown = 0;
+    this.thud = Math.max(this.thud, -this.rise); this.lift = floor; this.rise = 0; this.landed = this.flown; this.flown = 0;
   }
   /** Moves the car out of an obstacle and removes velocity heading into it. */
   bounce(dx: number, dz: number, nx: number, nz: number, restitution: number) {
@@ -96,24 +106,39 @@ export class Car {
     if (speed > BONNET_OFF && along > 0.75) this.drop('bonnet');
   }
   private drop(panel: Panel) { const piece = this.model.shed?.(panel); if (piece) this.dropped.push(piece); }
-  /** A spring with a little bounce left in it, as in a car that is not new. */
-  private spring(s: { at: number; v: number }, target: number, dt: number, stiff = 95, soft = 9) { const step = Math.min(dt, 1 / 30); s.v += ((target - s.at) * stiff - s.v * soft) * step; s.at += s.v * step; return s.at; }
   repair() { this.damage = 0; this.dirt = 0; this.model.repair?.(); }
-  place(dt: number, night: number, extra: { braking?: boolean; siren?: boolean; time?: number; lightsOn?: boolean; beams?: number } = {}) {
-    const s = this.state, [gx, gz] = this.field.slope(s.x, s.z), vf = forwardSpeed(s), accel = dt > 0 ? (vf - this.lastForward) / dt : 0;
-    this.lastForward = vf;
+  place(dt: number, night: number, extra: { braking?: boolean; siren?: boolean; time?: number; lightsOn?: boolean; beams?: number; /** Too far away to see its springs work. */ far?: boolean } = {}) {
+    const s = this.state, [gx, gz] = this.field.slope(s.x, s.z), vf = forwardSpeed(s), bike = isBike(this.kind); this.feel(dt); this.sank = this.thud;
     this.up.lerp(new THREE.Vector3(-gx, 1, -gz).normalize(), damp(12, dt)).normalize();
     this.model.root.quaternion.setFromUnitVectors(UP, this.up).multiply(new THREE.Quaternion().setFromAxisAngle(UP, s.heading));
     this.model.root.position.set(s.x, this.field.at(s.x, s.z) + 0.1 + this.lift, s.z);
-    // A car leans out of a bend; a motorcycle leans into it, as far as the bend asks for.
-    const lean = isBike(this.kind) ? clamp(-Math.atan((vf * vf * Math.tan(s.steer)) / this.body.wheelbase / GRAVITY), -MAX_LEAN, MAX_LEAN) : clamp(s.steer * vf * 0.012 + sideSpeed(s) * 0.012, -0.08, 0.08), { springs } = this, h = this.field.at(s.x, s.z) + this.lift;
-    this.shaken += Math.abs(vf) * dt; const shake = this.rough * Math.min(1, Math.abs(vf) / 14), rate = dt > 0 && Number.isFinite(this.ground) ? clamp((h - this.ground) / dt, -9, 9) : 0; this.ground = h;
-    // The body keeps going up or down when the wheels change direction.
-    if (dt > 0 && !isBike(this.kind)) { springs.heave.v += clamp(this.climbRate - rate, -1.2, 1.2) * 0.5; this.climbRate = rate; }
-    this.roll = isBike(this.kind) ? this.roll + (lean - this.roll) * damp(7, dt) : this.spring(springs.roll, lean * 1.25 + Math.sin(this.shaken * 2.1) * 0.014 * shake, dt);
-    const nose = (this.lift > 0.02 ? clamp(-Math.atan2(this.rise, Math.max(4, vf)), -0.4, 0.3) : clamp(-accel * 0.0062, -0.055, 0.065));
-    this.pitch = this.lift > 0.02 || isBike(this.kind) ? this.pitch + (nose - this.pitch) * damp(6, dt) : this.spring(springs.pitch, nose + Math.sin(this.shaken * 1.7 + 1) * 0.01 * shake, dt);
-    const heave = clamp(this.spring(springs.heave, Math.sin(this.shaken * 2.9) * 0.012 * shake, dt, 130, 10), -TRAVEL, TRAVEL);
-    this.model.update({ speed: vf, steer: s.steer, dt, night, roll: this.roll, pitch: this.pitch, heave, ...extra });
+    // On a ramp or in the air the whole car points where it flies.
+    const flying = this.lift > 0.02 ? clamp(-Math.atan2(this.rise, Math.max(4, vf)), -0.4, 0.3) : 0, nose = bike && !flying ? clamp(-this.push.forward * 0.0062, -0.055, 0.065) : flying; this.pitch += (nose - this.pitch) * damp(6, dt);
+    const { far, ...rest } = extra;
+    if (bike) {
+      // A motorcycle leans into a bend, as far as the bend asks for.
+      const lean = clamp(-Math.atan((vf * vf * Math.tan(s.steer)) / this.body.wheelbase / GRAVITY), -MAX_LEAN, MAX_LEAN); this.roll += (lean - this.roll) * damp(7, dt);
+      this.thud = 0; this.model.update({ speed: vf, steer: s.steer, dt, night, roll: this.roll, pitch: this.pitch, heave: 0, ...rest }); return;
+    }
+    this.ride(dt, vf, far ?? false); const { frame } = this;
+    this.model.update({ speed: vf, steer: s.steer, dt, night, roll: frame.roll, pitch: this.pitch + frame.pitch, heave: frame.heave, wheels: frame.wheels.map((w) => w.up), ...rest });
+  }
+  /** Measures how hard the car is pushed, from what its speed did since the last frame. */
+  private feel(dt: number) {
+    const { vx, vz, heading } = this.state, { was, push } = this; if (dt <= 0) return; this.was = { vx, vz };
+    const ax = was ? (vx - was.vx) / dt : 0, az = was ? (vz - was.vz) / dt : 0, sin = Math.sin(heading), cos = Math.cos(heading), k = damp(FEEL, dt);
+    push.forward += (ax * sin + az * cos - push.forward) * k; push.sideways += (ax * cos - az * sin - push.sideways) * k;
+  }
+  /** Lets the body work on its four springs over whatever the wheels roll across. */
+  private ride(dt: number, vf: number, far: boolean) {
+    if (far) { this.frame = restBody(); this.ground = Number.NaN; this.thud = 0; return; } if (dt <= 0) return;
+    const { x, z, heading } = this.state, { chassis: c, up } = this, sin = Math.sin(heading), cos = Math.cos(heading), middle = this.field.at(x, z), h = middle + this.lift, rate = Number.isFinite(this.ground) ? clamp((h - this.ground) / dt, -9, 9) : 0; this.ground = h;
+    this.shaken += Math.abs(vf) * dt; const shake = this.rough * Math.min(1, Math.abs(vf) / 9) * STONES;
+    const under = ([[c.half, c.front], [-c.half, c.front], [c.half, c.rear], [-c.half, c.rear]] as const).map(([side, along], i) => {
+      const dx = sin * along + cos * side, dz = cos * along - sin * side, plane = -(up.x * dx + up.z * dz) / up.y, s = this.shaken + along;
+      return this.field.at(x + dx, z + dz) - middle - plane + (Math.sin(s * 2.3 + i * 1.9) + Math.sin(s * 5.1 + i * 4.1) * 0.6) * shake;
+    }) as unknown as readonly [number, number, number, number];
+    // The body keeps going up or down when the wheels change direction, and comes down on its springs after a jump.
+    this.frame = stepBody({ ...this.frame, heaveV: this.frame.heaveV + clamp(this.climbRate - rate, -1.2, 1.2) * 0.5 - Math.min(this.thud, HARDEST_THUD) * THUD }, c, { ground: under, forward: this.push.forward, sideways: this.push.sideways, airborne: this.airborne }, dt); this.climbRate = rate; this.thud = 0;
   }
 }

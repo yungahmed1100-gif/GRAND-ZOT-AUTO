@@ -3,6 +3,7 @@ import { createRng, type Vec2 } from '../core/math';
 import type { CollisionWorld } from './collision';
 import type { HeightField } from './heightField';
 import { VIEW } from './reach';
+import { sway, swayShadow } from './wind';
 import { frondTexture, palmBarkTexture } from './textures';
 
 const CHUNK = 80, HIGH_DETAIL = 62, MID_DETAIL = 165, MAX_DISTANCE = 950;
@@ -51,14 +52,16 @@ export function createPalms(spots: readonly Vec2[], field: HeightField, world: C
   const bark = palmBarkTexture(), leaf = new THREE.MeshStandardMaterial({ map: frondTexture(), vertexColors: true, alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.7 }), wood = new THREE.MeshStandardMaterial({ map: bark, bumpMap: bark, bumpScale: 5, roughness: 1 });
   // Both faces of a leaf take the light from above, so the shaded side of the crown does not turn black.
   leaf.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );'); };
-  const high = crown(46, 5, 9, 3), mid = crown(28, 3, 4, 3, 1.3), low = crown(13, 2, 0, 4, 2), trunk = trunkShape(8, 11), post = trunkShape(6, 6), stub = trunkShape(4, 1);
+  // Crowns across town stand still: nobody could see them move. Shadows bend with whatever casts them.
+  const farLeaf = leaf.clone(), farWood = wood.clone(); farLeaf.onBeforeCompile = leaf.onBeforeCompile; sway(leaf, 'frond'); sway(wood, 'trunk');
+  const shade = new Map<THREE.Material, THREE.Material>([[leaf, swayShadow(leaf, 'frond')], [wood, swayShadow(wood, 'trunk')]]), high = crown(46, 5, 9, 3), mid = crown(28, 3, 4, 3, 1.3), low = crown(13, 2, 0, 4, 2), trunk = trunkShape(8, 11), post = trunkShape(6, 6), stub = trunkShape(4, 1);
   const chunks = [...byChunk].map(([, list]) => {
     const near = new THREE.Group(), middle = new THREE.Group(), far = new THREE.Group(), matrices = list.map(([x, z]) => {
       const s = 0.72 + rnd() * 0.6;
       return new THREE.Matrix4().compose(new THREE.Vector3(x, field.at(x, z) - 0.1, z), new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.12, rnd() * 6.3, (rnd() - 0.5) * 0.12)), new THREE.Vector3(s, s * (0.8 + rnd() * 0.5), s));
     });
-    const add = (to: THREE.Group, g: THREE.BufferGeometry, m: THREE.Material, shadow: boolean) => { const mesh = new THREE.InstancedMesh(g, m, matrices.length); matrices.forEach((x, i) => mesh.setMatrixAt(i, x)); mesh.castShadow = shadow; mesh.computeBoundingSphere(); to.add(mesh); };
-    add(near, high, leaf, true); add(near, trunk, wood, true); add(middle, mid, leaf, true); add(middle, post, wood, false); add(far, low, leaf, false); add(far, stub, wood, false);
+    const add = (to: THREE.Group, g: THREE.BufferGeometry, m: THREE.Material, shadow: boolean) => { const mesh = new THREE.InstancedMesh(g, m, matrices.length); matrices.forEach((x, i) => mesh.setMatrixAt(i, x)); mesh.castShadow = shadow; mesh.customDepthMaterial = shade.get(m); mesh.computeBoundingSphere(); to.add(mesh); };
+    add(near, high, leaf, true); add(near, trunk, wood, true); add(middle, mid, leaf, true); add(middle, post, wood, false); add(far, low, farLeaf, false); add(far, stub, farWood, false);
     group.add(near, middle, far);
     return { near, middle, far, x: list.reduce((a, p) => a + p[0], 0) / list.length, z: list.reduce((a, p) => a + p[1], 0) / list.length };
   });

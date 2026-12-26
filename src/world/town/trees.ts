@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRng } from '../../core/math';
 import { canvasTexture } from '../textures';
+import { sway } from '../wind';
 
 /** `spread` flattens and widens the crown: a sidr is round, an acacia is an umbrella. */
 export interface TreeShape { seed: number; height: number; reach: number; spread: number; tufts: number }
@@ -46,5 +47,5 @@ export function leafMaterial(tones?: readonly string[]) {
   // Both faces of a card use the crown's outward normal, so no card turns black from behind.
   m.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );'); };
   m.customProgramCacheKey = () => 'tree-leaf';
-  return m;
+  return sway(m, 'leaves');
 }

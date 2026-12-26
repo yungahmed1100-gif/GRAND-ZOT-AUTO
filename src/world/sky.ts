@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { clamp, lerp } from '../core/math';
 import { FEATURES } from '../core/settings';
 import { CALM, type Air } from '../game/weather';
+import { CLOUDS, sunBehind } from './clouds';
 import { CLEAR_COVER, CLEAR_DENSITY, SkyDome, installHaze } from './atmosphere';
 
 const SUN_DISTANCE = 300, PROBE_STEP_HOURS = 0.4;
@@ -20,6 +21,8 @@ const ROOM = { lamp: 1.5, fill: 1.1, glow: 0.55, exposure: 0.95 };
 const COLORS = MOODS.map((m) => ({ zenith: new THREE.Color(m.zenith), horizon: new THREE.Color(m.horizon), glow: new THREE.Color(m.glow), cloud: new THREE.Color(m.cloud), sun: new THREE.Color(m.sun) }));
 /** Colour of dust in the air and how thick each kind of weather makes the haze, per metre. */
 const DUST = new THREE.Color('#d2a873'), DUST_HAZE = 0.0034, RAIN_HAZE = 0.0016, CLOUD_HAZE = 0.0002, PROBE_STEP_AIR = 0.14;
+/** Sky covered on a clear day and on a grey one, how much of the sun a cloud takes, and how fast its edge passes. */
+const FAIR = 0.4, COVERED = 1, CLOUD_SHADE = 0.45, SHADE_PACE = 0.02;
 const grey = (c: THREE.Color, amount: number, dim: number) => { const l = (c.r * 0.3 + c.g * 0.6 + c.b * 0.1) * dim; return c.lerp(new THREE.Color(l * 0.96, l, l * 1.04), amount); };
 const EARTH = new THREE.Color('#8f7355');
 
@@ -35,6 +38,8 @@ export class SkySystem {
   private envHour = -9;
   private envAir = 0;
   private env?: THREE.WebGLRenderTarget;
+  /** How far a passing cloud has dimmed the sun. */
+  private shaded = 0;
 
   private span = 0;
   /** Fewer shadow pixels over a smaller area for weak devices. */
@@ -75,11 +80,12 @@ export class SkySystem {
     const t = clamp((height - MOODS[below].height) / (MOODS[above].height - MOODS[below].height), 0, 1), a = MOODS[below], b = MOODS[above], ca = COLORS[below], cb = COLORS[above], u = this.dome.uniforms;
     u.uSun.value.copy(dir);
     u.uZenith.value.lerpColors(ca.zenith, cb.zenith, t); u.uHorizon.value.lerpColors(ca.horizon, cb.horizon, t); u.uGlow.value.lerpColors(ca.glow, cb.glow, t); u.uCloud.value.lerpColors(ca.cloud, cb.cloud, t);
-    this.weigh(air);
+    this.weigh(air); CLOUDS.uCover.value = lerp(lerp(FAIR, COVERED, air.cloud), FAIR * 0.5, air.dust) * (1 - this.night * 0.35 * (1 - air.cloud));
+    this.shaded += (sunBehind(x, z, dir) * (1 - air.cloud) - this.shaded) * SHADE_PACE;
     this.fog.color.copy(u.uHorizon.value); this.fog.near = lerp(a.haze, b.haze, t) + air.dust * DUST_HAZE + air.rain * RAIN_HAZE + air.cloud * CLOUD_HAZE;
     // Sun and moon share one light; it fades out around the switch so shadows never jump.
     this.sun.color.lerpColors(ca.sun, cb.sun, t);
-    this.sun.intensity = lerp(a.power, b.power, t) * clamp(Math.abs(height + 0.02) * 25, 0, 1) * (1 - air.cloud * (0.82 - this.night * 0.45)) * (1 - air.dust * 0.55);
+    this.sun.intensity = lerp(a.power, b.power, t) * clamp(Math.abs(height + 0.02) * 25, 0, 1) * (1 - air.cloud * (0.82 - this.night * 0.45)) * (1 - air.dust * 0.55) * (1 - this.shaded * CLOUD_SHADE);
     const light = isDay ? dir : new THREE.Vector3(-0.4, 0.8, 0.35).normalize(), texel = (this.span * 2) / this.sun.shadow.mapSize.x * 32, snap = (v: number) => Math.round(v / texel) * texel;
     this.sun.target.position.set(snap(x), y, snap(z));
     this.sun.position.copy(this.sun.target.position).addScaledVector(light.y < 0.08 ? light.clone().setY(0.08).normalize() : light, SUN_DISTANCE);
@@ -96,7 +102,7 @@ export class SkySystem {
     const u = this.dome.uniforms, zenith = u.uZenith.value, horizon = u.uHorizon.value;
     if (air.cloud) { grey(zenith, air.cloud * 0.9, 1.5); grey(horizon, air.cloud * 0.9, 0.8); grey(u.uCloud.value, air.cloud * 0.9, 0.7); u.uGlow.value.multiplyScalar(1 - air.cloud * 0.95); }
     if (air.dust) { const lit = horizon.r * 0.3 + horizon.g * 0.6 + horizon.b * 0.1, sand = DUST.clone().multiplyScalar(lit * 1.5); horizon.lerp(sand, air.dust * 0.85); zenith.lerp(sand, air.dust * 0.7); u.uCloud.value.lerp(sand, air.dust); u.uGlow.value.multiplyScalar(1 - air.dust * 0.7); }
-    u.uCover.value = lerp(CLEAR_COVER, 1.05, air.cloud); u.uDense.value = lerp(CLEAR_DENSITY, 0.92, air.cloud);
+    u.uWisps.value = lerp(CLEAR_COVER, 1.05, air.cloud); u.uDense.value = lerp(CLEAR_DENSITY, 0.92, air.cloud);
   }
 
   private refreshEnvironment(hour: number, fill: number) {
